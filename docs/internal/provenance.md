@@ -1,7 +1,15 @@
 # Source provenance
 
-Seed for `eshu-hq/eshu#8872` (part of `eshu-hq/eshu#6707`). Status:
-preparation only; nothing here carries cutover authority.
+> **Wave 4 detachment (`eshu-hq/eshu-api#890`):** `eshu-api` is now detached
+> from `github.com/eshu-hq/eshu/go` (`coreserve` / `apilib`). The
+> `contracts/upstream/` byte-copy directory and the upstream network parity
+> fetch loop in `scripts/check-parity.sh` have been retired and replaced by
+> an offline Zero-Core / Zero-Parser / Pure-Go depguard. The version pin
+> table below is retained as the historical provenance record and
+> contract-version cross-check (`api/version_test.go`,
+> `api/d7_pins_upstream_test.go`).
+
+Seed for `eshu-hq/eshu#8872` (part of `eshu-hq/eshu#6707`).
 
 ## Pins
 
@@ -39,8 +47,8 @@ preparation only; nothing here carries cutover authority.
 | Source commit (Wave-1b component-extensions pin) | `9bf29e5380e51e1c774122bfec22ab58898babd7` (core `main` at the Wave-1b lane base, includes the C2 follow-up merge; ComponentExtensionReadAdmission v0, unwired seam: version constant + re-declared single-method port + frozen method-set test with seal; arbiter Wave-1b ruling PROCEED recorded on `eshu-hq/eshu-api#101`, satellite record-then-terminate for the pair only) |
 | Source commit (row-7 full-surface lane) | `901e44977c4ecdd8ce7203d8ac0e2ff299a91a80` (origin/main at the row-7 full-surface verification; 53 whole-file OpenAPI ports, 4 line-verbatim subsets, 2 shaped entries with bespoke gates, 3 shared schema helpers, and the 18 `openapi/components.json` entries (16 schemas + EntityId/WorkloadId), all verified byte-exact or line-verbatim at this commit; satellite `eshu-hq/eshu-api#153`, D13 row 7) |
 | Source commit (W8b-narrow pins) | `76240fda9fb363667faa140597066b0500086464` (core `main` at the W8b-narrow lane base; fourteen W8b-narrow read admissions v0, unwired seam: version constant + re-declared narrow port + frozen method-set test per pin; arbiter SUPPLEMENTAL-PIN-OWED rulings recorded on `eshu-hq/eshu-api#101`, satellite record-then-terminate for the narrow 15 only) || Destination base | `a49341a8eb73ee620e97df4b88b5ddf93efc62c5` (README-only `main`) |
-| Source commit (coreserve v0.9.22 sync) | `40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb` (the `go/` pseudo-version `v0.0.0-20261214032247-40e6120c7afb`, tagged `go/apilib/v0.5.1`, required by `go/coreserve/v0.9.22` at `5e9443863351`; every row at `40e6120c7afb` is byte-identical to that module and re-checked by `scripts/check-parity.sh` as `SRC_SHA_V0922`) |
-| Source commit (v0.9.22 posture sync) | `527a1f832f6835856a0ad645418cb14b0e2e48e5` (the `go/` pseudo-version `v0.0.0-20261214190529-527a1f832f68`, the indirect `github.com/eshu-hq/eshu/go` requirement beside `go/coreserve/v0.9.22`; carries `eshu-hq/eshu#12831`, `#12833`, `#12834`, `#12835`, and `#12832`; every row at `527a1f832f68` is re-checked by `scripts/check-parity.sh` as `SRC_SHA_V0922_POSTURE`) |
+| Source commit (coreserve v0.9.22 sync) | `40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb` (the `go/` pseudo-version `v0.0.0-20261214032247-40e6120c7afb`, tagged `go/apilib/v0.5.1`, required by `go/coreserve/v0.9.22` at `5e9443863351`; every row at `40e6120c7afb` was byte-identical to that module and previously re-checked by `scripts/check-parity.sh` as `SRC_SHA_V0922`) |
+| Source commit (v0.9.22 posture sync) | `527a1f832f6835856a0ad645418cb14b0e2e48e5` (the `go/` pseudo-version `v0.0.0-20261214190529-527a1f832f68`, the indirect `github.com/eshu-hq/eshu/go` requirement beside `go/coreserve/v0.9.22`; carries `eshu-hq/eshu#12831`, `#12833`, `#12834`, `#12835`, and `#12832`; every row at `527a1f832f68` was previously re-checked by `scripts/check-parity.sh` as `SRC_SHA_V0922_POSTURE`) |
 | `CoreReadContractsVersion` | `v0` |
 | `SuppressionAdmissionContractVersion` | `v0` |
 | `TerminalFailureAdmissionContractVersion` | `v0` |
@@ -100,20 +108,23 @@ preparation only; nothing here carries cutover authority.
 | `ServiceCatalogCorrelationReadAdmissionContractVersion` | `v0` |
 | `CodeownersOwnershipReadAdmissionContractVersion` | `v0` |
 | `ComponentExtensionReadAdmissionContractVersion` | `v0` |
-## Mapping
+## Mapping (historical pre-Wave 4 ledger)
 
-`contracts/upstream/` files are byte-exact copies of the pinned sources;
-`scripts/check-parity.sh` re-fetches each source at the pinned commit and
-compares bytes. The census and destination plan are referenced, not
-copied: they keep evolving in the source until the extraction PR.
-Treatment vocabulary: `verbatim` is byte-identical; `verbatim excerpt`
-and `verbatim subset` are line-verbatim ports (see the cell);
-`verbatim except two documented #824 description lines` is byte-identical
-modulo exactly two payload lines (plus the satellite comment header) — the recorded sha256 stays the
-pinned source hash, and only those two payload lines differ in the destination payload.
-`verbatim prefix` keeps the pinned source payload's leading lines byte for
-byte and drops the rest (see the cell for the cut and where the dropped
-lines now live).
+Before Wave 4 detachment (`eshu-hq/eshu-api#890`), `contracts/upstream/` files
+were byte-exact copies of the pinned sources, and `scripts/check-parity.sh`
+re-fetched each source at the pinned commit to compare bytes. The census and
+destination plan were referenced rather than copied because they kept evolving
+in the source repository until extraction completed. The table below is
+retained as a historical provenance ledger; `contracts/upstream/` has been
+retired and must remain absent.
+Historical treatment vocabulary: `verbatim` was byte-identical; `verbatim excerpt`
+and `verbatim subset` were line-verbatim ports (see the cell);
+`verbatim except two documented #824 description lines` was byte-identical
+modulo exactly two payload lines (plus the satellite comment header) — the recorded sha256 stayed the
+pinned source hash, and only those two payload lines differed in the destination payload.
+`verbatim prefix` kept the pinned source payload's leading lines byte for
+byte and dropped the rest (see the cell for the cut and where the dropped
+lines moved).
 
 | Source path at pin | Destination | sha256 at pin | Treatment |
 | --- | --- | --- | --- |
@@ -476,21 +487,20 @@ lines now live).
 | `go/internal/authbrand/brand_test.go` at `40e6120c7afb` | `internal/authbrand/brand_test.go` | `587edc231327793c46f3959fa98c29b97ca18119f708ea0e598fe9f216062a83` | verbatim |
 | `go/internal/authbrand/doc.go` at `40e6120c7afb` | `internal/authbrand/doc.go` | `2edff8ec1acea1fead758b59571caccad8e2af774f52191c2347acc5af403554` | verbatim |
 
-The upstream copies carry their original `SPDX-MIT` and copyright
-headers unchanged. They are parity evidence, not build inputs: nothing in
-this repository compiles them, and no core import path is redirected.
+Prior to retirement in Wave 4, the `contracts/upstream/` copies carried their
+original `SPDX-MIT` and copyright headers unchanged. They served as parity
+evidence rather than build inputs: nothing in this repository compiled them,
+and no core import path was redirected.
 
-## Reproduce
+## Historical reproduction (pre-Wave 4)
 
-Pin a source checkout and compare:
+Before `contracts/upstream/` was retired in `eshu-hq/eshu-api#890`, parity
+against a pinned source checkout was checked by comparing `git show` output
+with the copied files and running the upstream network parity loop. Today,
+`scripts/check-parity.sh` runs offline as the Zero-Core / Zero-Parser /
+Pure-Go depguard and asserts that `contracts/upstream/` stays absent:
 
 ```bash
-eshu=~/personal-repos/eshu
-sha=e4c385f493494ed9d6c7f192b04ce0255361f621
-git -C "$eshu" show "$sha:go/internal/query/querycontract/api_boundary.go" \
-  | cmp - contracts/upstream/api_boundary.go
 bash scripts/check-parity.sh
+bash scripts/check-parity-selftest.sh
 ```
-
-`check-parity.sh` performs the same comparison against freshly fetched
-pinned sources, so CI does not depend on a local checkout.

@@ -3,11 +3,11 @@
 Status: pre-release. You can build and run it today, but it isn't the
 service carrying live production traffic yet.
 
-`eshu-api` is Eshu's standalone HTTP API server. It authenticates
+`eshu-api` is Eshu's standalone pure-Go HTTP API server. It authenticates
 callers, resolves versioned routing and OpenAPI/contract shapes, and
-executes all supported operations locally through the pinned
-`coreserve`/`apilib` compute lanes (with zero outbound HTTP relay to a
-core process). Any unconfigured compute lane fails closed
+executes all supported operations locally against PostgreSQL and Neo4j
+(with zero dependency on `github.com/eshu-hq/eshu/go` and zero outbound
+HTTP relay to a core process). Any unconfigured lane fails closed
 locally with `503 backend_unavailable`. It serves `/api/v0/` and
 `/api/v1/` over `/health`, `/readyz`, and `/metrics`.
 
@@ -37,8 +37,8 @@ them:
 
 | Repo | Role |
 | --- | --- |
-| `eshu-api` (this repo) | The HTTP API server. It serves `/api/v0/` and `/api/v1/` through pinned `coreserve`/`apilib` compute lanes and core-derived OpenAPI and contract mirrors. It is not the upstream wire-shape definition. |
-| `eshu-sdk` | Publishes the pinned Go client mirror (`wirecontract` / `apicontract`). |
+| `eshu-api` (this repo) | The standalone pure-Go HTTP API server. It serves `/api/v0/` and `/api/v1/` locally against PostgreSQL and Neo4j using shared SDK contracts (`eshu-sdk/{factschema,runtimecontract,wirecontract,collector}`) and its own OpenAPI specification. |
+| `eshu-sdk` | Publishes the pinned Go SDK contract modules (`factschema`, `runtimecontract`, `wirecontract`, `collector`). |
 | `eshu-mcp` | Publishes the pinned MCP shared-shapes reference mirror (`contracts/shared-shapes/v1`). |
 
 ## Is this the repo you want?

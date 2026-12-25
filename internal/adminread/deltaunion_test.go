@@ -24,10 +24,9 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
-// deltaUnionUpstreamFile is the byte-exact core copy at the
-// go/apilib/v0.5.2 parent (2d6bff99), gated by
-// scripts/check-parity.sh.
-const deltaUnionUpstreamFile = "../../contracts/upstream/delta_union_completeness_postgres.go"
+// deltaUnionUpstreamFile is the local pgstore/adminmut reader that owns the
+// canonical delta-union completeness SQL constants.
+const deltaUnionUpstreamFile = "../pgstore/adminmut/delta_union_completeness.go"
 
 // TestDeltaUnionSQLMatchesUpstream parses the pinned core reader and
 // proves the four statements here are byte-identical to the core

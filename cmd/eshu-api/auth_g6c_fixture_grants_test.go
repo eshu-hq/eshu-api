@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -100,22 +99,18 @@ LIMIT 1
 
 // TestAuthG6cRouteSQLMatchesPinnedModule proves every statement the
 // negative-grants fixture runs under the provider_read role is byte for
-// byte the pinned library constant: a library bump that changes a column
+// byte the internal/pgstore/auth constant: a store change to a column
 // the G6c routes select turns this red instead of leaving the census grant
 // silently short. It needs no database.
 func TestAuthG6cRouteSQLMatchesPinnedModule(t *testing.T) {
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu/go").Output()
-	if err != nil {
-		t.Fatalf("go list the pinned library module: %v", err)
-	}
-	dir := filepath.Join(strings.TrimSpace(string(out)), "internal", "storage", "postgres")
+	dir := filepath.Join("..", "..", "internal", "pgstore", "auth")
 	for _, q := range authG6cRouteSQL {
 		src, err := os.ReadFile(filepath.Join(dir, q.file))
 		if err != nil {
 			t.Fatalf("read %s: %v", q.file, err)
 		}
 		if !strings.Contains(string(src), "const "+q.constName+" = `"+q.sql+"`") {
-			t.Errorf("route SQL %s is not byte-identical to %s in the pinned %s", q.name, q.constName, q.file)
+			t.Errorf("route SQL %s is not byte-identical to %s in %s", q.name, q.constName, q.file)
 		}
 	}
 }

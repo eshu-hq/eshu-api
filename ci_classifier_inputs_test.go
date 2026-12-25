@@ -8,18 +8,16 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strings"
 	"testing"
 )
 
 var (
-	docPinLanes   = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "test"}
-	goSourceLanes = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "gosec", "lint", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "parity", "race", "satellite-coverage", "test"}
+	docPinLanes   = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "test"}
+	goSourceLanes = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "gosec", "lint", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "parity", "race", "satellite-coverage", "test"}
 
 	// parityScriptPath finds repo-relative path literals in the parity
-	// scripts. Upstream source paths match too; only the ones that exist
-	// in this tree are local inputs.
-	parityScriptPath = regexp.MustCompile(`(?:api|cmd|contracts|docs|internal|openapi|scripts)/[A-Za-z0-9_./-]*[A-Za-z0-9_]`)
+	// scripts. Only the ones that exist in this tree are local inputs.
+	parityScriptPath = regexp.MustCompile(`(?:api|cmd|contracts|docs|internal|openapi|scripts|tools)/[A-Za-z0-9_./-]*[A-Za-z0-9_]`)
 )
 
 // TestClassifierContractDocsSelectTest pins eshu-hq/eshu-api#540 A: the
@@ -87,14 +85,15 @@ func TestClassifierParityInputsSelectParity(t *testing.T) {
 		paths []string
 		want  []string
 	}{
-		"api source":        {[]string{"api/family.go"}, goSourceLanes},
-		"internal source":   {[]string{"internal/adminread/adminread.go"}, goSourceLanes},
-		"cmd source":        {[]string{"cmd/eshu-api/main.go"}, goSourceLanes},
-		"openapi copy":      {[]string{"openapi/paths/status/compare.go"}, goSourceLanes},
-		"go.mod":            {[]string{"go.mod"}, append([]string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "gosec", "govulncheck"}, goSourceLanes[13:]...)},
-		"component schemas": {[]string{"openapi/components.json"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "parity", "test"}},
-		"closure golden":    {[]string{"scripts/coreserve-v0.9.24-closure.txt"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "image", "lint", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "parity", "race", "satellite-coverage", "test"}},
-		"lint config":       {[]string{".golangci.yml"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "gosec", "lint", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "race", "satellite-coverage", "test"}},
+		"api source":                 {[]string{"api/family.go"}, goSourceLanes},
+		"internal source":            {[]string{"internal/adminread/adminread.go"}, goSourceLanes},
+		"cmd source":                 {[]string{"cmd/eshu-api/main.go"}, goSourceLanes},
+		"openapi copy":               {[]string{"openapi/paths/status/compare.go"}, goSourceLanes},
+		"go.mod":                     {[]string{"go.mod"}, append([]string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "gosec", "govulncheck"}, goSourceLanes[12:]...)},
+		"component schemas":          {[]string{"openapi/components.json"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "parity", "test"}},
+		"openapi conformance ledger": {[]string{"openapi/conformance/testdata/pending_routes.json"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "parity", "test"}},
+		"nested tool mod":            {[]string{"tools/corebootstrap/go.mod"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "image", "lint", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "parity", "race", "satellite-coverage", "test"}},
+		"lint config":                {[]string{".golangci.yml"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "gosec", "lint", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "race", "satellite-coverage", "test"}},
 	} {
 		if got := selectedLanes(t, tc.paths); !slices.Equal(got, tc.want) {
 			t.Errorf("%s %v: lanes = %v, want %v", name, tc.paths, got, tc.want)
@@ -115,8 +114,8 @@ func TestClassifierParityScriptFilesSelectParity(t *testing.T) {
 	scripts = append(scripts, "scripts/check-parity.sh", "scripts/check-parity-selftest.sh")
 	seen := map[string]bool{}
 	var (
-		sawGo, sawDoc, sawJSON bool
-		missing                []string
+		checked int
+		missing []string
 	)
 	for _, script := range scripts {
 		for _, path := range parityScriptPath.FindAllString(stripComments(readFile(t, script)), -1) {
@@ -127,9 +126,7 @@ func TestClassifierParityScriptFilesSelectParity(t *testing.T) {
 			if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
 				continue
 			}
-			sawGo = sawGo || strings.HasSuffix(path, ".go")
-			sawDoc = sawDoc || strings.HasSuffix(path, ".md")
-			sawJSON = sawJSON || strings.HasSuffix(path, ".json")
+			checked++
 			if !slices.Contains(selectedLanes(t, []string{path}), "parity") {
 				missing = append(missing, path)
 			}
@@ -138,8 +135,8 @@ func TestClassifierParityScriptFilesSelectParity(t *testing.T) {
 	if len(missing) > 0 {
 		t.Errorf("%d files the parity scripts name select no parity lane, first %s", len(missing), missing[0])
 	}
-	if !sawGo || !sawDoc || !sawJSON {
-		t.Fatalf("parity scripts name local .go=%v .md=%v .json=%v files, want all three", sawGo, sawDoc, sawJSON)
+	if checked == 0 {
+		t.Fatal("parity scripts named zero existing local files, want at least one")
 	}
 }
 

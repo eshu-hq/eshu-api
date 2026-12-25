@@ -15,14 +15,11 @@
 # it on a schedule run would skip every lane.
 #
 # Kept in this repo, not in the reusable:
-# - `parity` (scripts/check-parity.sh) is api-specific, so it stays a
-#   separate job beside `lanes`, with its retired gate, and is a ci-complete
-#   need.
-# - `coreserve-consumer` (eshu-hq/eshu-api#446) runs the external-consumer
-#   proof in coreserveconsumer/ (`cd coreserveconsumer && go test
-#   ./... -count=1`) against the versioned shared library. It is a separate
-#   Go module so the reusable root-module lanes cannot run it; it carries
-#   the run-test gate, and is a ci-complete need.
+# - `parity` (scripts/check-parity.sh) is api-specific (offline Zero-Core /
+#   Zero-Parser / Pure-Go depguard, plus the PR OpenAPI pending-ledger
+#   shrink-only gate with ESHU_PAGINATION_LEDGER_BASE and fail-on-skip), so it
+#   stays a separate job beside `lanes`, with its retired gate, and is a
+#   ci-complete need.
 # - `live-postgres` (eshu-hq/eshu-api#540) runs the ESHU_TEST_PG_DSN live
 #   proofs (internal/adminmut, internal/adminread, internal/authread,
 #   internal/pgpools, cmd/eshu-api) under -race against the same pinned
@@ -225,8 +222,7 @@
 #   still fails the lane below COVERAGE_FLOOR).
 # - golangci-lint is installed with `go install` at the same version
 #   instead of golangci-lint-action. The 500-line cap scans every .go file
-#   under the tree via find (including contracts/upstream/**, all under the
-#   cap today) instead of `git ls-files`.
+#   under the tree via find instead of `git ls-files`.
 # - actionlint runs from the sha256-checked 1.7.12 tarball instead of the
 #   rhysd/actionlint action, so PR annotations from the action's problem
 #   matcher are gone; the findings stay in the lane log.
@@ -239,30 +235,16 @@
 # - workflow_dispatch still runs no lane (every retired gate keyed on push,
 #   schedule, or pull_request); unchanged by the move.
 #
-# Skeleton state: this repo holds versioned contracts, parity evidence,
-# and its first Go increment (HTTP skeleton: router, auth, v1 alias and
-# deprecation, read-contract client, health/readyz binary).
-# contracts/upstream/** holds byte-exact source copies (parity evidence,
-# not build inputs): the nested module marker in that directory keeps the
-# parent toolchain from loading them. They are still lane inputs
-# (eshu-hq/eshu-api#537): the derivation tests in api/ and internal/ open
-# them, and the lint lane's 500-line cap counts the .go ones. So a pinned
-# .go copy rides the `go` class, every pinned copy rides `fixtures`, and a
-# pin-only PR runs every lane that reads the copies (test, coreserve-consumer,
-# live-postgres, live-postgres-supplychain,
-# live-postgres-supplychain-impact, live-postgres-supplychain-sweeps,
-# auth-g2-fixtures, auth-g3-fixtures,
-# auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures,
-# auth-g6b-fixtures, auth-g6c-fixtures, auth-g6d-fixtures, auth-g7a-fixtures,
-# auth-g7b-fixtures, live-neo4j,
-# plus lint, race, and gosec for .go copies). Since eshu-hq/eshu-api#540 the
-# contract docs (contracts/*.md) and
-# docs/internal/provenance.md ride `fixtures` too (api tests read them), every local
-# file scripts/check-parity.sh reads (Go sources, go.mod, go.sum,
-# openapi/components.json, two verbatim contract docs) rides `parity`, and
-# the parity scripts ride `fixtures` because ci_classifier_inputs_test.go
-# reads them. Prose stays laneless. ci_classifier_test.go and
-# ci_classifier_inputs_test.go replay the filter to keep that true.
+# Standalone state (eshu-hq/eshu-api#890 Wave 4): eshu-api owns its full
+# HTTP API, auth, query, and read-side pgstore runtime with zero
+# github.com/eshu-hq/eshu/go or parser/CGo dependencies in root go.mod.
+# Since eshu-hq/eshu-api#540 the contract docs (contracts/*.md) and
+# docs/internal/provenance.md ride `fixtures` (api tests read them), every
+# local file scripts/check-parity.sh checks (Go sources, go.mod, go.sum)
+# rides `parity`, and the parity scripts ride `fixtures` because
+# ci_classifier_inputs_test.go reads them. Prose stays laneless.
+# ci_classifier_test.go and ci_classifier_inputs_test.go replay the filter
+# to keep that true.
 #
 # The split coverage ratchet is live (eshu-hq/eshu-api#890, CONTRIBUTING.md):
 # SATELLITE_COVERAGE_FLOOR ?= 96.5 is immutable (may only rise, pinned by
@@ -352,8 +334,6 @@ jobs:
           predicate-quantifier: 'some-with-excludes'
           filters: |
             go:
-              # Pinned .go copies included (#537): lint's 500-line cap and
-              # the derivation tests read contracts/upstream/**/*.go.
               - '**/*.go'
               - 'go.mod'
               - 'go.sum'
@@ -367,9 +347,6 @@ jobs:
               - '**/*.yaml'
               - '**/*.yml'
               - '**/*.example.*'
-              # Every pinned copy (#537): api/ and internal/ tests open the
-              # .go and .md copies (the .sql one in DSN-gated live tests).
-              - 'contracts/upstream/**'
               # Contract docs and the pin record (#540): api/version_test.go
               # and the D7 pin tests read them, so they are test inputs,
               # not prose.
@@ -391,33 +368,19 @@ jobs:
               - 'go.mod'
               - 'go.sum'
             parity:
-              # Byte-exact upstream copies plus the script and pin record
-              # that prove them; the pinned copies are never build inputs (see
-              # docs/internal/provenance.md). The class also carries the local files the
-              # gate reads (eshu-hq/eshu-api#540, below).
-              # The gate self-test (eshu-hq/eshu-api#465) rides this class
-              # so a change to it runs the parity job that executes it.
-              - 'contracts/upstream/**'
+              # Offline Zero-Core / Zero-Parser / Pure-Go depguard
+              # (eshu-hq/eshu-api#890 Wave 4) plus its self-test, the Go
+              # module/package files it inspects, and the OpenAPI conformance
+              # ledgers checked by the shrink-only gate.
               - 'scripts/check-parity.sh'
               - 'scripts/check-parity-selftest.sh'
-              # Per-wave parity fragments (#481): sourced by the gate, so a
-              # wave PR touching only .go plus a fragment still runs parity.
               - 'scripts/parity.d/**'
               - 'docs/internal/provenance.md'
-              # Local inputs the gate reads besides the pinned copies (#540):
-              # go list over api/, internal/ and cmd/, the lane-file greps and
-              # the verbatim openapi/ copies (.go), the library pins and
-              # closure (go.mod, go.sum), the component schemas, and the two
-              # verbatim contract docs kept outside upstream/.
-              # '**/*.go' is deliberately conservative: it also selects parity
-              # for the coreserve consumer module and the root ci_*_test.go
-              # files, which the gate does not read. Parity is the longest lane
-              # (about 8 minutes on main), so narrow it only with matching
-              # classifier cases.
               - '**/*.go'
               - 'go.mod'
               - 'go.sum'
               - 'openapi/components.json'
+              - 'openapi/conformance/testdata/*.json'
               - 'contracts/content-search-read-admission.md'
               - 'contracts/code-search-read-admission.md'
             workflows:
@@ -443,7 +406,6 @@ jobs:
               - '!**/*.yml'
               - '!**/*.example.*'
               - '!**/*.sh'
-              - '!contracts/upstream/**'
               - '!scripts/check-parity.sh'
               - '!scripts/check-parity-selftest.sh'
               - '!scripts/parity.d/**'
@@ -456,18 +418,41 @@ jobs:
     needs: [changes]
     if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && (needs.changes.outputs.parity == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest
-    # The fetch loop re-verifies every pinned file over the network; wave
-    # lanes keep appending pins and the 5-minute budget no longer fits
-    # (eshu-hq/eshu-api#152: two consecutive timeout cancels with all
-    # byte-checks green). Bump, do not split: one sequential fetch pass
-    # keeps the failure output in file order.
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Contract parity vs pinned source
+        with:
+          fetch-depth: 0
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Offline Zero-Core / Zero-Parser / Pure-Go depguard
         run: bash scripts/check-parity.sh
-      - name: Parity gate apilib self-test
+      - name: Depguard red/green self-test
         run: bash scripts/check-parity-selftest.sh
+      - name: OpenAPI pending-ledger shrink-only gate
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          if ! git rev-parse --verify --quiet "origin/${GITHUB_BASE_REF}^{commit}" >/dev/null; then
+            git fetch --no-tags origin "+refs/heads/${GITHUB_BASE_REF}:refs/remotes/origin/${GITHUB_BASE_REF}"
+          fi
+          base="$(git merge-base HEAD "origin/${GITHUB_BASE_REF}")"
+          if [ -z "${base}" ]; then
+            echo "::error::could not resolve merge-base against origin/${GITHUB_BASE_REF}" >&2
+            exit 1
+          fi
+          rc=0
+          out="$(ESHU_PAGINATION_LEDGER_BASE="${base}" go test -count=1 -v -run '^TestPendingLedgerOnlyShrinksAgainstBase$' ./openapi/conformance/... 2>&1)" || rc=$?
+          printf '%s\n' "${out}"
+          if [ "${rc}" -ne 0 ]; then
+            exit "${rc}"
+          fi
+          if grep -Eq -- '--- SKIP' <<<"${out}" || ! grep -q -- '--- PASS: TestPendingLedgerOnlyShrinksAgainstBase' <<<"${out}"; then
+            echo "::error::TestPendingLedgerOnlyShrinksAgainstBase did not PASS (skipped or missing)" >&2
+            exit 1
+          fi
 
   satellite-coverage:
     # eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling: proves fail-closed partition
@@ -477,8 +462,8 @@ jobs:
     needs: [changes]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.shell == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest
-    # ./api under -race can take ~10-12m on 4-vCPU GHA runners (go test uses -timeout 20m);
-    # 30m gives safe headroom on slower runners.
+    # ./api under -race + -covermode=atomic can approach 20m on 4-vCPU GHA
+    # runners (go test uses -timeout 25m); 30m gives safe headroom.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -489,8 +474,6 @@ jobs:
       - name: Split coverage gate self-test
         run: bash scripts/check-coverage-split-selftest.sh
       - name: Split coverage gate (satellite >= 96.5%, moved, combined)
-        env:
-          CGO_CFLAGS: -std=gnu17
         run: bash scripts/check-coverage-split.sh
 
   lanes:
@@ -502,17 +485,12 @@ jobs:
     with:
       module: eshu-api
       go-version-file: go.mod
-      # Combined repo-wide coverage floor per eshu-hq/eshu-api#890 Wave 2
-      # Arbiter Ruling: lowered ONLY for newly ported core packages while
+      # Combined repo-wide coverage floor: strict monotonic ratchet (may only
+      # rise) following eshu-hq/eshu-api#890 completion, while
       # `satellite-coverage` preserves SATELLITE_COVERAGE_FLOOR >= 96.5% on
       # all pre-Wave-2 satellite packages. Pinned equal to Makefile by
       # TestCoverageFloorParity.
       coverage-floor: 78.3
-      # The module closure compiles vendored tree-sitter C (via pinned
-      # go/coreserve) that collides with the C23 generic bsearch on newer
-      # runners (Refs eshu-hq/eshu-api#191); pin the pre-C23 standard the
-      # tree was developed under. Kept by TestLanesKeepToolPins.
-      cgo-cflags: '-std=gnu17'
       # ./api under -race exceeds the 13m default on 4-vCPU GHA runners; match satellite-coverage (-timeout 20m).
       race-test-timeout: '20m'
       # Pin every tool the retired lanes pinned; the reusable defaults float
@@ -546,31 +524,6 @@ jobs:
       # stay advisory green.
       gosec-fail-on-findings: ${{ github.event_name == 'schedule' }}
       run-actionlint: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && needs.changes.outputs.workflows == 'true') }}
-
-  coreserve-consumer:
-    # N1 (eshu-hq/eshu-api#446) external-consumer proof: the versioned
-    # shared library (coreserve v0.6.0) serving /readyz, one auth read, and
-    # the authed mux built from the exported auth builders, from fixture
-    # stores with zero core-origin HTTP calls. Separate Go
-    # module, so the reusable root-module lanes cannot cover it.
-    needs: [changes]
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: coreserveconsumer/go.mod
-      - name: Test external consumer via shared library
-        # The shared library's transitive tree-sitter graph vendors a BSD
-        # bsearch.h (go-sitter-forest/perl) that collides with glibc's
-        # _Generic-based bsearch macro when compiled in C23 mode; pin the
-        # pre-C23 standard the proof was developed under (host GOENV).
-        env:
-          CGO_CFLAGS: -std=gnu17
-        run: cd coreserveconsumer && go vet ./... && go test -race ./... -count=1
 
   live-postgres:
     # eshu-hq/eshu-api#540: the ESHU_TEST_PG_DSN live proofs (the
@@ -1998,7 +1951,7 @@ jobs:
           done
 
   ci-complete:
-    needs: [changes, parity, satellite-coverage, lanes, coreserve-consumer, live-postgres, live-postgres-supplychain, live-postgres-supplychain-impact, live-postgres-supplychain-sweeps, live-postgres-status, live-impact, live-postgres-content, live-postgres-search, live-postgres-w8bnarrow-pg, auth-g2-fixtures, auth-g3-fixtures, auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures, auth-g6b-fixtures, auth-g6c-fixtures, auth-g6d-fixtures, auth-g7a-fixtures, auth-g7b-fixtures, live-neo4j]
+    needs: [changes, parity, satellite-coverage, lanes, live-postgres, live-postgres-supplychain, live-postgres-supplychain-impact, live-postgres-supplychain-sweeps, live-postgres-status, live-impact, live-postgres-content, live-postgres-search, live-postgres-w8bnarrow-pg, auth-g2-fixtures, auth-g3-fixtures, auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures, auth-g6b-fixtures, auth-g6c-fixtures, auth-g6d-fixtures, auth-g7a-fixtures, auth-g7b-fixtures, live-neo4j]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

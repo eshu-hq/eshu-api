@@ -22,19 +22,18 @@ import (
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
-// The pins below are the vocabulary and window core's reader applies at
-// coreserve v0.9.29 (parent github.com/eshu-hq/eshu/go 495ec0002259;
-// terminal_failure_classes.go updated only its AWS source comment for the
-// extracted eshu-collector-aws-cloud satellite in #13255-#13257 with zero
-// vocabulary change; collector_kind.go unchanged since v0.9.20). They
-// replace the retired differential oracle (the satellite's own copy of
-// the bounding rules): the tests drive Store over core's real reader on
-// the scripted driver and compare every answer to these literals, so a
-// coreserve bump that changes a class, the operation bound, or the window
-// fails here. A class core adds is invisible to a behavioral probe, so
-// TestPinnedCoreVocabularySource also pins the two source files that hold
-// the vocabulary by digest. Re-pin all of it together, after review, when
-// a bump changes any of it.
+// The pins below are the vocabulary and window the collector-failure reader
+// applies against github.com/eshu-hq/eshu-sdk/runtimecontract v0.1.0
+// (status/collector/terminal_failure_classes.go and scope/collector_kind.go).
+// They replace the retired differential oracle (the satellite's own copy of
+// the bounding rules): the tests drive Store over the local reader on the
+// scripted driver and compare every answer to these literals, so an
+// eshu-sdk/runtimecontract or reader change that alters a class, the
+// operation bound, or the window fails here. A class added upstream is
+// invisible to a behavioral probe, so TestPinnedCoreVocabularySource also
+// pins the two eshu-sdk/runtimecontract source files that hold the
+// vocabulary by digest. Re-pin all of it together, after review, when a
+// bump changes any of it.
 var (
 	// pinnedEveryKind is every class any instance reports as it is: core's
 	// common classes, then the classes the extension host writes.
@@ -93,11 +92,11 @@ var (
 		strings.Repeat("a", 48): strings.Repeat("a", 48),
 		strings.Repeat("a", 49): "unknown",
 	}
-	// pinnedSources is the sha256 of each core file that defines the
-	// vocabulary, relative to the parent module root.
+	// pinnedSources is the sha256 of each runtimecontract file that defines
+	// the vocabulary, relative to the runtimecontract module root.
 	pinnedSources = map[string]string{
-		"internal/status/collector/terminal_failure_classes.go": "2ca5d0fb6170db05ba02bb21775b11685cc3d470f7af1e0fcd8b8a8d4e6287c8",
-		"internal/scope/collector_kind.go":                      "86e1a4dcdc4fd400ed0f5f428d9003957431986a3584a028c4db28d4650149c8",
+		"status/collector/terminal_failure_classes.go": "5b68456f4bdc8c1745a9c1e2d44c33ddeb2aa26beb583ce98f9dca7a22a13ecb",
+		"scope/collector_kind.go":                      "86e1a4dcdc4fd400ed0f5f428d9003957431986a3584a028c4db28d4650149c8",
 	}
 )
 
@@ -294,14 +293,14 @@ func TestPinnedCoreWindow(t *testing.T) {
 	}
 }
 
-// TestPinnedCoreVocabularySource pins, by sha256, the core files that hold
-// the class vocabulary and the collector kinds at the linked parent
+// TestPinnedCoreVocabularySource pins, by sha256, the runtimecontract files
+// that hold the class vocabulary and the collector kinds at the linked SDK
 // module. Any edit to either, a comment included, needs a reviewed re-pin
 // of this file.
 func TestPinnedCoreVocabularySource(t *testing.T) {
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}} {{.Version}}", "github.com/eshu-hq/eshu/go").Output()
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}} {{.Version}}", "github.com/eshu-hq/eshu-sdk/runtimecontract").Output()
 	if err != nil {
-		t.Fatalf("locate the linked core module: %v", err)
+		t.Fatalf("locate the linked runtimecontract module: %v", err)
 	}
 	dir, version, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
 	for rel, want := range pinnedSources {

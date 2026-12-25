@@ -14,15 +14,14 @@ import (
 	"testing"
 )
 
-// d7Pins names the four D7 admission pins: the pinned core copy of each
-// frozen method-set test (gated byte-for-byte by scripts/check-parity.sh
-// at SRC_SHA_D7), the version symbol that test asserts, and the frozen
+// d7Pins names the four D7 admission pins: the local contract tests in
+// internal/query/admin, the version symbol each test asserts, and the frozen
 // method-set variable it compares against.
 var d7Pins = []struct{ file, symbol, frozen string }{
-	{"../contracts/upstream/backfill_admission_contract_test.go", "BackfillAdmissionContractVersion", "frozenBackfillAdmission"},
-	{"../contracts/upstream/dead_letter_admission_contract_test.go", "DeadLetterAdmissionContractVersion", "frozenDeadLetterAdmission"},
-	{"../contracts/upstream/reindex_admission_contract_test.go", "ReindexAdmissionContractVersion", "frozenReindexAdmission"},
-	{"../contracts/upstream/skip_admission_contract_test.go", "SkipAdmissionContractVersion", "frozenSkipAdmission"},
+	{"../internal/query/admin/backfill_admission_contract_test.go", "BackfillAdmissionContractVersion", "frozenBackfillAdmission"},
+	{"../internal/query/admin/dead_letter_admission_contract_test.go", "DeadLetterAdmissionContractVersion", "frozenDeadLetterAdmission"},
+	{"../internal/query/admin/reindex_admission_contract_test.go", "ReindexAdmissionContractVersion", "frozenReindexAdmission"},
+	{"../internal/query/admin/skip_admission_contract_test.go", "SkipAdmissionContractVersion", "frozenSkipAdmission"},
 }
 
 // parseD7Pin parses one pinned core contract test.

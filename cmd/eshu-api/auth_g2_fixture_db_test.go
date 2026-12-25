@@ -4,10 +4,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -17,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,13 +39,13 @@ import (
 // auth-g2-fixtures job, which fails on any skip.
 //
 // Each suite builds a scratch database from the pinned core DDL (the
-// migration files of the github.com/eshu-hq/eshu/go module version this
-// build links, read from the module cache, applied verbatim), two
-// least-privilege login roles with the grants the census derives from
-// the pinned SQL, and seed rows. The dest side is the production boot
-// (applyAuthComputeWith over authwrite pools on those roles); the
-// reference is a coreserve NewCoreServeMux wired the way core-api wires
-// it, over the database owner.
+// migration files resolved via the isolated tools/corebootstrap module
+// from the module cache, applied verbatim), two least-privilege login
+// roles with the grants the census derives from the pinned SQL, and
+// seed rows. The dest side is the production boot (applyAuthComputeWith
+// over authwrite pools on those roles); the reference is a local
+// internal/query.NewCoreServeMux wired the way core-api wires it, over
+// the database owner.
 
 // authG2FixtureDSNEnv names the fixture cluster DSN.
 const authG2FixtureDSNEnv = "ESHU_API_AUTH_G2_PG_DSN"
@@ -196,20 +199,83 @@ func newG2FixtureOn(t *testing.T, dsnEnv string) *g2Fixture {
 	return f
 }
 
+var (
+	coreMigrationsOnce sync.Once
+	coreMigrationsPath string
+	coreMigrationsErr  error
+)
+
 // coreMigrationsDir locates the pinned core module's migrations in the
-// module cache through the go tool, so the DDL is the exact bytes go.sum
-// pins.
+// module cache through the isolated tools/corebootstrap module, downloading
+// the pinned module into GOMODCACHE if not yet cached, so the DDL is the
+// exact bytes tools/corebootstrap/go.sum pins while root go.mod stays free
+// of github.com/eshu-hq/eshu/go.
 func coreMigrationsDir(t *testing.T) string {
 	t.Helper()
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu/go").Output() //nolint:gosec // fixed arguments
+	coreMigrationsOnce.Do(func() {
+		coreMigrationsPath, coreMigrationsErr = resolveCoreMigrationsDir()
+	})
+	if coreMigrationsErr != nil {
+		t.Fatalf("core migrations dir: %v", coreMigrationsErr)
+	}
+	return coreMigrationsPath
+}
+
+func resolveCoreMigrationsDir() (string, error) {
+	var stderr bytes.Buffer
+	cmd := exec.Command("go", "mod", "download", "-json", "github.com/eshu-hq/eshu/go") //nolint:gosec // fixed arguments
+	cmd.Dir = filepath.Join("..", "..", "tools", "corebootstrap")
+	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=readonly")
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("locate the pinned core module: %v", err)
+		return "", fmt.Errorf("download pinned core module via tools/corebootstrap: %w (stderr=%q stdout=%q)",
+			err, strings.TrimSpace(stderr.String()), strings.TrimSpace(string(out)))
 	}
-	dir := filepath.Join(strings.TrimSpace(string(out)), "internal", "storage", "postgres", "migrations")
-	if _, err := os.Stat(dir); err != nil {
-		t.Fatalf("core migrations dir: %v", err)
+	var dl struct {
+		Dir   string `json:"Dir"`
+		Error string `json:"Error"`
 	}
-	return dir
+	if err := json.Unmarshal(out, &dl); err != nil {
+		return "", fmt.Errorf("parse go mod download -json output: %w", err)
+	}
+	if dl.Error != "" {
+		return "", fmt.Errorf("go mod download github.com/eshu-hq/eshu/go: %s", dl.Error)
+	}
+	modDir := strings.TrimSpace(dl.Dir)
+	if modDir == "" || !filepath.IsAbs(modDir) {
+		return "", fmt.Errorf("go mod download github.com/eshu-hq/eshu/go returned invalid Dir %q", dl.Dir)
+	}
+	dir := filepath.Join(modDir, "internal", "storage", "postgres", "migrations")
+	info, err := os.Stat(dir)
+	if err != nil {
+		return "", fmt.Errorf("stat %s: %w", dir, err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("%s is not a directory", dir)
+	}
+	return dir, nil
+}
+
+// TestCoreMigrationsDirResolvesFromCoreBootstrap verifies that coreMigrationsDir
+// downloads or locates the pinned eshu/go module via tools/corebootstrap even on
+// a cold GOMODCACHE and returns an absolute directory containing every pinned
+// auth fixture migration file.
+func TestCoreMigrationsDirResolvesFromCoreBootstrap(t *testing.T) {
+	dir := coreMigrationsDir(t)
+	if !filepath.IsAbs(dir) {
+		t.Fatalf("coreMigrationsDir returned non-absolute path %q", dir)
+	}
+	for _, name := range authG2CoreMigrations {
+		path := filepath.Join(dir, name+".sql")
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatalf("expected pinned migration %s: %v", path, err)
+		}
+		if info.IsDir() || info.Size() == 0 {
+			t.Fatalf("expected non-empty migration file %s (isDir=%v size=%d)", path, info.IsDir(), info.Size())
+		}
+	}
 }
 
 func dsnWith(t *testing.T, base, database, user, password string) string {

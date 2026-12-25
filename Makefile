@@ -3,18 +3,19 @@
 # Needs: go (version in go.mod), golangci-lint v2.12.2
 # (same binary Eshu uses), git (for the 500-line cap file list).
 #
-# Skeleton state: go.mod has landed, so every Go target below runs for
-# real. The contracts/upstream/ tree never reaches them: its nested go.mod
-# marker keeps the module toolchain from loading parity evidence as build
-# inputs.
+# Standalone Go module (eshu-hq/eshu-api#890 Wave 4): root go.mod is pure Go
+# with zero github.com/eshu-hq/eshu/go or parser/CGo dependencies.
+# tools/corebootstrap/ stays isolated under its own nested go.mod for live-PG
+# test schema DDL bootstrap only.
 
-# Split coverage floors (eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling):
+# Split coverage floors (eshu-hq/eshu-api#890):
 # - COVERAGE_FLOOR is the combined repo-wide floor checked by `lanes`
-#   (go-collector-ci.yml) and `scripts/check-coverage-split.sh`.
+#   (go-collector-ci.yml) and `scripts/check-coverage-split.sh` (strict
+#   monotonic ratchet — may only rise).
 # - SATELLITE_COVERAGE_FLOOR preserves the original 96.5% guarantee on all
 #   pre-Wave-2 satellite packages (immutable / may only rise).
 # - MOVED_COVERAGE_FLOOR is the monotonic ratchet on packages ported from
-#   eshu/go under #890.
+#   eshu/go under #890 (may only rise).
 COVERAGE_FLOOR ?= 78.3
 SATELLITE_COVERAGE_FLOOR ?= 96.5
 MOVED_COVERAGE_FLOOR ?= 76.4

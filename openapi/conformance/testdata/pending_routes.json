@@ -1,0 +1,92 @@
+{
+  "GET /api/v0/collectors": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/ecosystem/dependency-graph": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/incidents": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/incidents/escalation-policies": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/incidents/oncall": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/incidents/services": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/investigations/deployable-unit/packet": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/investigations/supply-chain/impact/packet": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/observability/dashboards": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/observability/rules": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/observability/signals": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/semantic/code-hints": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/semantic/documentation-observations": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/status/collectors": [
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/code/flow/cfg-summary": [
+    "continuation_absent",
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/code/flow/pdg-summary": [
+    "continuation_absent",
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/code/flow/reaching-def": [
+    "continuation_absent",
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/code/flow/taint-path": [
+    "continuation_absent",
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/code/language-query": [
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/code/routes/callers": [
+    "continuation_absent",
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/code/search": [
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/code/symbols/search": [
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/compare/environments": [
+    "continuation_absent",
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/content/entities/search": [
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/ecosystem/graph-summary": [
+    "continuation_absent",
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/infra/relationships": [
+    "nested_array_bound_unproven"
+  ],
+  "POST /api/v0/infra/resources/search": [
+    "continuation_absent",
+    "limit_minimum_absent",
+    "response_pagination_absent"
+  ]
+}

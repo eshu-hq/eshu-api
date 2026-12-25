@@ -67,7 +67,7 @@ changed_go=()
 while IFS= read -r f; do
 	[[ -n "${f}" && -f "${f}" ]] || continue
 	case "${f}" in
-	contracts/upstream/* | coreserveconsumer/*) continue ;;
+	tools/corebootstrap/*) continue ;;
 	*.go) changed_go+=("${f}") ;;
 	esac
 done < <(

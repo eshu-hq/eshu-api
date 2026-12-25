@@ -4,8 +4,6 @@
 package ciworkflow
 
 import (
-	"io/fs"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -230,17 +228,14 @@ func selectedLanes(t *testing.T, paths []string) []string {
 }
 
 var (
-	goDerivationLanes  = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "gosec", "lint", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "parity", "race", "satellite-coverage", "test"}
-	pinDerivationLanes = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "parity", "test"}
-	parityScriptLanes  = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "parity", "satellite-coverage", "shell", "test"}
+	goDerivationLanes = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "gosec", "lint", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "parity", "race", "satellite-coverage", "test"}
+	parityScriptLanes = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-impact", "live-neo4j", "live-postgres", "live-postgres-content", "live-postgres-search", "live-postgres-status", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-w8bnarrow-pg", "parity", "satellite-coverage", "shell", "test"}
 )
 
-// TestClassifierPinOnlyRunsDerivationLanes pins eshu-hq/eshu-api#537: the
-// Go derivation tests in api/ and internal/ open the contracts/upstream/**
-// copies, and the lint lane's 500-line cap counts the .go ones, so a
-// pin-only PR must run every lane that reads the copies. Parity scripts also
-// run the test lanes since #540 (ci_classifier_inputs_test.go reads them);
-// docs-only PRs stay laneless.
+// TestClassifierPinOnlyRunsDerivationLanes pins path classification for Go
+// sources, parity scripts, other shell scripts, and docs-only PRs. Parity
+// scripts also run the test lanes since #540 (ci_classifier_inputs_test.go
+// reads them); docs-only PRs stay laneless.
 func TestClassifierPinOnlyRunsDerivationLanes(t *testing.T) {
 	t.Parallel()
 
@@ -248,56 +243,17 @@ func TestClassifierPinOnlyRunsDerivationLanes(t *testing.T) {
 		paths []string
 		want  []string
 	}{
-		"pinned .go copy":       {[]string{"contracts/upstream/api_boundary.go"}, goDerivationLanes},
-		"pinned .sql copy":      {[]string{"contracts/upstream/example_migration.sql"}, pinDerivationLanes},
-		"pinned .md copy":       {[]string{"contracts/upstream/example-design.md"}, pinDerivationLanes},
-		"pinned .txt copy":      {[]string{"contracts/upstream/admin-read-wire-shapes.txt"}, pinDerivationLanes},
-		"nested module marker":  {[]string{"contracts/upstream/go.mod"}, pinDerivationLanes},
 		"parity fragment":       {[]string{"scripts/parity.d/example-lane.sh"}, parityScriptLanes},
 		"parity gate":           {[]string{"scripts/check-parity.sh"}, parityScriptLanes},
 		"parity gate self-test": {[]string{"scripts/check-parity-selftest.sh"}, parityScriptLanes},
 		"other shell script":    {[]string{"scripts/api-seed-matrix.sh"}, []string{"satellite-coverage", "shell"}},
 		"docs only":             {[]string{"README.md", "CONTRIBUTING.md", "docs/internal/parity.md", "LICENSE"}, []string{}},
 		"go source":             {[]string{"api/family.go"}, goDerivationLanes},
-		"docs plus a pin":       {[]string{"README.md", "contracts/upstream/api_boundary.go"}, goDerivationLanes},
+		"docs plus go source":   {[]string{"README.md", "api/family.go"}, goDerivationLanes},
 	} {
 		if got := selectedLanes(t, tc.paths); !slices.Equal(got, tc.want) {
 			t.Errorf("%s %v: lanes = %v, want %v", name, tc.paths, got, tc.want)
 		}
-	}
-}
-
-// TestClassifierEveryPinnedCopySelectsTest walks the pinned tree so a new
-// copy of any extension is covered the day it lands.
-func TestClassifierEveryPinnedCopySelectsTest(t *testing.T) {
-	t.Parallel()
-
-	var sawGo, sawOther bool
-	err := filepath.WalkDir("contracts/upstream", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		path = filepath.ToSlash(path)
-		lanes := selectedLanes(t, []string{path})
-		want := []string{"parity", "test"}
-		if strings.HasSuffix(path, ".go") {
-			sawGo = true
-			want = append(want, "lint")
-		} else {
-			sawOther = true
-		}
-		for _, lane := range want {
-			if !slices.Contains(lanes, lane) {
-				t.Errorf("%s alone selects %v, missing %s", path, lanes, lane)
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !sawGo || !sawOther {
-		t.Fatalf("contracts/upstream walk saw .go=%v other=%v, want both", sawGo, sawOther)
 	}
 }
 
