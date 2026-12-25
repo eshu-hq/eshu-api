@@ -81,7 +81,7 @@ expect_fail() {
     fail_count=$((fail_count + 1))
     return
   fi
-  if printf '%s\n' "${out}" | grep -Eq "${expected_re}"; then
+  if grep -Eq "${expected_re}" <<<"${out}"; then
     echo "PASS [red]:   ${name}"
     pass_count=$((pass_count + 1))
   else
