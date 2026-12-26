@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
 // Command eshu-api serves the standalone eshu-api HTTP surface:
 // versioned routing, auth, v1 alias, deprecation headers, health and
 // readiness probes, and native PostgreSQL/Neo4j compute lanes across
