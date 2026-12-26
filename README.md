@@ -5,16 +5,14 @@
 > [Glossary](https://github.com/eshu-hq/eshu/blob/main/docs/public/glossary.md).
 > Eshu is a self-hosted context graph; this repo is its HTTP API.
 
-Status: pre-release. You can build and run it today, but it isn't the
-service carrying live production traffic yet.
-
-`eshu-api` is Eshu's standalone pure-Go HTTP API server. It authenticates
-callers, resolves versioned routing and OpenAPI/contract shapes, and
-executes all supported operations locally against PostgreSQL and Neo4j
-(with zero dependency on `github.com/eshu-hq/eshu/go` and zero outbound
-HTTP relay to a core process). Any unconfigured lane fails closed
-locally with `503 backend_unavailable`. It serves `/api/v0/` and
-`/api/v1/` alongside `/health`, `/readyz`, and `/metrics`.
+`eshu-api` is Eshu's standalone pure-Go HTTP API server serving live
+deployments via [`eshu-deploy`](https://github.com/eshu-hq/eshu-deploy). It authenticates callers, resolves versioned routing and
+OpenAPI/contract shapes, and executes all supported operations locally
+against PostgreSQL and Neo4j (with zero dependency on
+`github.com/eshu-hq/eshu/go` and zero outbound HTTP relay to a core
+process). Any unconfigured lane fails closed locally with
+`503 backend_unavailable`. It serves `/api/v0/` and `/api/v1/` alongside
+`/health`, `/readyz`, and `/metrics`.
 
 ```mermaid
 flowchart LR
