@@ -116,7 +116,7 @@ runs the full stack. New to Eshu? Start at
 ## Development
 
 `make ci` runs the same checks as CI (parity, lint, test, race). It needs
-`golangci-lint` v2.12.2 and `git`, and Go files stay at or under 500
+`golangci-lint` v2.13.0 and `git`, and Go files stay at or under 500
 lines.
 
 ## Contributing, security, and license

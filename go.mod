@@ -6,10 +6,10 @@ require (
 	github.com/beevik/etree v1.8.1
 	github.com/coreos/go-oidc/v3 v3.19.0
 	github.com/crewjam/saml v0.5.2
-	github.com/eshu-hq/eshu-sdk/collector v0.2.0
-	github.com/eshu-hq/eshu-sdk/factschema v0.1.0
+	github.com/eshu-hq/eshu-sdk/collector v0.3.0
+	github.com/eshu-hq/eshu-sdk/factschema v0.2.0
 	github.com/eshu-hq/eshu-sdk/runtimecontract v0.1.0
-	github.com/eshu-hq/eshu-sdk/wirecontract v0.1.0
+	github.com/eshu-hq/eshu-sdk/wirecontract v0.2.0
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/neo4j/neo4j-go-driver/v5 v5.28.7

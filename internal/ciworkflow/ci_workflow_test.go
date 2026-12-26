@@ -51,7 +51,7 @@ var toolPins = map[string]string{
 	// following eshu-hq/eshu-api#890 completion; SATELLITE_COVERAGE_FLOOR
 	// stays pinned at 96.5% by TestSatelliteCoverageFloorPinned.
 	"coverage-floor":         "78.3",
-	"golangci-lint-version":  "v2.12.2",
+	"golangci-lint-version":  "v2.13.0",
 	"govulncheck-version":    "v1.9.0",
 	"gosec-version":          "v2.30.0",
 	"actionlint-version":     "1.7.12",
