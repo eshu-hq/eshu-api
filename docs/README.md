@@ -24,7 +24,10 @@ rest as you need it.
 
 These pages sit beside the tree above:
 
-- [Telemetry](telemetry.md) — metrics on `/metrics` and the fields in each log line.
+- [Telemetry](telemetry.md) — core `/metrics` series, outcome semantics, panic containment, and family routing:
+  - [OTEL tail, pools, and traces](telemetry-otel-tail.md) — OTEL tail `/metrics` instruments, cohesive Postgres pools, connection budget, admin mutation boot logs, and traces.
+  - [Auth compute lanes and budgets](telemetry-auth-lanes.md) — auth-G2 through auth-G7b dispatch outcomes, unmounted boot warnings, governance audit counts, and request or write/login budgets.
+  - [Structured logs and store spans](telemetry-logs.md) — `api request` fields, per-lane logs and store spans, shutdown drain logs, and correlation IDs.
 - [Release](release.md) — tags, images, and how to check a published digest.
 - [Core read contracts](../contracts/core-read-contracts.md) — the versioned read contracts dispatch relies on.
 

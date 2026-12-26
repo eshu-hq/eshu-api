@@ -7,7 +7,7 @@ Exact values, no narrative. If you want the why, start in
 | --- | --- |
 | [Configuration](configuration.md) | Every flag and env var, the API key, and which routes need a token |
 | [Postgres roles](postgres-roles.md) | The three cohesive roles (plus optional audit role), connection budget, and the exact `GRANT` SQL to provision them |
-| [Telemetry](../telemetry.md) | Every `/metrics` series and every field in the `api request` log line |
+| [Telemetry](../telemetry.md) | Core `/metrics` series, outcome semantics, panic containment, and family table (plus [OTEL tail, pools, and traces](../telemetry-otel-tail.md), [Auth compute lanes and budgets](../telemetry-auth-lanes.md), and [Structured logs and store spans](../telemetry-logs.md)) |
 | [Core read contracts](../../contracts/core-read-contracts.md) | The versioned read contracts dispatch relies on |
 
 Route classification source of truth: the registration comments in
