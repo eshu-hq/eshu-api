@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
 // Package api owns the eshu-api HTTP surface: routing, authentication
 // (shared-key bearer and P5 unified local auth), v1 alias rewriting,
 // v0 deprecation headers, native compute seams backed by pinned
