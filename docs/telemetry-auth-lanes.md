@@ -82,7 +82,7 @@ added.
 The eleven auth-G5b operator and first-run routes (`eshu-hq/eshu-api#582`:
 bootstrap, break-glass enable, invitation create and accept, the admin
 password reset, MFA reset and disable, the setup claim, admin and MFA
-steps, and, since coreserve v0.9.22, the setup complete step) file the same way as the auth-G4 writes, never a core
+steps, and the setup complete step) file the same way as the auth-G4 writes, never a core
 outcome. With the compute flag on and the G5b routes unmounted (the
 identity write DSN, a G2 DSN, or an enforcement source absent), the boot
 logs one WARN, `auth-G5b routes are not mounted: ...`, naming the eleven

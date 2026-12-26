@@ -1,11 +1,15 @@
 # eshu-api docs
 
-Welcome in. `eshu-api` is Eshu's standalone HTTP API server: it
+Welcome in. `eshu-api` is Eshu's standalone pure-Go HTTP API server: it
 authenticates callers, handles versioned `/api/v0` and `/api/v1` routing,
-and executes compute lanes natively via pinned `apilib`/`coreserve`
-contracts (zero outbound HTTP relay to a core origin). If you're new here, start with
-[Getting started](getting-started/README.md) and come back for the
-rest as you need it.
+and executes all HTTP, query, and admin compute lanes natively over
+PostgreSQL, Neo4j, and `eshu-sdk` contracts with zero dependency on
+`github.com/eshu-hq/eshu/go` and zero outbound HTTP relay to a core
+origin. Outbound HTTP calls go only to configured third-party
+integrations (IdP SSO, Prometheus, Ask LLM providers, and semantic
+embedding providers), never to a core Eshu process. If you're new here,
+start with [Getting started](getting-started/README.md) and come back for
+the rest as you need it.
 
 ## Start here
 

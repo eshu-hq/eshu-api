@@ -18,8 +18,8 @@ flowchart LR
 
 Text version: a caller (browser, CLI, or your app) sends HTTP to
 `eshu-api`. `eshu-api` authenticates callers locally and executes the
-configured `coreserve` compute lanes against Postgres and Neo4j (zero
-core HTTP relay remains).
+configured native compute lanes against Postgres and Neo4j (zero
+dependency on `github.com/eshu-hq/eshu/go` and zero core HTTP relay).
 
 See also: [Boundaries](../concepts/boundaries.md) and
 [Architecture](../architecture/README.md).

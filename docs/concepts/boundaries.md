@@ -15,22 +15,26 @@ picture is in [Diagrams](../diagrams/README.md).
   [Core read contracts](../../contracts/core-read-contracts.md)).
 - Local answers: `GET /health`, `GET /readyz`, `GET /metrics`, the
   compiled `GET /api/v0/openapi.json` document, docs/redoc shells, and
-  all native compute lanes wired via pinned `apilib`/`coreserve` ports.
+  all native HTTP, query, and admin compute lanes executed locally over
+  PostgreSQL, Neo4j, and shared `eshu-sdk` contracts.
 - Local failures: a `401` when a gated route gets no usable token or
   session, and `503 backend_unavailable` when a local compute lane is
   off or unconfigured.
 
 ## We never touch
 
-- Core-internal background workers, ingestion pipelines, or unpinned core
-  packages outside versioned `go/apilib` and `go/coreserve`.
+- Core background workers, ingestion or parsing pipelines, or any code
+  imported from `github.com/eshu-hq/eshu/go` (the root module carries
+  zero dependency on the core repo).
 - Schema ownership or migrations: backing Postgres and Neo4j stores are
   provisioned externally and probed via least-privilege grants before any
   lane mounts.
 
 ## Why the line matters
 
-Because compute lanes are gated through versioned `apilib`/`coreserve`
-boundaries and least-privilege DB roles, auditing `eshu-api` stays
-scoped to HTTP routing, authentication, contract compliance, and
-probed store access — with zero outbound core relay.
+Because `eshu-api` runs standalone over shared `eshu-sdk` contracts and
+least-privilege DB roles, auditing `eshu-api` stays scoped to HTTP
+routing, authentication, contract compliance, and probed store access.
+Any outbound HTTP goes only to configured third-party integrations (IdP
+SSO, Prometheus, Ask LLM, and semantic embedding providers) — never an
+outbound core relay.

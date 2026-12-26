@@ -12,8 +12,8 @@ Here's a single call from doorstep to answer. The drawn version is in
 3. We check your token when the route asks for one. Missing or wrong
    on a gated route? You get a local `401` and the trip ends.
 4. When the route's local compute lane is configured, `eshu-api` runs it
-   locally through the wired `coreserve`/`apilib` handler and returns
-   the result.
+   natively through its in-repo handler (`internal/query`) against
+   PostgreSQL and/or Neo4j and returns the result.
 5. If that compute lane is off or unconfigured, you get a local
    `503 backend_unavailable` (`details.reason = "unconfigured"`) with no
    `Retry-After` header; there is no core HTTP fallback.
