@@ -1,6 +1,6 @@
 # Local parity for the CI lanes lint/test/race. CI adds parity, shell,
 # govulncheck, gosec, and actionlint; see .github/workflows/ci.yml.
-# Needs: go (version in go.mod), golangci-lint v2.12.2
+# Needs: go (version in go.mod), golangci-lint v2.13.0
 # (same binary Eshu uses), git (for the 500-line cap file list).
 #
 # Standalone Go module (eshu-hq/eshu-api#890 Wave 4): root go.mod is pure Go

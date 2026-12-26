@@ -19,7 +19,7 @@
 # proven by the reusable's own selftest and are not reseeded here.
 #
 # Usage: bash scripts/api-seed-matrix.sh
-# Needs: go, rg (ripgrep), golangci-lint v2.12.2 (go install puts it in GOPATH/bin).
+# Needs: go, rg (ripgrep), golangci-lint v2.13.0 (go install puts it in GOPATH/bin).
 # Must leave the tree exactly as found: every seed is removed after its check.
 set -euo pipefail
 

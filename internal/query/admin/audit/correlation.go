@@ -4,15 +4,13 @@
 package audit
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/auth"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+	"github.com/eshu-hq/eshu-sdk/wirecontract/httpwire"
 )
 
 // AppendTimeout bounds one governance audit append from an admin handler.
@@ -38,21 +36,11 @@ func SafeCorrelationID(value string) string {
 	return value
 }
 
-// CorrelationID resolves the audit correlation id for a request.
-// Repointed from documentationCorrelationID
-// (internal/query/documentation.go): the caller-supplied request headers
-// win, otherwise a random hex id (wall-clock fallback when rand fails).
+// CorrelationID resolves the audit correlation id for a request via the shared
+// SDK wire contract: the caller-supplied request headers win, otherwise a
+// random hex id (wall-clock fallback when rand fails).
 func CorrelationID(r *http.Request) string {
-	for _, header := range []string{"X-Correlation-ID", "X-Request-ID"} {
-		if value := strings.TrimSpace(r.Header.Get(header)); value != "" {
-			return value
-		}
-	}
-	var raw [16]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return strconv.FormatInt(time.Now().UTC().UnixNano(), 10)
-	}
-	return hex.EncodeToString(raw[:])
+	return httpwire.CorrelationID(r)
 }
 
 // RequirePermissionFeature enforces the permission-catalog feature gate for
