@@ -94,7 +94,7 @@ successful step (`admin collector-failures primary-check`,
 `admin collector-failures read`). Core's bounded connector on the
 reader pool also writes its own `postgres.store.error` record for a
 failed statement (statement head, SQLSTATE, driver text truncated), as
-on the writer lanes. Since coreserve v0.8.2 (eshu-hq/eshu#12068) that
+on the writer lanes. Since `eshu-hq/eshu#12068`, that
 text is withheld for a SQLSTATE class 22 error and for a failure that is
 neither a server error nor a connect error.
 
@@ -102,14 +102,10 @@ The flag-on content lanes (`eshu-hq/eshu-api#69` content section) read
 through the same bounded connector, so a failed content statement writes
 that `postgres.store.error` record while span error texts stay fixed.
 On the dockerfile-installs and php-config searches a cursor `start_line`
-past `int4` fails argument encoding; since coreserve v0.8.2
-(eshu-hq/eshu#12068) that record is at `WARN` and its
-`postgres_store.error` withholds the driver text, so the number reaches
-no dest log line (it was a declared log carve-out at v0.8.1 and
-earlier). core-api's content pool at the pin is not bounded: on the
-forward core holds the number in a span exception event and eshu-api
-writes no such record. The record, its proof and the content search
-live-enablement condition are
+past `int4` fails argument encoding; since `eshu-hq/eshu#12068`, that
+record is at `WARN` and its `postgres_store.error` withholds the driver
+text, so the number reaches no dest log line. The record, its proof and
+the content search live-enablement condition are
 in `contracts/content-search-dockerfile-php-compute.md`.
 
 The flag-on acknowledgements lane (`eshu-hq/eshu-api#321`) writes the
@@ -251,10 +247,10 @@ The flag-on work-item evidence (`ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`,
 `work_items`) and service-catalog correlations
 (`ESHU_API_SERVICE_CATALOG_COMPUTE`, `eshu-hq/eshu-api#276`,
 `GET /api/v0/service-catalog/correlations`, family `service_catalog`)
-lanes execute exact `GET`/`HEAD` in the pinned `coreserve` mux for
-authenticated callers (matching Go's `GET` pattern parity with core);
-trailing-slash `GET`/`HEAD .../` reach the pinned `coreserve` mux and
-answer `404` matching core's exact-path mount; `GET`/`HEAD` subpaths
+lanes execute exact `GET`/`HEAD` in the local `internal/query` mux for
+authenticated callers (matching Go's `GET` pattern semantics);
+trailing-slash `GET`/`HEAD .../` reach the local `internal/query` mux and
+answer `404` matching the exact-path mount; `GET`/`HEAD` subpaths
 beyond `/` (e.g. `/extra`) answer `404` locally for shared-key callers
 with zero library contact; and unconfigured or flag-OFF lanes fail closed
 locally with `503 backend_unavailable` (`local_503`). On the native lane, dispatch records `local_ok` for
@@ -262,7 +258,7 @@ non-5xx library answers, `local_error` for non-`503` 5xx library
 answers, `local_503` on unconfigured/unready
 reader (no `Retry-After`), `local_retryable_503` carrying `Retry-After: 1`
 only when the `30s` request budget expires with nothing written by the
-library (any status written by the pinned library on context deadline, for
+local handler (any status written by the local handler on context deadline, for
 example `500`, passes through unchanged with no `Retry-After`), and
 `denied` on the family authorizer's deny branch. Their store spans are
 `work item read` and `service catalog read` `postgresql/read` spans, and

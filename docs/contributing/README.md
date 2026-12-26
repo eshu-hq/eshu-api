@@ -6,7 +6,7 @@ two ever disagree, the root file wins.
 
 ## Setup
 
-You'll need Go 1.26.11 (see `go.mod`), `golangci-lint` v2.12.2, and
+You'll need Go 1.26.12 (see `go.mod`), `golangci-lint` v2.12.2, and
 `git`. Then:
 
 ```bash
@@ -18,8 +18,7 @@ make ci
 
 `make ci` runs the same checks as CI: `parity`, `lint`, `test`, and
 `race` (with the coverage floor). Run it before every push. CI adds
-`shell`, `image`, `govulncheck`, `gosec`, `actionlint`,
-`coreserve-consumer`, `live-postgres` and
+`shell`, `image`, `govulncheck`, `gosec`, `actionlint`, `live-postgres` and
 `live-postgres-supplychain`, `live-postgres-supplychain-impact` and
 `live-postgres-supplychain-sweeps` (the supply-chain family of those
 proofs, each against a throwaway PostgreSQL),
