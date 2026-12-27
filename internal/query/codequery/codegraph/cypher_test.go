@@ -55,8 +55,14 @@ func TestBuildUpstreamCallersCypherClampsDepthAndBindsGrant(t *testing.T) {
 	if !strings.Contains(cypher, "all(node IN nodes(path) WHERE") {
 		t.Fatalf("scoped upstream callers cypher missing path-wide grant predicate:\n%s", cypher)
 	}
-	if !strings.Contains(cypher, "LIMIT $caller_scan_limit") {
-		t.Fatalf("cypher missing bounded caller_scan_limit:\n%s", cypher)
+	if !strings.Contains(cypher, "CALL (target) {") {
+		t.Fatalf("cypher missing scoped CALL (target) subquery:\n%s", cypher)
+	}
+	if !strings.Contains(cypher, "LIMIT $per_target_limit") {
+		t.Fatalf("cypher missing bounded per_target_limit:\n%s", cypher)
+	}
+	if _, ok := params["per_target_limit"]; !ok {
+		t.Fatalf("params missing per_target_limit: %v", params)
 	}
 	if _, ok := params["allowed_repository_ids"]; !ok {
 		t.Fatalf("scoped params missing allowed_repository_ids: %v", params)

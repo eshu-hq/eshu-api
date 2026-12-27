@@ -5,6 +5,7 @@ package codequery
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	cg "github.com/eshu-hq/eshu-api/internal/query/codequery/codegraph"
+	"github.com/eshu-hq/eshu-api/internal/query/fields"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/tracing"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
@@ -58,18 +60,23 @@ func (h *CodeHandler) handleDetectChanges(w http.ResponseWriter, r *http.Request
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if err := cg.ValidateHostedDetectChangesRequest(req); err != nil {
+		cg.RecordRequest(r.Context(), cg.MetricEndpointDetectChanges, cg.MetricOutcomeInvalidArgument, time.Since(start).Seconds(), -1)
+		WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	fieldSet, err := fields.Parse(req.Fields)
+	if err != nil {
+		cg.RecordRequest(r.Context(), cg.MetricEndpointDetectChanges, cg.MetricOutcomeInvalidArgument, time.Since(start).Seconds(), -1)
+		WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if strings.TrimSpace(req.RepoID) == "" {
 		cg.RecordRequest(r.Context(), cg.MetricEndpointDetectChanges, cg.MetricOutcomeInvalidArgument, time.Since(start).Seconds(), -1)
 		WriteError(w, http.StatusBadRequest, "repo_id is required")
 		return
 	}
-	if !h.applyRepositorySelectorForCapability(w, r, &req.RepoID, capability) {
-		cg.RecordAuthzDenial(r.Context(), cg.MetricEndpointDetectChanges)
-		cg.RecordRequest(r.Context(), cg.MetricEndpointDetectChanges, cg.MetricOutcomeAuthzDenied, time.Since(start).Seconds(), -1)
-		if h.Logger != nil {
-			h.Logger.WarnContext(r.Context(), "codegraph detect-changes repository selector rejected",
-				"capability", capability, "duration_ms", time.Since(start).Milliseconds())
-		}
+	if !h.applyCodeGraphRepoSelector(w, r, &req.RepoID, capability, cg.MetricEndpointDetectChanges, start) {
 		return
 	}
 
@@ -82,6 +89,7 @@ func (h *CodeHandler) handleDetectChanges(w http.ResponseWriter, r *http.Request
 		Freshness: freshness,
 		Profile:   h.profile(),
 		Access:    codeGrantAccessFilter(r.Context()),
+		Logger:    h.Logger,
 	}, req)
 	if err != nil {
 		if errors.Is(err, sdkcg.ErrInvalidArgument) {
@@ -125,7 +133,11 @@ func (h *CodeHandler) handleDetectChanges(w http.ResponseWriter, r *http.Request
 			"duration_ms", elapsed.Milliseconds(),
 		)
 	}
-	WriteSuccess(w, r, http.StatusOK, res.Data, res.Truth)
+	var payload any = res.Data
+	if !fieldSet.Empty() {
+		payload = projectCodeGraphData(fieldSet, res.Data)
+	}
+	WriteSuccess(w, r, http.StatusOK, payload, res.Truth)
 }
 
 func (h *CodeHandler) handleRepoMap(w http.ResponseWriter, r *http.Request) {
@@ -155,18 +167,17 @@ func (h *CodeHandler) handleRepoMap(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if _, err := fields.Parse(req.Fields); err != nil {
+		cg.RecordRequest(r.Context(), cg.MetricEndpointRepoMap, cg.MetricOutcomeInvalidArgument, time.Since(start).Seconds(), -1)
+		WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if strings.TrimSpace(req.RepoID) == "" {
 		cg.RecordRequest(r.Context(), cg.MetricEndpointRepoMap, cg.MetricOutcomeInvalidArgument, time.Since(start).Seconds(), -1)
 		WriteError(w, http.StatusBadRequest, "repo_id is required")
 		return
 	}
-	if !h.applyRepositorySelectorForCapability(w, r, &req.RepoID, capability) {
-		cg.RecordAuthzDenial(r.Context(), cg.MetricEndpointRepoMap)
-		cg.RecordRequest(r.Context(), cg.MetricEndpointRepoMap, cg.MetricOutcomeAuthzDenied, time.Since(start).Seconds(), -1)
-		if h.Logger != nil {
-			h.Logger.WarnContext(r.Context(), "codegraph repo-map repository selector rejected",
-				"capability", capability, "duration_ms", time.Since(start).Milliseconds())
-		}
+	if !h.applyCodeGraphRepoSelector(w, r, &req.RepoID, capability, cg.MetricEndpointRepoMap, start) {
 		return
 	}
 
@@ -179,6 +190,7 @@ func (h *CodeHandler) handleRepoMap(w http.ResponseWriter, r *http.Request) {
 		Freshness: freshness,
 		Profile:   h.profile(),
 		Access:    codeGrantAccessFilter(r.Context()),
+		Logger:    h.Logger,
 	}, req)
 	if err != nil {
 		if errors.Is(err, sdkcg.ErrInvalidArgument) {
@@ -230,7 +242,89 @@ func (h *CodeHandler) handleRepoMap(w http.ResponseWriter, r *http.Request) {
 			"duration_ms", elapsed.Milliseconds(),
 		)
 	}
-	WriteSuccess(w, r, http.StatusOK, res.Data, res.Truth)
+	var payload any = res.Data
+	if res.Projected != nil {
+		payload = res.Projected
+	}
+	WriteSuccess(w, r, http.StatusOK, payload, res.Truth)
+}
+
+type statusCaptureWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusCaptureWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusCaptureWriter) Write(p []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(p)
+}
+
+func (h *CodeHandler) applyCodeGraphRepoSelector(
+	w http.ResponseWriter,
+	r *http.Request,
+	repoID *string,
+	capability string,
+	endpoint string,
+	start time.Time,
+) bool {
+	cw := &statusCaptureWriter{ResponseWriter: w}
+	if h.applyRepositorySelectorForCapability(cw, r, repoID, capability) {
+		return true
+	}
+	outcome := classifySelectorFailureOutcome(r.Context(), cw.status)
+	if outcome == cg.MetricOutcomeAuthzDenied {
+		cg.RecordAuthzDenial(r.Context(), endpoint)
+	}
+	cg.RecordRequest(r.Context(), endpoint, outcome, time.Since(start).Seconds(), -1)
+	if h.Logger != nil {
+		h.Logger.WarnContext(r.Context(), "codegraph repository selector rejected",
+			"capability", capability,
+			"endpoint", endpoint,
+			"status", cw.status,
+			"outcome", outcome,
+			"duration_ms", time.Since(start).Milliseconds())
+	}
+	return false
+}
+
+func classifySelectorFailureOutcome(ctx context.Context, status int) string {
+	switch {
+	case status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout:
+		return cg.MetricOutcomeUnavailable
+	case status >= http.StatusInternalServerError || status == querycontract.StatusClientClosedRequest:
+		return cg.MetricOutcomeError
+	case status == http.StatusForbidden:
+		return cg.MetricOutcomeAuthzDenied
+	default:
+		access := codeGrantAccessFilter(ctx)
+		if access.Empty() || access.Scoped() {
+			return cg.MetricOutcomeAuthzDenied
+		}
+		return cg.MetricOutcomeSelectorRejected
+	}
+}
+
+func projectCodeGraphData(set fields.Set, data any) any {
+	encoded, err := json.Marshal(data)
+	if err != nil {
+		return data
+	}
+	dec := json.NewDecoder(bytes.NewReader(encoded))
+	dec.UseNumber()
+	var decoded any
+	if err := dec.Decode(&decoded); err != nil {
+		return data
+	}
+	return set.Project(decoded)
 }
 
 func readDetectChangesRequest(r *http.Request, out *sdkcg.DetectChangesRequest) error {

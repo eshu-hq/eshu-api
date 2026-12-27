@@ -5,23 +5,26 @@ package codegraph
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/query/fields"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
-	"github.com/eshu-hq/eshu-sdk/wirecontract"
 	sdkcg "github.com/eshu-hq/eshu-sdk/wirecontract/codegraph"
 )
 
 // RepoMap executes the hosted Neo4j + Postgres architectural repository map
 // query for req, ranking high-fan-in hubs and module clusters and enforcing
-// the strict <= max_bytes (<= 6000) marshaled ResponseEnvelope ceiling.
+// the strict <= max_bytes (<= 6000) wire-encoded ResponseEnvelope ceiling.
 func RepoMap(ctx context.Context, deps Dependencies, req sdkcg.RepoMapRequest) (RepoMapResult, error) {
 	if err := sdkcg.ValidateRepoMapRequest(req); err != nil {
 		return RepoMapResult{}, err
+	}
+	fieldSet, err := fields.Parse(req.Fields)
+	if err != nil {
+		return RepoMapResult{}, fmt.Errorf("%w: %w", sdkcg.ErrInvalidArgument, err)
 	}
 	repoID := strings.TrimSpace(req.RepoID)
 	if repoID == "" {
@@ -46,7 +49,7 @@ func RepoMap(ctx context.Context, deps Dependencies, req sdkcg.RepoMapRequest) (
 
 	profile := deps.effectiveProfile()
 	if !deps.allowsRepository(repoID) {
-		truth := hostedTruthEnvelope(profile, sdkcg.CapabilityHostedGetRepoMap, deps.now().Format(time.RFC3339),
+		truth := hostedAuthzDeniedTruthEnvelope(profile, sdkcg.CapabilityHostedGetRepoMap,
 			"caller repository scope does not grant access to the requested repository")
 		data := sdkcg.RepoMapData{
 			Store:               sdkcg.StoreNeo4j,
@@ -54,14 +57,21 @@ func RepoMap(ctx context.Context, deps Dependencies, req sdkcg.RepoMapRequest) (
 			Clusters:            []sdkcg.ModuleCluster{},
 			TokenEstimateMethod: sdkcg.TokenEstimateMethodBytesDiv4,
 		}
-		trimmed, err := fitRepoMapToBudget(&data, truth, maxBytes)
+		trimmed, projected, err := fitRepoMapToBudget(&data, truth, maxBytes, fieldSet)
 		if err != nil {
 			return RepoMapResult{}, err
 		}
-		return RepoMapResult{Data: data, Truth: truth, Trimmed: trimmed, AuthzDenied: true}, nil
+		if err := sdkcg.ValidateRepoMapData(data); err != nil {
+			return RepoMapResult{}, fmt.Errorf("codegraph: repo map data validation failed: %w", err)
+		}
+		if err := sdkcg.ValidateRepoMapTruth(toWireTruthEnvelope(truth), sdkcg.StoreNeo4j); err != nil {
+			return RepoMapResult{}, fmt.Errorf("codegraph: repo map truth validation failed: %w", err)
+		}
+		return RepoMapResult{Data: data, Projected: projected, Truth: truth, Trimmed: trimmed, AuthzDenied: true}, nil
 	}
 
 	observedAt := deps.resolveObservedAt(ctx, repoID)
+	var scanOmissions []querycontract.TruthOmission
 
 	sumCypher, sumParams := BuildRepoMapSummaryCypher(repoID, deps.Access)
 	graphStart := time.Now()
@@ -78,6 +88,14 @@ func RepoMap(ctx context.Context, deps Dependencies, req sdkcg.RepoMapRequest) (
 	if err != nil {
 		return RepoMapResult{}, fmt.Errorf("codegraph: repo map symbols query: %w", err)
 	}
+	if len(symRows) > repoMapSymbolScanLimit {
+		symRows = symRows[:repoMapSymbolScanLimit]
+		scanOmissions = append(scanOmissions, querycontract.TruthOmission{
+			Section: "symbols",
+			Detail:  omissionDetailScanCap,
+			Total:   repoMapSymbolScanLimit,
+		})
+	}
 
 	impCypher, impParams := BuildRepoMapImportsCypher(repoID, deps.Access)
 	graphStart = time.Now()
@@ -85,6 +103,14 @@ func RepoMap(ctx context.Context, deps Dependencies, req sdkcg.RepoMapRequest) (
 	querycontract.ObserveGraph(ctx, time.Since(graphStart))
 	if err != nil {
 		return RepoMapResult{}, fmt.Errorf("codegraph: repo map imports query: %w", err)
+	}
+	if len(impRows) > repoMapImportScanLimit {
+		impRows = impRows[:repoMapImportScanLimit]
+		scanOmissions = append(scanOmissions, querycontract.TruthOmission{
+			Section: "imports",
+			Detail:  omissionDetailScanCap,
+			Total:   repoMapImportScanLimit,
+		})
 	}
 
 	data := buildRepoMapData(sumRow, symRows, impRows, maxHubs, maxClusters)
@@ -94,8 +120,9 @@ func RepoMap(ctx context.Context, deps Dependencies, req sdkcg.RepoMapRequest) (
 		observedAt,
 		"ranked hub symbols and module clusters from authoritative Neo4j graph",
 	)
+	applyScanCapOmissions(truth, scanOmissions)
 
-	trimmed, err := fitRepoMapToBudget(&data, truth, maxBytes)
+	trimmed, projected, err := fitRepoMapToBudget(&data, truth, maxBytes, fieldSet)
 	if err != nil {
 		return RepoMapResult{}, err
 	}
@@ -105,7 +132,7 @@ func RepoMap(ctx context.Context, deps Dependencies, req sdkcg.RepoMapRequest) (
 	if err := sdkcg.ValidateRepoMapTruth(toWireTruthEnvelope(truth), sdkcg.StoreNeo4j); err != nil {
 		return RepoMapResult{}, fmt.Errorf("codegraph: repo map truth validation failed: %w", err)
 	}
-	return RepoMapResult{Data: data, Truth: truth, Trimmed: trimmed}, nil
+	return RepoMapResult{Data: data, Projected: projected, Truth: truth, Trimmed: trimmed}, nil
 }
 
 type clusterAcc struct {
@@ -216,6 +243,8 @@ func buildRepoMapData(
 		c.incomingRefs += inDeg
 	}
 
+	validNodeCount := len(hubs)
+
 	importSeen := map[string]struct{}{}
 	for _, row := range impRows {
 		srcPath := strings.TrimSpace(querycontract.StringVal(row, "source_path"))
@@ -270,7 +299,7 @@ func buildRepoMapData(
 	return sdkcg.RepoMapData{
 		Store:               sdkcg.StoreNeo4j,
 		FileCount:           fileCount,
-		NodeCount:           len(symRows),
+		NodeCount:           validNodeCount,
 		EdgeCount:           edgeCount,
 		Languages:           languages,
 		Hubs:                hubs,
@@ -343,106 +372,4 @@ func sortedStringSet(m map[string]struct{}) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// fitRepoMapToBudget deterministically drops lowest-ranked hubs and clusters
-// until the full marshaled wirecontract.ResponseEnvelope fits strictly within
-// maxBytes, converging byte_size and estimated_tokens to the exact wire size.
-func fitRepoMapToBudget(data *sdkcg.RepoMapData, truth *querycontract.TruthEnvelope, maxBytes int) (bool, error) {
-	origHubs := len(data.Hubs)
-	origClusters := len(data.Clusters)
-	origLangs := len(data.Languages)
-	trimmed := false
-	metadataTrimmed := false
-
-	updateOmissions := func() {
-		truth.Truncated = true
-		truth.Level = querycontract.TruthLevelPartial
-		omissions := make([]querycontract.TruthOmission, 0, 3)
-		if len(data.Hubs) < origHubs {
-			omissions = append(omissions, querycontract.TruthOmission{
-				Section: "hubs",
-				Detail:  omissionDetailByteBudget,
-				Total:   origHubs,
-			})
-		}
-		if len(data.Clusters) < origClusters {
-			omissions = append(omissions, querycontract.TruthOmission{
-				Section: "clusters",
-				Detail:  omissionDetailByteBudget,
-				Total:   origClusters,
-			})
-		}
-		if metadataTrimmed {
-			omissions = append(omissions, querycontract.TruthOmission{
-				Section: "metadata",
-				Detail:  omissionDetailByteBudget,
-				Total:   origLangs,
-			})
-		}
-		truth.Omissions = omissions
-	}
-
-	for {
-		size, err := convergeEnvelopeSize(data, truth)
-		if err != nil {
-			return false, err
-		}
-		if size <= maxBytes {
-			return trimmed, nil
-		}
-		trimmed = true
-		switch {
-		case len(data.Clusters) > 0 && len(data.Clusters) >= len(data.Hubs):
-			data.Clusters = data.Clusters[:len(data.Clusters)-1]
-			updateOmissions()
-		case len(data.Hubs) > 0:
-			data.Hubs = data.Hubs[:len(data.Hubs)-1]
-			updateOmissions()
-		case len(data.Languages) > 0 || data.WorktreeRoot != "":
-			data.Languages = nil
-			data.WorktreeRoot = ""
-			metadataTrimmed = true
-			updateOmissions()
-		case truth.Reason != "":
-			truth.Reason = ""
-			metadataTrimmed = true
-			updateOmissions()
-		case truth.Freshness.ObservedAt != "":
-			truth.Freshness.ObservedAt = ""
-			metadataTrimmed = true
-			updateOmissions()
-		case len(truth.Omissions) > 1:
-			truth.Omissions = truth.Omissions[:len(truth.Omissions)-1]
-		case len(truth.Omissions) == 1:
-			truth.Omissions = nil
-		default:
-			return true, fmt.Errorf("codegraph: minimal repo_map envelope (%d bytes) exceeds max_bytes (%d)", size, maxBytes)
-		}
-	}
-}
-
-func convergeEnvelopeSize(data *sdkcg.RepoMapData, truth *querycontract.TruthEnvelope) (int, error) {
-	if data.ByteSize < 1 {
-		data.ByteSize = 1
-		data.EstimatedTokens = 0
-	}
-	var size int
-	for i := 0; i < 4; i++ {
-		env := wirecontract.ResponseEnvelope{
-			Data:  *data,
-			Truth: toWireTruthEnvelope(truth),
-		}
-		raw, err := json.Marshal(env)
-		if err != nil {
-			return 0, fmt.Errorf("codegraph: marshal repo_map envelope: %w", err)
-		}
-		size = len(raw)
-		if data.ByteSize == size && data.EstimatedTokens == size/4 {
-			return size, nil
-		}
-		data.ByteSize = size
-		data.EstimatedTokens = size / 4
-	}
-	return size, nil
 }

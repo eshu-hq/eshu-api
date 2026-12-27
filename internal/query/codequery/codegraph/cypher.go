@@ -24,7 +24,7 @@ func BuildChangedFileSymbolsCypher(
 	params := map[string]any{
 		"repo_id":           strings.TrimSpace(repoID),
 		"changed_paths":     changedPaths,
-		"symbol_scan_limit": changedFileSymbolScanLimit,
+		"symbol_scan_limit": changedFileSymbolScanLimit + 1,
 	}
 	predicates := []string{"f.relative_path IN $changed_paths"}
 	if access.Scoped() {
@@ -54,10 +54,29 @@ LIMIT $symbol_scan_limit`
 	return cypher, params
 }
 
+func upstreamPerTargetCap(targetCount, maxCallersPerSymbol int) int {
+	if maxCallersPerSymbol < 1 {
+		maxCallersPerSymbol = sdkcg.DefaultMaxCallersPerSymbol
+	}
+	capPerTarget := (maxCallersPerSymbol + 1) * 4
+	if targetCount > 0 && capPerTarget*targetCount > maxUpstreamCallerScanLimit {
+		capPerTarget = maxUpstreamCallerScanLimit / targetCount
+		if capPerTarget < 1 {
+			capPerTarget = 1
+		}
+	}
+	if capPerTarget > maxUpstreamCallerScanLimit {
+		capPerTarget = maxUpstreamCallerScanLimit
+	}
+	return capPerTarget
+}
+
 // BuildUpstreamCallersCypher renders the parameterized bounded-depth upstream
-// CALLS traversal from target symbol UIDs. Traversal depth is strictly clamped
-// to [1, sdkcg.MaxDetectChangesDepth] and every hop enforces repository grants
-// when the caller is scoped.
+// CALLS traversal from target symbol UIDs using a per-target Neo4j 5.23+ scoped
+// CALL (target) subquery so one high-fan-in target cannot starve sibling targets.
+// Traversal depth is strictly clamped to [1, sdkcg.MaxDetectChangesDepth],
+// every hop enforces repository grants when scoped, and per_target_limit probes
+// cap + 1 rows for honest scan-cap truncation detection.
 func BuildUpstreamCallersCypher(
 	targetUIDs []string,
 	maxDepth int,
@@ -70,20 +89,11 @@ func BuildUpstreamCallersCypher(
 	if maxDepth > sdkcg.MaxDetectChangesDepth {
 		maxDepth = sdkcg.MaxDetectChangesDepth
 	}
-	if maxCallersPerSymbol < 1 {
-		maxCallersPerSymbol = sdkcg.DefaultMaxCallersPerSymbol
-	}
-	scanLimit := len(targetUIDs) * (maxCallersPerSymbol + 1) * 4
-	if scanLimit < 100 {
-		scanLimit = 100
-	}
-	if scanLimit > maxUpstreamCallerScanLimit {
-		scanLimit = maxUpstreamCallerScanLimit
-	}
+	perTargetCap := upstreamPerTargetCap(len(targetUIDs), maxCallersPerSymbol)
 
 	params := map[string]any{
-		"target_uids":       targetUIDs,
-		"caller_scan_limit": scanLimit,
+		"target_uids":      targetUIDs,
+		"per_target_limit": perTargetCap + 1,
 	}
 	pathPredicates := []string{"caller <> target"}
 	if access.Scoped() {
@@ -94,18 +104,28 @@ func BuildUpstreamCallersCypher(
 	var b strings.Builder
 	b.WriteString("UNWIND $target_uids AS target_uid\n")
 	b.WriteString("MATCH (target:" + codeSymbolLabels + " {uid: target_uid})\n")
-	b.WriteString("MATCH path = (caller:" + codeSymbolLabels + ")-[rels:CALLS*1..")
+	b.WriteString("CALL (target) {\n")
+	b.WriteString("  MATCH path = (caller:" + codeSymbolLabels + ")-[rels:CALLS*1..")
 	fmt.Fprint(&b, maxDepth)
 	b.WriteString("]->(target)\n")
-	b.WriteString("WHERE " + strings.Join(pathPredicates, " AND ") + "\n")
-	b.WriteString("OPTIONAL MATCH (caller)<-[:CONTAINS]-(caller_file:File)\n")
-	b.WriteString(`WITH target_uid,
-     caller,
-     caller_file,
-     min(length(path)) AS depth,
-     head(rels) AS first_rel
+	b.WriteString("  WHERE " + strings.Join(pathPredicates, " AND ") + "\n")
+	b.WriteString(`  WITH caller, length(path) AS path_depth, head(rels) AS hop_rel
+  ORDER BY path_depth ASC
+  WITH caller,
+       min(path_depth) AS depth,
+       head(collect(hop_rel)) AS first_rel
+  OPTIONAL MATCH (caller)<-[:CONTAINS]-(caller_file:File)
+  WITH caller, depth, first_rel, head(collect(caller_file)) AS caller_file
+  RETURN caller,
+         coalesce(caller.uid, caller.id) AS caller_uid,
+         caller_file,
+         depth,
+         first_rel
+  ORDER BY depth ASC, caller_uid ASC
+  LIMIT $per_target_limit
+}
 RETURN target_uid,
-       coalesce(caller.uid, caller.id) AS caller_uid,
+       caller_uid,
        caller.name AS name,
        caller.qualified_name AS qualified_name,
        labels(caller) AS labels,
@@ -124,20 +144,20 @@ RETURN target_uid,
        depth,
        first_rel.resolution_method AS resolution_method,
        first_rel.line_number AS call_line
-ORDER BY target_uid ASC, depth ASC, caller_uid ASC
-LIMIT $caller_scan_limit`)
+ORDER BY target_uid ASC, depth ASC, caller_uid ASC`)
 	return b.String(), params
 }
 
 // BuildAffectedServicesCypher resolves distinct workload/service names defined
-// by impacted repositories, bounded by affectedServiceScanLimit and grant scope.
+// by impacted repositories, probing affectedServiceScanLimit + 1 rows under
+// grant scope.
 func BuildAffectedServicesCypher(
 	repoIDs []string,
 	access querycontract.RepositoryAccessFilter,
 ) (string, map[string]any) {
 	params := map[string]any{
 		"repo_ids":      repoIDs,
-		"service_limit": affectedServiceScanLimit,
+		"service_limit": affectedServiceScanLimit + 1,
 	}
 	predicates := []string{"r.id IN $repo_ids"}
 	if access.Scoped() {
@@ -178,7 +198,7 @@ func BuildRepoMapSymbolsCypher(
 ) (string, map[string]any) {
 	params := map[string]any{
 		"repo_id":           strings.TrimSpace(repoID),
-		"symbol_scan_limit": repoMapSymbolScanLimit,
+		"symbol_scan_limit": repoMapSymbolScanLimit + 1,
 	}
 	whereClause := ""
 	if access.Scoped() {
@@ -218,7 +238,7 @@ func BuildRepoMapImportsCypher(
 ) (string, map[string]any) {
 	params := map[string]any{
 		"repo_id":           strings.TrimSpace(repoID),
-		"import_scan_limit": repoMapImportScanLimit,
+		"import_scan_limit": repoMapImportScanLimit + 1,
 	}
 	whereClause := ""
 	if access.Scoped() {

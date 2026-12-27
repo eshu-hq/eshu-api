@@ -10,7 +10,7 @@ const CodeGraph = `    "/api/v0/code/detect-changes": {
       "post": {
         "tags": ["code"],
         "summary": "Detect code change blast radius over authoritative graph",
-        "description": "Attributes changed files and line ranges to enclosing graph symbols, computes bounded upstream production callers (1 <= max_depth <= 6), affected test symbols, cross-repository callers, affected services, and deterministic risk level using canonical wirecontract/codegraph types. Enforces repository and tenant scope authorization fail-closed.",
+        "description": "Attributes caller-supplied changed_files paths and 1-based line ranges to enclosing graph symbols, computes bounded upstream production callers (1 <= max_depth <= 6), affected test symbols, cross-repository callers, affected services, and deterministic risk level using canonical wirecontract/codegraph types. Hosted mode has no local git worktree: changed_files drives attribution, and local-git-only inputs (commit_range, include_untracked, or base_ref/staged without changed_files) are rejected with 400 Bad Request. Enforces repository and tenant scope authorization fail-closed.",
         "operationId": "detectCodeChanges",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -23,10 +23,10 @@ const CodeGraph = `    "/api/v0/code/detect-changes": {
                 "required": ["repo_id"],
                 "properties": {
                   "repo_id": {"type": "string", "description": "Repository selector (canonical ID, name, slug, or path)."},
-                  "base_ref": {"type": "string", "description": "Optional base git ref echoed in the response."},
-                  "commit_range": {"type": "string", "description": "Optional commit range identifier."},
-                  "staged": {"type": "boolean", "default": false, "description": "Whether the diff represents staged changes."},
-                  "include_untracked": {"type": "boolean", "default": false, "description": "Whether untracked files were included."},
+                  "base_ref": {"type": "string", "description": "Optional base git ref echoed in the response when changed_files is supplied; rejected with 400 if changed_files is empty in hosted mode."},
+                  "commit_range": {"type": "string", "description": "Local-git-only commit range identifier; rejected with 400 in hosted mode (supply changed_files instead)."},
+                  "staged": {"type": "boolean", "default": false, "description": "Whether the diff represents staged changes (echoed when changed_files is supplied); rejected with 400 if changed_files is empty in hosted mode."},
+                  "include_untracked": {"type": "boolean", "default": false, "description": "Local-git-only untracked file flag; rejected with 400 in hosted mode (supply changed_files instead)."},
                   "max_depth": {"type": "integer", "default": 3, "minimum": 1, "maximum": 6, "description": "Maximum upstream CALLS traversal depth."},
                   "max_callers_per_symbol": {"type": "integer", "default": 15, "minimum": 1, "maximum": 50, "description": "Maximum production callers returned per changed symbol."},
                   "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200, "description": "Maximum changed symbol impact entries returned per page."},
@@ -103,7 +103,7 @@ const CodeGraph = `    "/api/v0/code/detect-changes": {
                     "limit": {"type": "integer", "minimum": 1},
                     "offset": {"type": "integer", "minimum": 0},
                     "truncated": {"type": "boolean"},
-                    "next_offset": {"type": ["integer", "null"], "minimum": 1},
+                    "next_offset": {"type": "integer", "nullable": true, "minimum": 1},
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Optional OpenAPI pagination reference; wirecontract/codegraph DetectChangesData carries top-level count, total, limit, offset, truncated, and next_offset."}
                   }
                 }

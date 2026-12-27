@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/query/fields"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	sdkcg "github.com/eshu-hq/eshu-sdk/wirecontract/codegraph"
 )
@@ -245,8 +246,9 @@ func TestRepoMapErrorPathsAndHelperBranches(t *testing.T) {
 			bigUIDs[i] = fmt.Sprintf("u-%d", i)
 		}
 		_, bigParams := BuildUpstreamCallersCypher(bigUIDs, 3, 0, querycontract.RepositoryAccessFilter{AllScopes: true})
-		if bigParams["caller_scan_limit"] != maxUpstreamCallerScanLimit {
-			t.Fatalf("caller_scan_limit = %v, want %d", bigParams["caller_scan_limit"], maxUpstreamCallerScanLimit)
+		wantLimit := maxUpstreamCallerScanLimit/len(bigUIDs) + 1
+		if bigParams["per_target_limit"] != wantLimit {
+			t.Fatalf("per_target_limit = %v, want %d", bigParams["per_target_limit"], wantLimit)
 		}
 
 		syms := sortedSymbols(map[string]sdkcg.SymbolRecord{
@@ -276,7 +278,7 @@ func TestRepoMapErrorPathsAndHelperBranches(t *testing.T) {
 			TokenEstimateMethod: sdkcg.TokenEstimateMethodBytesDiv4,
 		}
 		tinyTruth := hostedTruthEnvelope(querycontract.ProfileProduction, sdkcg.CapabilityHostedGetRepoMap, "2026-12-27T00:00:00Z", "reason")
-		if _, err := fitRepoMapToBudget(&tinyData, tinyTruth, 50); err == nil {
+		if _, _, err := fitRepoMapToBudget(&tinyData, tinyTruth, 50, fields.Set{}); err == nil {
 			t.Fatal("fitRepoMapToBudget(50) = nil, want error")
 		}
 	})

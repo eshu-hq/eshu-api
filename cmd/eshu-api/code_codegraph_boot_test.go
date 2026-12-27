@@ -112,11 +112,17 @@ func TestApplyCodeGraphHostedComputeBootPaths(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = graph.Close(context.Background()) })
 		src := &callChainCountingSource{handler: http.NewServeMux(), stores: &codeStores{graph: graph}}
-		h, missing, err := codeGraphRouteStoresHandler(src.source, "test", func(*http.ServeMux, codequery.CodeGraphDeps) error {
+		bootLog := slog.New(slog.NewJSONHandler(io.Discard, nil))
+		var seenLogger *slog.Logger
+		h, missing, err := codeGraphRouteStoresHandler(src.source, "test", bootLog, func(_ *http.ServeMux, deps codequery.CodeGraphDeps) error {
+			seenLogger = deps.Logger
 			return errors.New("refused")
 		})
 		if err != nil || h != nil || len(missing) == 0 {
 			t.Fatalf("got h=%v missing=%v err=%v, want nil/non-empty/nil", h, missing, err)
+		}
+		if seenLogger != bootLog {
+			t.Fatalf("codeGraphRouteStoresHandler did not forward boot logger into CodeGraphDeps.Logger")
 		}
 	})
 }

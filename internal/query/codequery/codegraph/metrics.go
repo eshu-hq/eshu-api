@@ -19,6 +19,7 @@ const (
 
 	MetricOutcomeOK                 = "ok"
 	MetricOutcomeInvalidArgument    = "invalid_argument"
+	MetricOutcomeSelectorRejected   = "selector_rejected"
 	MetricOutcomeAuthzDenied        = "authz_denied"
 	MetricOutcomeUnsupportedProfile = "unsupported_profile"
 	MetricOutcomeUnavailable        = "unavailable"

@@ -5,6 +5,7 @@ package codequery
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 )
 
@@ -31,6 +32,7 @@ type CodeGraphDeps struct {
 	Neo4j        GraphQuery
 	Content      ContentStore
 	Profile      QueryProfile
+	Logger       *slog.Logger
 }
 
 // graphMountHandler builds the shared CodeHandler for one graph seam,
@@ -46,6 +48,7 @@ func graphMountHandler(deps CodeGraphDeps) *CodeHandler {
 		Neo4j:        deps.Neo4j,
 		Content:      deps.Content,
 		Profile:      profile,
+		Logger:       deps.Logger,
 	}
 }
 

@@ -60,7 +60,7 @@ func applyCodeGraphRouteCompute(
 	if err := validateProductionQueryProfile(getenv, label); err != nil {
 		return err
 	}
-	handler, missing, err := codeGraphRouteStoresHandler(source, label, mount)
+	handler, missing, err := codeGraphRouteStoresHandler(source, label, log, mount)
 	if err != nil {
 		return fmt.Errorf("eshu-api: %s: %w", label, err)
 	}
@@ -82,6 +82,7 @@ func applyCodeGraphRouteCompute(
 func codeGraphRouteStoresHandler(
 	source codeStoresSource,
 	label string,
+	log *slog.Logger,
 	mount func(*http.ServeMux, codequery.CodeGraphDeps) error,
 ) (http.Handler, []string, error) {
 	_, stores, missing, err := codeStoresHandler(source)
@@ -103,6 +104,7 @@ func codeGraphRouteStoresHandler(
 		Neo4j:        reader,
 		Content:      localquery.NewCodeContentReader(stores.contentDB, nil),
 		Profile:      localquery.QueryProfile("production"),
+		Logger:       log,
 	}
 	mux := http.NewServeMux()
 	if err := mount(mux, deps); err != nil {

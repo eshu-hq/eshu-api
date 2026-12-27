@@ -6,6 +6,8 @@ package codegraph
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"path"
 	"strings"
 	"time"
@@ -34,6 +36,7 @@ const (
 	maxClusterImportsOut       = 10
 
 	omissionDetailByteBudget = "response_byte_budget"
+	omissionDetailScanCap    = "graph_scan_cap"
 )
 
 // FreshnessReader optionally resolves the latest content_files.indexed_at
@@ -48,6 +51,7 @@ type Dependencies struct {
 	Freshness FreshnessReader
 	Profile   querycontract.QueryProfile
 	Access    querycontract.RepositoryAccessFilter
+	Logger    *slog.Logger
 	Now       func() time.Time
 }
 
@@ -59,13 +63,31 @@ type DetectChangesResult struct {
 	AuthzDenied bool
 }
 
-// RepoMapResult carries the canonical response payload, hosted truth envelope,
-// and operator-telemetry summary flags for one repo-map run.
+// RepoMapResult carries the canonical response payload, optional sparse-fieldset
+// projection, hosted truth envelope, and operator-telemetry summary flags for
+// one repo-map run.
 type RepoMapResult struct {
 	Data        sdkcg.RepoMapData
+	Projected   any
 	Truth       *querycontract.TruthEnvelope
 	Trimmed     bool
 	AuthzDenied bool
+}
+
+// ValidateHostedDetectChangesRequest enforces hosted-mode input invariants on
+// top of sdkcg.ValidateDetectChangesRequest. Hosted eshu-api has no local git
+// worktree, so local-git-only diff flags must fail closed with ErrInvalidArgument.
+func ValidateHostedDetectChangesRequest(req sdkcg.DetectChangesRequest) error {
+	if strings.TrimSpace(req.CommitRange) != "" {
+		return fmt.Errorf("%w: commit_range is not supported in hosted mode; provide changed_files instead", sdkcg.ErrInvalidArgument)
+	}
+	if req.IncludeUntracked {
+		return fmt.Errorf("%w: include_untracked is not supported in hosted mode; provide changed_files instead", sdkcg.ErrInvalidArgument)
+	}
+	if len(req.ChangedFiles) == 0 && (strings.TrimSpace(req.BaseRef) != "" || req.Staged) {
+		return fmt.Errorf("%w: base_ref and staged require changed_files in hosted mode because hosted mode cannot read a local git worktree", sdkcg.ErrInvalidArgument)
+	}
+	return nil
 }
 
 func (d Dependencies) now() time.Time {
@@ -84,8 +106,16 @@ func (d Dependencies) effectiveProfile() querycontract.QueryProfile {
 
 func (d Dependencies) resolveObservedAt(ctx context.Context, repoID string) string {
 	if d.Freshness != nil && strings.TrimSpace(repoID) != "" {
-		if ts, err := d.Freshness.RepositoryFilesLastIndexedAt(ctx, repoID); err == nil && !ts.IsZero() {
+		pgStart := time.Now()
+		ts, err := d.Freshness.RepositoryFilesLastIndexedAt(ctx, repoID)
+		querycontract.ObservePG(ctx, time.Since(pgStart))
+		if err == nil && !ts.IsZero() {
 			return ts.UTC().Format(time.RFC3339)
+		}
+		if err != nil && d.Logger != nil {
+			d.Logger.WarnContext(ctx, "codegraph freshness query failed; falling back to current time",
+				"repo_id", repoID,
+				"error", err)
 		}
 	}
 	return d.now().Format(time.RFC3339)
@@ -263,6 +293,30 @@ func hostedTruthEnvelope(profile querycontract.QueryProfile, capability, observe
 		Reason: reason,
 	}
 	return truth
+}
+
+func hostedAuthzDeniedTruthEnvelope(profile querycontract.QueryProfile, capability, reason string) *querycontract.TruthEnvelope {
+	return &querycontract.TruthEnvelope{
+		Level:      querycontract.TruthLevelFallback,
+		Capability: capability,
+		Profile:    profile,
+		Basis:      querycontract.TruthBasisAuthoritativeGraph,
+		Backend:    querycontract.GraphBackendNeo4j,
+		Freshness: querycontract.TruthFreshness{
+			State:  querycontract.FreshnessUnavailable,
+			Detail: "repository scope denied before graph read",
+		},
+		Reason: reason,
+	}
+}
+
+func applyScanCapOmissions(truth *querycontract.TruthEnvelope, omissions []querycontract.TruthOmission) {
+	if truth == nil || len(omissions) == 0 {
+		return
+	}
+	truth.Level = querycontract.TruthLevelPartial
+	truth.Truncated = true
+	truth.Omissions = append(truth.Omissions, omissions...)
 }
 
 func toWireTruthEnvelope(t *querycontract.TruthEnvelope) *wirecontract.TruthEnvelope {

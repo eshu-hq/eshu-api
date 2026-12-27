@@ -5,7 +5,6 @@ package codegraph
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -83,15 +82,15 @@ func TestRepoMapHappyPathAndStrictByteBudgetTrimming(t *testing.T) {
 			t.Fatalf("ValidateRepoMapTruth() failed: %v", err)
 		}
 
-		raw, err := json.Marshal(wirecontract.ResponseEnvelope{Data: res.Data, Truth: wireTruth})
+		rawLen, err := encodeWireJSONLen(wirecontract.ResponseEnvelope{Data: res.Data, Truth: wireTruth})
 		if err != nil {
-			t.Fatalf("marshal envelope: %v", err)
+			t.Fatalf("encode envelope: %v", err)
 		}
-		if len(raw) > 2000 {
-			t.Fatalf("marshaled envelope length = %d, want <= 2000", len(raw))
+		if rawLen > 2000 {
+			t.Fatalf("wire-encoded envelope length = %d, want <= 2000", rawLen)
 		}
-		if res.Data.ByteSize != len(raw) {
-			t.Fatalf("data.byte_size = %d, want exact marshaled envelope length %d", res.Data.ByteSize, len(raw))
+		if res.Data.ByteSize != rawLen {
+			t.Fatalf("data.byte_size = %d, want exact wire-encoded envelope length %d", res.Data.ByteSize, rawLen)
 		}
 		if res.Data.EstimatedTokens != res.Data.ByteSize/4 {
 			t.Fatalf("estimated_tokens = %d, want %d", res.Data.EstimatedTokens, res.Data.ByteSize/4)
@@ -129,12 +128,12 @@ func TestRepoMapHappyPathAndStrictByteBudgetTrimming(t *testing.T) {
 			t.Fatalf("RepoMap(512) error = %v", err)
 		}
 		wireTruth := toWireTruth(res.Truth)
-		raw, err := json.Marshal(wirecontract.ResponseEnvelope{Data: res.Data, Truth: wireTruth})
+		rawLen, err := encodeWireJSONLen(wirecontract.ResponseEnvelope{Data: res.Data, Truth: wireTruth})
 		if err != nil {
-			t.Fatalf("marshal envelope: %v", err)
+			t.Fatalf("encode envelope: %v", err)
 		}
-		if len(raw) > sdkcg.MinRepoMapMaxBytes {
-			t.Fatalf("marshaled envelope length = %d, want <= %d: %s", len(raw), sdkcg.MinRepoMapMaxBytes, string(raw))
+		if rawLen > sdkcg.MinRepoMapMaxBytes {
+			t.Fatalf("wire-encoded envelope length = %d, want <= %d", rawLen, sdkcg.MinRepoMapMaxBytes)
 		}
 		if err := sdkcg.ValidateRepoMapData(res.Data); err != nil {
 			t.Fatalf("ValidateRepoMapData() failed: %v", err)
