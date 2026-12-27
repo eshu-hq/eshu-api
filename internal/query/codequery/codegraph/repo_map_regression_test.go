@@ -58,9 +58,10 @@ func TestRepoMapScanCapTruncationMarksPartialTruth(t *testing.T) {
 		if res.Truth.Level != querycontract.TruthLevelPartial || !res.Truth.Truncated {
 			t.Fatalf("truth = %+v, want level=partial truncated=true", res.Truth)
 		}
-		if len(res.Truth.Omissions) == 0 {
-			t.Fatal("truth.omissions empty, want graph_scan_cap omission")
+		if !strings.Contains(res.Truth.Reason, omissionDetailScanCap) || !strings.Contains(res.Truth.Reason, fmt.Sprintf("symbols=%d", repoMapSymbolScanLimit)) {
+			t.Fatalf("truth.reason = %q, want %s and symbols=%d", res.Truth.Reason, omissionDetailScanCap, repoMapSymbolScanLimit)
 		}
+		assertRepoMapOmissionsConformToSchema(t, res.Truth.Omissions)
 	})
 
 	t.Run("import scan cap sets partial truth", func(t *testing.T) {
@@ -100,10 +101,25 @@ func TestRepoMapScanCapTruncationMarksPartialTruth(t *testing.T) {
 		if res.Truth.Level != querycontract.TruthLevelPartial || !res.Truth.Truncated {
 			t.Fatalf("truth = %+v, want level=partial truncated=true", res.Truth)
 		}
-		if len(res.Truth.Omissions) == 0 {
-			t.Fatal("truth.omissions empty, want graph_scan_cap omission")
+		if !strings.Contains(res.Truth.Reason, omissionDetailScanCap) || !strings.Contains(res.Truth.Reason, fmt.Sprintf("imports=%d", repoMapImportScanLimit)) {
+			t.Fatalf("truth.reason = %q, want %s and imports=%d", res.Truth.Reason, omissionDetailScanCap, repoMapImportScanLimit)
 		}
+		assertRepoMapOmissionsConformToSchema(t, res.Truth.Omissions)
 	})
+}
+
+func assertRepoMapOmissionsConformToSchema(t *testing.T, omissions []querycontract.TruthOmission) {
+	t.Helper()
+	for _, o := range omissions {
+		switch o.Section {
+		case "hubs", "clusters", "metadata":
+		default:
+			t.Fatalf("truth.omissions contains non-schema section %q (must be hubs|clusters|metadata)", o.Section)
+		}
+		if o.Detail != omissionDetailByteBudget {
+			t.Fatalf("truth.omissions[%s].detail = %q, want %q", o.Section, o.Detail, omissionDetailByteBudget)
+		}
+	}
 }
 
 func TestRepoMapNodeCountExcludesEmptyUIDRows(t *testing.T) {

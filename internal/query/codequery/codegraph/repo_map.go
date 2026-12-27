@@ -71,7 +71,7 @@ func RepoMap(ctx context.Context, deps Dependencies, req sdkcg.RepoMapRequest) (
 	}
 
 	observedAt := deps.resolveObservedAt(ctx, repoID)
-	var scanOmissions []querycontract.TruthOmission
+	var scanCaps []string
 
 	sumCypher, sumParams := BuildRepoMapSummaryCypher(repoID, deps.Access)
 	graphStart := time.Now()
@@ -90,11 +90,7 @@ func RepoMap(ctx context.Context, deps Dependencies, req sdkcg.RepoMapRequest) (
 	}
 	if len(symRows) > repoMapSymbolScanLimit {
 		symRows = symRows[:repoMapSymbolScanLimit]
-		scanOmissions = append(scanOmissions, querycontract.TruthOmission{
-			Section: "symbols",
-			Detail:  omissionDetailScanCap,
-			Total:   repoMapSymbolScanLimit,
-		})
+		scanCaps = append(scanCaps, fmt.Sprintf("symbols=%d", repoMapSymbolScanLimit))
 	}
 
 	impCypher, impParams := BuildRepoMapImportsCypher(repoID, deps.Access)
@@ -106,11 +102,7 @@ func RepoMap(ctx context.Context, deps Dependencies, req sdkcg.RepoMapRequest) (
 	}
 	if len(impRows) > repoMapImportScanLimit {
 		impRows = impRows[:repoMapImportScanLimit]
-		scanOmissions = append(scanOmissions, querycontract.TruthOmission{
-			Section: "imports",
-			Detail:  omissionDetailScanCap,
-			Total:   repoMapImportScanLimit,
-		})
+		scanCaps = append(scanCaps, fmt.Sprintf("imports=%d", repoMapImportScanLimit))
 	}
 
 	data := buildRepoMapData(sumRow, symRows, impRows, maxHubs, maxClusters)
@@ -120,7 +112,11 @@ func RepoMap(ctx context.Context, deps Dependencies, req sdkcg.RepoMapRequest) (
 		observedAt,
 		"ranked hub symbols and module clusters from authoritative Neo4j graph",
 	)
-	applyScanCapOmissions(truth, scanOmissions)
+	if len(scanCaps) > 0 {
+		truth.Level = querycontract.TruthLevelPartial
+		truth.Truncated = true
+		truth.Reason = fmt.Sprintf("%s; %s reached (%s)", truth.Reason, omissionDetailScanCap, strings.Join(scanCaps, ", "))
+	}
 
 	trimmed, projected, err := fitRepoMapToBudget(&data, truth, maxBytes, fieldSet)
 	if err != nil {
