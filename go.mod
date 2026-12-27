@@ -8,7 +8,7 @@ require (
 	github.com/crewjam/saml v0.5.2
 	github.com/eshu-hq/eshu-sdk/collector v0.3.0
 	github.com/eshu-hq/eshu-sdk/factschema v0.2.0
-	github.com/eshu-hq/eshu-sdk/runtimecontract v0.1.0
+	github.com/eshu-hq/eshu-sdk/runtimecontract v0.2.0
 	github.com/eshu-hq/eshu-sdk/wirecontract v0.2.1-0.20261227044925-e0aab3f27821
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/jackc/pgx/v5 v5.13.0
