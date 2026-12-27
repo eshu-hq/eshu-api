@@ -79,7 +79,7 @@ func BuildDeadCodeScopedIncomingBatchProbeCypher(label string, access querycontr
 	}
 	return `
 		UNWIND $entity_ids AS entity_id
-		MATCH (e:` + label + ` {uid: entity_id})<-[rel:CALLS|IMPORTS|REFERENCES|INHERITS|EXECUTES]-(source)
+		MATCH (e:` + label + ` {uid: entity_id})<-[rel:CALLS|IMPORTS|REFERENCES|INHERITS|IMPLEMENTS|EXECUTES]-(source)
 		OPTIONAL MATCH (source)<-[:CONTAINS]-(:File)<-[:REPO_CONTAINS]-(source_repo:Repository)
 		RETURN coalesce(e.uid, e.id) as incoming_entity_id,
 		       rel.resolution_method as resolution_method,

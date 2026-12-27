@@ -184,7 +184,7 @@ func BuildDeadCodeIncomingBatchProbeCypher(label string) string {
 	}
 	return `
 		UNWIND $entity_ids AS entity_id
-		MATCH (e:` + label + ` {uid: entity_id})<-[rel:CALLS|IMPORTS|REFERENCES|INHERITS|EXECUTES]-(source)
+		MATCH (e:` + label + ` {uid: entity_id})<-[rel:CALLS|IMPORTS|REFERENCES|INHERITS|IMPLEMENTS|EXECUTES]-(source)
 		RETURN DISTINCT coalesce(e.uid, e.id) as incoming_entity_id,
 		       rel.resolution_method as resolution_method
 	`

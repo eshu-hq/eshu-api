@@ -48,6 +48,7 @@ type DeadCodeInvestigationScan struct {
 	CandidateScanPages         int
 	CandidateScanRows          int
 	ActiveCandidatesSeen       int
+	Exactness                  deadCodeScanExactnessObservations
 }
 
 // HandleDeadCodeInvestigation returns the prompt-oriented dead-code packet used
@@ -103,6 +104,12 @@ func (a *Analyzer) HandleDeadCodeInvestigation(w http.ResponseWriter, r *http.Re
 	}
 	allReturned := deadCodeInvestigationAllReturned(scan)
 	analysis := codemodel.BuildDeadCodeAnalysisForLanguage(allReturned, req.ExcludeDecoratedWith, scan.PolicyStats, req.Language)
+	languageMaturity := deadCodeInvestigationLanguageMap(req.Language, codemodel.DeadCodeLanguageMaturityReport())
+	truth, err := a.finalizeInvestigationExactness(r.Context(), req, scan, analysis, languageMaturity)
+	if err != nil {
+		a.writeStoreError(w, r, err, deadCodeInvestigationCapability, deadCodeExactnessFailedMessage)
+		return
+	}
 
 	truncated := scan.DisplayTruncated || scan.CandidateScanTruncated
 	activeReturned := len(scan.CleanupReady) + len(scan.Ambiguous)
@@ -136,22 +143,16 @@ func (a *Analyzer) HandleDeadCodeInvestigation(w http.ResponseWriter, r *http.Re
 			"ambiguous":     scan.Ambiguous,
 			"suppressed":    scan.Suppressed,
 		},
-		"bucket_counts": deadCodeInvestigationBucketCounts(scan),
-		"root_policy":   deadCodeInvestigationRootPolicy(analysis, scan),
-		"language_maturity": deadCodeInvestigationLanguageMap(
-			req.Language,
-			codemodel.DeadCodeLanguageMaturityReport(),
-		),
-		"exactness_blockers": deadCodeInvestigationLanguageMap(
-			req.Language,
-			codemodel.DeadCodeLanguageExactnessBlockerReport(),
-		),
+		"bucket_counts":               deadCodeInvestigationBucketCounts(scan),
+		"root_policy":                 deadCodeInvestigationRootPolicy(analysis, scan),
+		"language_maturity":           languageMaturity,
+		"exactness_blockers":          deadCodeInvestigationLanguageMap(req.Language, codemodel.DeadCodeLanguageExactnessBlockerReport()),
 		"observed_exactness_blockers": analysis["dead_code_observed_exactness_blockers"],
 		"recommended_next_calls":      a.deps.NextCalls(scan),
 		"analysis":                    analysis,
 	}
 	querycontract.AddDocstringClipMarkers(data, clippedDocstrings)
-	a.deps.WriteSuccess(w, r, http.StatusOK, data, querycontract.BuildTruthEnvelope(a.deps.Profile, deadCodeInvestigationCapability, querycontract.TruthBasisHybrid, "resolved from bounded dead-code investigation with coverage and root-policy metadata"))
+	a.deps.WriteSuccess(w, r, http.StatusOK, data, truth)
 }
 
 func normalizeDeadCodeInvestigationRequest(req *DeadCodeInvestigationRequest) error {
@@ -214,19 +215,16 @@ func (a *Analyzer) ScanDeadCodeInvestigation(
 		if err != nil {
 			return scan, err
 		}
+		scan.Exactness.observeRawRows(results, contentByID)
 		downgraded := a.LoadDeadCodeDowngradedRoots(ctx, results)
-		active, suppressed, stats := partitionDeadCodeInvestigationResults(
-			results,
-			contentByID,
-			req.ExcludeDecoratedWith,
-			downgraded,
-		)
+		active, suppressed, stats := partitionDeadCodeInvestigationResults(results, contentByID, req.ExcludeDecoratedWith, downgraded)
 		addDeadCodePolicyStats(&scan.PolicyStats, stats)
 		scan.addSuppressed(suppressed)
 		active, err = a.FilterDeadCodeResultsWithoutIncomingEdges(ctx, active, page.Label)
 		if err != nil {
 			return scan, err
 		}
+		scan.Exactness.observePostIncoming(active)
 		if scan.addActive(active, req) {
 			return scan, nil
 		}

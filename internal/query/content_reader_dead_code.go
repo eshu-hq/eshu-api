@@ -363,7 +363,7 @@ func scanCrossRepoDeadCodeEvidence(rows crossRepoDeadCodeRowScanner) (string, de
 
 func crossRepoDeadCodeRelationshipType(evidence []string) string {
 	for _, value := range evidence {
-		for _, relationship := range []string{"CALLS", "REFERENCES", "INHERITS", "IMPORTS"} {
+		for _, relationship := range []string{"CALLS", "REFERENCES", "INHERITS", "IMPLEMENTS", "IMPORTS"} {
 			if strings.Contains(strings.ToUpper(value), relationship) {
 				return relationship
 			}

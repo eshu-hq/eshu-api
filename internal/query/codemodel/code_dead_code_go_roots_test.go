@@ -100,3 +100,94 @@ func TestDeadCodeIsGoSemanticRoot(t *testing.T) {
 		t.Error("kind-less candidate must not read as a semantic root")
 	}
 }
+
+// TestDeadCodeGoGinEchoFiberAndTestRoots verifies Gin/Echo/Fiber HTTP handler
+// roots and Go test roots across both parser metadata and source fallback paths.
+func TestDeadCodeGoGinEchoFiberAndTestRoots(t *testing.T) {
+	t.Parallel()
+
+	frameworkMeta := []string{"go.gin_handler", "go.echo_handler", "go.fiber_handler"}
+	for _, kind := range frameworkMeta {
+		stats := &DeadCodePolicyStats{}
+		policy := DeadCodeGoPolicyContext{Language: "go", RootKinds: []string{kind}}
+		if !DeadCodeIsGoFrameworkRoot(goRootTestResult(), policy, stats) {
+			t.Errorf("metadata root kind %q was not treated as a Go framework root", kind)
+		}
+		if stats.ParserMetadataFrameworkRoots != 1 {
+			t.Errorf("metadata root kind %q ParserMetadataFrameworkRoots = %d, want 1", kind, stats.ParserMetadataFrameworkRoots)
+		}
+	}
+
+	frameworkSource := []struct {
+		name string
+		src  string
+	}{
+		{"gin", "func handle(c *gin.Context) {}"},
+		{"echo", "func handle(c echo.Context) error { return nil }"},
+		{"fiber", "func handle(c *fiber.Ctx) error { return nil }"},
+	}
+	for _, tc := range frameworkSource {
+		stats := &DeadCodePolicyStats{}
+		policy := NewDeadCodeGoPolicyContext(goRootTestResult(), goRootTestEntity(tc.src))
+		if !DeadCodeIsGoFrameworkRoot(goRootTestResult(), policy, stats) {
+			t.Errorf("%s source fallback was not treated as a Go framework root", tc.name)
+		}
+		if stats.SourceFallbackFrameworkRoots != 1 {
+			t.Errorf("%s SourceFallbackFrameworkRoots = %d, want 1", tc.name, stats.SourceFallbackFrameworkRoots)
+		}
+	}
+
+	testMeta := []string{
+		"go.test_function",
+		"go.benchmark_function",
+		"go.fuzz_function",
+		"go.example_function",
+		"go.test_main_function",
+	}
+	for _, kind := range testMeta {
+		stats := &DeadCodePolicyStats{}
+		policy := DeadCodeGoPolicyContext{Language: "go", RootKinds: []string{kind}}
+		if !DeadCodeIsGoFrameworkRoot(goRootTestResult(), policy, stats) {
+			t.Errorf("metadata test root kind %q was not treated as a Go root", kind)
+		}
+	}
+
+	testSources := []struct {
+		name string
+		fn   string
+		path string
+		src  string
+		want bool
+	}{
+		{"Test", "TestCharge", "pkg/charge_test.go", "func TestCharge(t *testing.T) {}", true},
+		{"Benchmark", "BenchmarkCharge", "pkg/charge_test.go", "func BenchmarkCharge(b *testing.B) {}", true},
+		{"Fuzz", "FuzzCharge", "pkg/charge_test.go", "func FuzzCharge(f *testing.F) {}", true},
+		{"Example", "ExampleCharge", "pkg/charge_test.go", "func ExampleCharge() {}", true},
+		{"TestMain", "TestMain", "pkg/charge_test.go", "func TestMain(m *testing.M) {}", true},
+		{"non-test file rejected", "TestCharge", "pkg/charge.go", "func TestCharge(t *testing.T) {}", false},
+		{"helper in test file rejected", "helper", "pkg/charge_test.go", "func helper(t *testing.T) {}", false},
+	}
+	for _, tc := range testSources {
+		res := map[string]any{"labels": []any{"Function"}, "language": "go", "name": tc.fn, "file_path": tc.path}
+		ent := &querycontract.EntityContent{Language: "go", SourceCache: tc.src, RelativePath: tc.path}
+		policy := NewDeadCodeGoPolicyContext(res, ent)
+		stats := &DeadCodePolicyStats{}
+		if got := DeadCodeIsGoFrameworkRoot(res, policy, stats); got != tc.want {
+			t.Errorf("%s: DeadCodeIsGoFrameworkRoot() = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+
+	for _, fw := range []string{"net_http", "chi", "gin", "echo", "fiber"} {
+		if !DeadCodeFrameworkModeled("go", fw) {
+			t.Errorf("DeadCodeFrameworkModeled(go, %q) = false, want true", fw)
+		}
+	}
+	for _, fw := range []string{"grpc", "gorilla_mux", ""} {
+		if DeadCodeFrameworkModeled("go", fw) {
+			t.Errorf("DeadCodeFrameworkModeled(go, %q) = true, want false", fw)
+		}
+	}
+	if DeadCodeFrameworkModeled("unknown_lang", "gin") {
+		t.Error("DeadCodeFrameworkModeled(unknown_lang, gin) = true, want false")
+	}
+}

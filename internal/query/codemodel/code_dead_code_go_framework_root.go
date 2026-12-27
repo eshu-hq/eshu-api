@@ -14,7 +14,8 @@ func DeadCodeIsGoFrameworkRoot(result map[string]any, policy DeadCodeGoPolicyCon
 	if len(policy.RootKinds) > 0 {
 		if deadCodeIsGoCLICommandRoot(result, policy) ||
 			deadCodeIsGoHTTPHandlerRoot(result, policy) ||
-			deadCodeIsGoFrameworkCallbackRoot(result, policy) {
+			deadCodeIsGoFrameworkCallbackRoot(result, policy) ||
+			deadCodeIsGoTestRoot(result, policy) {
 			stats.ParserMetadataFrameworkRoots++
 			return true
 		}
@@ -23,7 +24,8 @@ func DeadCodeIsGoFrameworkRoot(result map[string]any, policy DeadCodeGoPolicyCon
 
 	if deadCodeIsGoCLICommandRoot(result, policy) ||
 		deadCodeIsGoHTTPHandlerRoot(result, policy) ||
-		deadCodeIsGoFrameworkCallbackRoot(result, policy) {
+		deadCodeIsGoFrameworkCallbackRoot(result, policy) ||
+		deadCodeIsGoTestRoot(result, policy) {
 		stats.SourceFallbackFrameworkRoots++
 		return true
 	}

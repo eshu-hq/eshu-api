@@ -97,7 +97,7 @@ func init() {
 		}},
 		querycontract.CapabilityRegistration{Capability: "code_quality.complexity", Support: allDerived()},
 		querycontract.CapabilityRegistration{Capability: "code_quality.refactoring", Support: authExact()},
-		querycontract.CapabilityRegistration{Capability: "code_quality.dead_code", Support: authDerived()},
+		querycontract.CapabilityRegistration{Capability: "code_quality.dead_code", Support: authExact()},
 		querycontract.CapabilityRegistration{Capability: "visualization.graph_query", Support: authExact()},
 		querycontract.CapabilityRegistration{Capability: "platform_impact.context_overview", Support: authExact()},
 		querycontract.CapabilityRegistration{Capability: CodeFlowTaintPathCapability, Support: authDerived()},

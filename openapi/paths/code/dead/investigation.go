@@ -12,7 +12,7 @@ const Investigation = `
       "post": {
         "tags": ["code"],
         "summary": "Investigate dead-code candidates",
-        "description": "Returns a bounded dead-code investigation packet with repository coverage, language maturity, exactness blockers, cleanup-ready and ambiguous candidate buckets, suppressed modeled roots, source handles, and recommended drill-down calls. JavaScript and TypeScript candidates remain ambiguous until corpus precision evidence proves cleanup safety. Scoped tokens receive only granted repositories; an ungranted repository selector is rejected with HTTP 400. A candidate whose only incoming edges come from repositories outside a scoped token's grant is kept and marked ambiguous with the permission_hidden_consumer reason, never reported as unused and never silently dropped.",
+        "description": "Returns a bounded dead-code investigation packet with repository coverage, language maturity, exactness blockers, cleanup-ready and ambiguous candidate buckets, suppressed modeled roots (including Go Gin/Echo/Fiber handlers and Go test roots), source handles, and recommended drill-down calls. Responses promote truth.level to exact within the indexed corpus only when all 9 fail-closed checks in analysis.dead_code_exactness_certification hold; JavaScript and TypeScript candidates remain ambiguous until corpus precision evidence proves cleanup safety. Scoped tokens receive only granted repositories; an ungranted repository selector is rejected with HTTP 400. A candidate whose only incoming edges come from repositories outside a scoped token's grant is kept and marked ambiguous with the permission_hidden_consumer reason, never reported as unused and never silently dropped.",
         "operationId": "investigateDeadCode",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -80,7 +80,28 @@ const Investigation = `
                       },
                       "required": ["tool", "arguments", "reason"]
                     }},
-                    "analysis": {"type": "object", "description": "Policy analysis for the investigation emitted by the dead-code investigation handler; keys are analysis field names.", "additionalProperties": true}
+                    "analysis": {
+                      "type": "object",
+                      "description": "Policy analysis for the investigation emitted by the dead-code investigation handler, including analysis.dead_code_exactness_certification; keys are analysis field names.",
+                      "properties": {
+                        "dead_code_exactness_certification": {
+                          "type": "object",
+                          "description": "Per-scope 9-condition fail-closed exactness certification evaluated by deadcode.Analyzer over the full unpaginated candidate set. When certified is true, truth.level promotes to exact within the indexed corpus and language_maturity.go reports exact for this response scope.",
+                          "properties": {
+                            "certified": {"type": "boolean", "description": "True only when all 9 fail-closed exactness conditions hold for this single-repository Go scope."},
+                            "scope_claim": {"type": "string", "enum": ["exact_within_indexed_corpus"], "description": "Bounded scope claim for exact dead-code truth certification."},
+                            "scope_repo_id": {"type": "string", "description": "Single repository scope evaluated for exactness certification."},
+                            "exact_sources": {"type": "array", "description": "Compiler/SCIP exact-resolution sources observed across the scope (e.g. go_types, scip, scip+go_types).", "items": {"type": "string"}},
+                            "covered_files": {"type": "integer", "description": "Count of in-scope code files with at least one exact_resolution_covered entity."},
+                            "total_files": {"type": "integer", "description": "Total in-scope code files in the repository, including test and generated files."},
+                            "consumer_coverage_complete": {"type": "boolean", "description": "True only when cross-repo consumer reachability coverage is complete with zero pending reducer work and no grant or selector restriction."},
+                            "producer_generation_complete": {"type": "boolean", "description": "True only when the producer repository's active generation is a non-delta full generation with succeeded call and inheritance materialization and zero pending projection intents."},
+                            "blockers": {"type": "array", "description": "Sorted machine-readable fail-closed blocker codes preventing exact promotion; empty when certified is true.", "items": {"type": "string"}}
+                          }
+                        }
+                      },
+                      "additionalProperties": true
+                    }
                   }
                 }
               }
