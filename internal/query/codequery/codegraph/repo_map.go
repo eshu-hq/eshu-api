@@ -70,7 +70,7 @@ func RepoMap(ctx context.Context, deps Dependencies, req sdkcg.RepoMapRequest) (
 		return RepoMapResult{Data: data, Projected: projected, Truth: truth, Trimmed: trimmed, AuthzDenied: true}, nil
 	}
 
-	observedAt := deps.resolveObservedAt(ctx, repoID)
+	freshness := deps.resolveFreshness(ctx, repoID)
 	var scanCaps []string
 
 	sumCypher, sumParams := BuildRepoMapSummaryCypher(repoID, deps.Access)
@@ -109,7 +109,7 @@ func RepoMap(ctx context.Context, deps Dependencies, req sdkcg.RepoMapRequest) (
 	truth := hostedTruthEnvelope(
 		profile,
 		sdkcg.CapabilityHostedGetRepoMap,
-		observedAt,
+		freshness,
 		"ranked hub symbols and module clusters from authoritative Neo4j graph",
 	)
 	if len(scanCaps) > 0 {

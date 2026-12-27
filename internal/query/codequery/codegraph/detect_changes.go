@@ -65,7 +65,7 @@ func DetectChanges(ctx context.Context, deps Dependencies, req sdkcg.DetectChang
 		return DetectChangesResult{Data: data, Truth: truth, AuthzDenied: true}, nil
 	}
 
-	observedAt := deps.resolveObservedAt(ctx, repoID)
+	freshness := deps.resolveFreshness(ctx, repoID)
 	changedPaths := uniqueChangedPaths(changedFiles)
 	var scanOmissions []querycontract.TruthOmission
 
@@ -143,7 +143,7 @@ func DetectChanges(ctx context.Context, deps Dependencies, req sdkcg.DetectChang
 	truth := hostedTruthEnvelope(
 		profile,
 		sdkcg.CapabilityHostedDetectChanges,
-		observedAt,
+		freshness,
 		"attributed changed files and bounded upstream call-graph blast radius from authoritative Neo4j graph",
 	)
 	applyScanCapOmissions(truth, scanOmissions)

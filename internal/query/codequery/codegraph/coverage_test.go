@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/fields"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
@@ -55,7 +54,6 @@ func TestDetectChangesPaginationRiskLevelsAndErrorPaths(t *testing.T) {
 		res, err := DetectChanges(context.Background(), Dependencies{
 			Graph:     graph,
 			Freshness: stubFreshnessStore{err: errors.New("freshness unavailable")},
-			Now:       func() time.Time { return time.Date(2026, 12, 27, 5, 0, 0, 0, time.UTC) },
 			Access:    querycontract.RepositoryAccessFilter{AllScopes: true},
 		}, sdkcg.DetectChangesRequest{
 			RepoID:              "repository:r1",
@@ -277,7 +275,10 @@ func TestRepoMapErrorPathsAndHelperBranches(t *testing.T) {
 			Clusters:            []sdkcg.ModuleCluster{},
 			TokenEstimateMethod: sdkcg.TokenEstimateMethodBytesDiv4,
 		}
-		tinyTruth := hostedTruthEnvelope(querycontract.ProfileProduction, sdkcg.CapabilityHostedGetRepoMap, "2026-12-27T00:00:00Z", "reason")
+		tinyTruth := hostedTruthEnvelope(querycontract.ProfileProduction, sdkcg.CapabilityHostedGetRepoMap, querycontract.TruthFreshness{
+			State:      querycontract.FreshnessFresh,
+			ObservedAt: "2026-12-27T00:00:00Z",
+		}, "reason")
 		if _, _, err := fitRepoMapToBudget(&tinyData, tinyTruth, 50, fields.Set{}); err == nil {
 			t.Fatal("fitRepoMapToBudget(50) = nil, want error")
 		}

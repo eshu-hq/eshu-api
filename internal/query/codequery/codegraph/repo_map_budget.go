@@ -89,6 +89,10 @@ func fitRepoMapToBudget(
 			truth.Freshness.ObservedAt = ""
 			metadataTrimmed = true
 			updateOmissions()
+		case truth.Freshness.Detail != "":
+			truth.Freshness.Detail = ""
+			metadataTrimmed = true
+			updateOmissions()
 		case len(truth.Omissions) > 1:
 			truth.Omissions = truth.Omissions[:len(truth.Omissions)-1]
 		case len(truth.Omissions) == 1:

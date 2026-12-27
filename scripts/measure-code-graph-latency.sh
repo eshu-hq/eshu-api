@@ -59,8 +59,12 @@ term_call_chain_post="$(bench 'BenchmarkCodeGraphTerminatedRead/call-chain-post'
 term_compare_post="$(bench 'BenchmarkCodeGraphTerminatedRead/compare-post' | median)"
 term_metrics_post="$(bench 'BenchmarkCodeGraphTerminatedRead/metrics-post' | median)"
 term_callers_post="$(bench 'BenchmarkCodeGraphTerminatedRead/callers-post' | median)"
+term_detect_changes_post="$(bench 'BenchmarkCodeGraphTerminatedRead/detect-changes-post' | median)"
+term_repo_map_post="$(bench 'BenchmarkCodeGraphTerminatedRead/repo-map-post' | median)"
 
 check_leg call-chain-post "$term_call_chain_post" 8200
 check_leg compare-post "$term_compare_post" 8400
 check_leg metrics-post "$term_metrics_post" 8200
 check_leg callers-post "$term_callers_post" 8200
+check_leg detect-changes-post "$term_detect_changes_post" 8400
+check_leg repo-map-post "$term_repo_map_post" 8200

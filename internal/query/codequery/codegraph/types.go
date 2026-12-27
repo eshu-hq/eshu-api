@@ -52,7 +52,6 @@ type Dependencies struct {
 	Profile   querycontract.QueryProfile
 	Access    querycontract.RepositoryAccessFilter
 	Logger    *slog.Logger
-	Now       func() time.Time
 }
 
 // DetectChangesResult carries the canonical response payload, hosted truth
@@ -90,13 +89,6 @@ func ValidateHostedDetectChangesRequest(req sdkcg.DetectChangesRequest) error {
 	return nil
 }
 
-func (d Dependencies) now() time.Time {
-	if d.Now != nil {
-		return d.Now().UTC()
-	}
-	return time.Now().UTC()
-}
-
 func (d Dependencies) effectiveProfile() querycontract.QueryProfile {
 	if d.Profile == "" {
 		return querycontract.ProfileProduction
@@ -104,21 +96,37 @@ func (d Dependencies) effectiveProfile() querycontract.QueryProfile {
 	return querycontract.NormalizeQueryProfile(string(d.Profile))
 }
 
-func (d Dependencies) resolveObservedAt(ctx context.Context, repoID string) string {
-	if d.Freshness != nil && strings.TrimSpace(repoID) != "" {
-		pgStart := time.Now()
-		ts, err := d.Freshness.RepositoryFilesLastIndexedAt(ctx, repoID)
-		querycontract.ObservePG(ctx, time.Since(pgStart))
-		if err == nil && !ts.IsZero() {
-			return ts.UTC().Format(time.RFC3339)
+func (d Dependencies) resolveFreshness(ctx context.Context, repoID string) querycontract.TruthFreshness {
+	if d.Freshness == nil || strings.TrimSpace(repoID) == "" {
+		return querycontract.TruthFreshness{
+			State:  querycontract.FreshnessUnavailable,
+			Detail: "repository index freshness reader not configured",
 		}
-		if err != nil && d.Logger != nil {
-			d.Logger.WarnContext(ctx, "codegraph freshness query failed; falling back to current time",
+	}
+	pgStart := time.Now()
+	ts, err := d.Freshness.RepositoryFilesLastIndexedAt(ctx, repoID)
+	querycontract.ObservePG(ctx, time.Since(pgStart))
+	if err != nil {
+		if d.Logger != nil {
+			d.Logger.WarnContext(ctx, "codegraph freshness query failed; surfacing unavailable freshness",
 				"repo_id", repoID,
 				"error", err)
 		}
+		return querycontract.TruthFreshness{
+			State:  querycontract.FreshnessUnavailable,
+			Detail: "repository index freshness lookup failed",
+		}
 	}
-	return d.now().Format(time.RFC3339)
+	if ts.IsZero() {
+		return querycontract.TruthFreshness{
+			State:  querycontract.FreshnessUnavailable,
+			Detail: "repository index freshness timestamp not recorded",
+		}
+	}
+	return querycontract.TruthFreshness{
+		State:      querycontract.FreshnessFresh,
+		ObservedAt: ts.UTC().Format(time.RFC3339),
+	}
 }
 
 func (d Dependencies) allowsRepository(repoID string) bool {
@@ -279,18 +287,15 @@ func decodeSymbolRecord(row map[string]any, uidKey, fallbackRepoID string) sdkcg
 	}
 }
 
-func hostedTruthEnvelope(profile querycontract.QueryProfile, capability, observedAt, reason string) *querycontract.TruthEnvelope {
+func hostedTruthEnvelope(profile querycontract.QueryProfile, capability string, freshness querycontract.TruthFreshness, reason string) *querycontract.TruthEnvelope {
 	truth := &querycontract.TruthEnvelope{
 		Level:      querycontract.TruthLevelExact,
 		Capability: capability,
 		Profile:    profile,
 		Basis:      querycontract.TruthBasisAuthoritativeGraph,
 		Backend:    querycontract.GraphBackendNeo4j,
-		Freshness: querycontract.TruthFreshness{
-			State:      querycontract.FreshnessFresh,
-			ObservedAt: observedAt,
-		},
-		Reason: reason,
+		Freshness:  freshness,
+		Reason:     reason,
 	}
 	return truth
 }

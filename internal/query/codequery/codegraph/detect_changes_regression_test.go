@@ -325,21 +325,32 @@ func TestFreshnessQueryLogsWarningOnErrorAndObservesPG(t *testing.T) {
 	t.Parallel()
 
 	var logBuf bytes.Buffer
-	fixedNow := time.Date(2026, 12, 27, 6, 0, 0, 0, time.UTC)
 	deps := Dependencies{
 		Freshness: slowErrFreshnessStore{err: errors.New("pg pool timeout")},
 		Logger:    slog.New(slog.NewJSONHandler(&logBuf, nil)),
-		Now:       func() time.Time { return fixedNow },
 	}
 	ctx, stages := querycontract.WithRequestStages(context.Background())
-	got := deps.resolveObservedAt(ctx, "repository:r1")
-	if got != fixedNow.Format(time.RFC3339) {
-		t.Fatalf("resolveObservedAt = %q, want %q", got, fixedNow.Format(time.RFC3339))
+	got := deps.resolveFreshness(ctx, "repository:r1")
+	if got.State != querycontract.FreshnessUnavailable {
+		t.Fatalf("resolveFreshness.State = %q, want %q", got.State, querycontract.FreshnessUnavailable)
+	}
+	if got.ObservedAt != "" {
+		t.Fatalf("resolveFreshness.ObservedAt = %q, want empty on lookup failure", got.ObservedAt)
+	}
+	if !strings.Contains(got.Detail, "freshness lookup failed") {
+		t.Fatalf("resolveFreshness.Detail = %q, want failure detail", got.Detail)
 	}
 	if !strings.Contains(logBuf.String(), "codegraph freshness query failed") {
 		t.Fatalf("expected structured warning log on freshness error, got %q", logBuf.String())
 	}
 	if stages.PG() <= 0 {
 		t.Fatalf("stages.PG() = %v, want > 0 (ObservePG must record freshness query)", stages.PG())
+	}
+
+	// Zero timestamp also surfaces unavailable instead of fabricating fresh/now.
+	zeroDeps := Dependencies{Freshness: stubFreshnessStore{}}
+	zeroFresh := zeroDeps.resolveFreshness(context.Background(), "repository:r1")
+	if zeroFresh.State != querycontract.FreshnessUnavailable || zeroFresh.ObservedAt != "" {
+		t.Fatalf("zero timestamp freshness = %+v, want unavailable with empty observed_at", zeroFresh)
 	}
 }
