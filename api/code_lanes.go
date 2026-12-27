@@ -19,6 +19,8 @@ type codeComputeLanes struct {
 	codeCallChainHandler             http.Handler
 	codeCallChainCompareHandler      http.Handler
 	codeCallGraphMetricsHandler      http.Handler
+	codeDetectChangesHandler         http.Handler
+	codeRepoMapHandler               http.Handler
 	codeComplexityHandler            http.Handler
 	codeCypherHandler                http.Handler
 	deadCodeHandler                  http.Handler

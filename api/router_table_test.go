@@ -107,7 +107,7 @@ func routeTableTables() []any {
 		d8GatedRoutes, d8PublicRoutes, d9Routes, d9GitHubRoutes,
 		d9SAMLRoutes, recoveryRoutes, adminSignInPolicyReadWave,
 		leafbWave, d3Wave, d3TrioWave, d4Wave, storyWave, packetWave,
-		compareWave, codeGraphWave, deadCodeWave, codeDivergenceWave,
+		compareWave, codeGraphWave, codeGraphHostedWave, deadCodeWave, codeDivergenceWave,
 		relationshipWave, codeScanWave, codeInvestigationWave,
 		codeSecretsWave, codeCypherWave, codeLanguageWave, codeFlowWave,
 		codeSearchWave, entityWave, impactWave, driftWave, w8bNarrowWave,

@@ -174,6 +174,9 @@ func specScopeMounted() []string {
 	for _, entry := range codeGraphWave {
 		add(entry.Method + " " + entry.Path)
 	}
+	for _, entry := range codeGraphHostedWave {
+		add(entry.Method + " " + entry.Path)
+	}
 	for _, entry := range deadCodeWave {
 		add(entry.Method + " " + entry.Path)
 	}
@@ -360,8 +363,8 @@ func specScopeServed(t *testing.T, origin string) map[string]bool {
 func TestSpecScope_Frozen(t *testing.T) {
 	t.Parallel()
 
-	if got := len(specScopeMounted()); got != 340 {
-		t.Fatalf("mounted operations = %d, want 340 (284 + 6 v0.9.11 + 2 v0.9.12 + 1 v0.9.13 + 4 v0.9.14 security + 3 v0.9.14 kubernetes + 7 v0.9.18 observability/incident + 1 v0.9.19 ownership resolve + 7 v0.9.20 Wave 3 + 1 v0.9.20 working-context + 1 v0.9.20 ecosystem dependency-graph + 5 v0.9.20 read-model routes + 2 v0.9.22 routes + 4 v0.9.22 Goal 5 routes + 4 v0.9.22 posture routes + 2 v0.9.22 security triage routes + 3 v0.9.24 cloud read routes + 2 v0.9.24 scope-retirements routes + 1 v0.9.26 nvd-baseline-trip-close route): move the scope with the owning lane", got)
+	if got := len(specScopeMounted()); got != 342 {
+		t.Fatalf("mounted operations = %d, want 342 (+ 2 hosted codegraph routes detect-changes & repo-map): move the scope with the owning lane", got)
 	}
 	if got := len(specScopeAbsent); got != 5 {
 		t.Fatalf("non-API exclusions = %d, want 5 (health, readyz, metrics, docs, redoc): each exclusion needs its by-design rationale", got)

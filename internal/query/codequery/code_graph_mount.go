@@ -5,6 +5,7 @@ package codequery
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 )
 
@@ -31,6 +32,7 @@ type CodeGraphDeps struct {
 	Neo4j        GraphQuery
 	Content      ContentStore
 	Profile      QueryProfile
+	Logger       *slog.Logger
 }
 
 // graphMountHandler builds the shared CodeHandler for one graph seam,
@@ -46,6 +48,7 @@ func graphMountHandler(deps CodeGraphDeps) *CodeHandler {
 		Neo4j:        deps.Neo4j,
 		Content:      deps.Content,
 		Profile:      profile,
+		Logger:       deps.Logger,
 	}
 }
 
@@ -109,5 +112,27 @@ func MountCodeRouteCallers(mux *http.ServeMux, deps CodeGraphDeps) error {
 		return errors.New("codequery: MountCodeRouteCallers requires a non-nil mux")
 	}
 	mux.HandleFunc("POST /api/v0/code/routes/callers", graphMountHandler(deps).handleRouteToCaller)
+	return nil
+}
+
+// MountCodeDetectChanges registers ONLY the POST /api/v0/code/detect-changes
+// route on mux through handleDetectChanges built from deps. An empty Profile
+// defaults to production; a nil mux registers nothing and returns an error.
+func MountCodeDetectChanges(mux *http.ServeMux, deps CodeGraphDeps) error {
+	if mux == nil {
+		return errors.New("codequery: MountCodeDetectChanges requires a non-nil mux")
+	}
+	mux.HandleFunc("POST /api/v0/code/detect-changes", graphMountHandler(deps).handleDetectChanges)
+	return nil
+}
+
+// MountCodeRepoMap registers ONLY the POST /api/v0/code/repo-map route on mux
+// through handleRepoMap built from deps. An empty Profile defaults to
+// production; a nil mux registers nothing and returns an error.
+func MountCodeRepoMap(mux *http.ServeMux, deps CodeGraphDeps) error {
+	if mux == nil {
+		return errors.New("codequery: MountCodeRepoMap requires a non-nil mux")
+	}
+	mux.HandleFunc("POST /api/v0/code/repo-map", graphMountHandler(deps).handleRepoMap)
 	return nil
 }

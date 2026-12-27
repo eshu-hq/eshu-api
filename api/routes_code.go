@@ -30,6 +30,11 @@ var codeGraphWave = []codeGraphRoute{
 	{Method: "POST", Path: "/api/v0/code/routes/callers", Family: "code_graph", Serve: codeGraphServeGated, Fragment: "go/internal/query/openapi/paths/code/route_to_caller.go"},
 }
 
+var codeGraphHostedWave = []codeGraphRoute{
+	{Method: "POST", Path: "/api/v0/code/detect-changes", Family: "code_graph", Serve: codeGraphServeGated, Fragment: "openapi/paths/code/codegraph.go"},
+	{Method: "POST", Path: "/api/v0/code/repo-map", Family: "code_graph", Serve: codeGraphServeGated, Fragment: "openapi/paths/code/codegraph.go"},
+}
+
 type deadCodeRoute struct {
 	Method   string
 	Path     string
@@ -80,6 +85,12 @@ func (s *Server) registerCodeRoutes(mux *http.ServeMux) {
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
+	for _, entry := range codeGraphHostedWave {
+		pattern := entry.Method + " " + entry.Path
+		gated := s.instrumented(viaNative, s.codeGraphReadGate(s.codeGraphHostedWaveTerminal(entry)))
+		mux.Handle(pattern, gated)
+		mux.Handle(pattern+"/", gated)
+	}
 	for _, entry := range deadCodeWave {
 		pattern := entry.Method + " " + entry.Path
 		gated := s.instrumented(viaNative, s.deadCodeReadGate(s.deadCodeWaveTerminal(entry)))
@@ -110,6 +121,17 @@ func (s *Server) codeGraphWaveTerminal(entry codeGraphRoute) http.HandlerFunc {
 		return s.serveCodeCallChainCompareLocal
 	case codeRouteCallersPath:
 		return s.serveCodeRouteCallersLocal
+	default:
+		return http.NotFound
+	}
+}
+
+func (s *Server) codeGraphHostedWaveTerminal(entry codeGraphRoute) http.HandlerFunc {
+	switch entry.Path {
+	case codeDetectChangesPath:
+		return s.serveCodeDetectChangesLocal
+	case codeRepoMapPath:
+		return s.serveCodeRepoMapLocal
 	default:
 		return http.NotFound
 	}

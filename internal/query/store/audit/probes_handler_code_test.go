@@ -56,6 +56,8 @@ func codeHandlerProbes() []handlerProbe {
 		prod("call_graph.metrics", "hub functions", "/api/v0/code/call-graph/metrics", `{"repo_id":"repository:r","limit":5}`),
 		prod("call_graph.call_chain_path", "start and end", "/api/v0/code/call-chain", `{"start":"a","end":"b","repo_id":"repository:r"}`),
 		prod("call_graph.route_to_caller", "by path", "/api/v0/code/routes/callers", `{"path":"/x","method":"GET","repo_id":"repository:r"}`),
+		prod("codegraph.detect_changes", "changed file", "/api/v0/code/detect-changes", `{"repo_id":"repository:r","changed_files":[{"path":"pkg/a.go","status":"modified","ranges":[{"start":1,"end":5}]}]}`),
+		prod("codegraph.get_repo_map", "repository map", "/api/v0/code/repo-map", `{"repo_id":"repository:r"}`),
 		code(querycontract.ProfileLocalAuthoritative, "call_graph.compare_code_paths", "two entities", "/api/v0/code/call-chain/compare", `{"start":"a","end":"b","repo_id":"repository:r"}`),
 		prod("code_quality.complexity", "repository", "/api/v0/code/complexity", `{"repo_id":"repository:r","limit":5}`),
 		prod("code_quality.refactoring", "refactoring candidates", "/api/v0/code/quality/inspect", `{"repo_id":"repository:r","check":"refactoring_candidates","limit":5}`),

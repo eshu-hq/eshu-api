@@ -17,6 +17,8 @@ const (
 	MetricDimensionSourceSystem  = "source_system"
 
 	SpanTerraformStateDiscoveryResolve = "tfstate.discovery.resolve"
+	SpanQueryCodeDetectChanges         = "query.code.detect_changes"
+	SpanQueryCodeRepoMap               = "query.code.repo_map"
 )
 
 // Closed admin replay-ledger operation and outcome labels.

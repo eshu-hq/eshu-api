@@ -62,6 +62,8 @@ var canonicalCapabilityOrder = []string{
 	"call_graph.call_chain_path",
 	"call_graph.compare_code_paths",
 	"call_graph.route_to_caller",
+	"codegraph.detect_changes",
+	"codegraph.get_repo_map",
 	"code_to_cloud.trace_exposure_path",
 	"code_quality.dead_code",
 	"iac_quality.dead_iac",

@@ -257,6 +257,13 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeRouteCallersCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// #914 hosted codegraph detect-changes and repo-map lanes over Neo4j + Postgres.
+	if err := applyCodeDetectChangesCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
+	if err := applyCodeRepoMapCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// #394 secrets lane over the shared content reader (before the
 	// status reader).
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {

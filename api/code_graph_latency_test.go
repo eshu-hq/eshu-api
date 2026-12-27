@@ -100,6 +100,32 @@ func BenchmarkCodeGraphTerminatedRead(b *testing.B) {
 			handler.ServeHTTP(rec, codeGraphBenchPost(codeGraphRouteCallers, codeGraphCallersBodies[0]))
 		}
 	})
+	b.Run("detect-changes-post", func(b *testing.B) {
+		b.ReportAllocs()
+		body := `{"repo_id":"repository:r1","changed_files":[{"path":"pkg/a.go","status":"modified"}]}`
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, codeGraphBenchPost(codeDetectChangesPath, body))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
+		for i := 0; i < b.N; i++ {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, codeGraphBenchPost(codeDetectChangesPath, body))
+		}
+	})
+	b.Run("repo-map-post", func(b *testing.B) {
+		b.ReportAllocs()
+		body := `{"repo_id":"repository:r1","max_hubs":20,"max_clusters":15,"max_bytes":6000}`
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, codeGraphBenchPost(codeRepoMapPath, body))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
+		for i := 0; i < b.N; i++ {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, codeGraphBenchPost(codeRepoMapPath, body))
+		}
+	})
 }
 
 // BenchmarkCodeGraphOffRead measures the explicit relay path for

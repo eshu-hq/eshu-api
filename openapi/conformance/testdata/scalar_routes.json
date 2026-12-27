@@ -740,6 +740,16 @@
     "category": "compute_over_request",
     "reason": "Plans one divergence investigation; next_steps is capped at MaxInvestigateSteps."
   },
+  "POST /api/v0/code/repo-map": {
+    "arrays": [
+      "clusters",
+      "hubs",
+      "languages"
+    ],
+    "bound": "internal/query/codequery/codegraph/types.go#MaxRepoMapBytes",
+    "category": "bounded_composite",
+    "reason": "Returns one architectural repository map strictly bounded by max_bytes (at most 6000 bytes), max_hubs (at most 100), and max_clusters (at most 100)."
+  },
   "POST /api/v0/content/entities/read": {
     "arrays": [],
     "category": "single_item",

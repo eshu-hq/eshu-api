@@ -208,7 +208,9 @@ func scopedCodeGraphGrantRoute(r *http.Request) bool {
 		"/api/v0/code/relationships",
 		"/api/v0/code/relationships/story",
 		"/api/v0/code/call-chain",
-		"/api/v0/code/call-chain/compare":
+		"/api/v0/code/call-chain/compare",
+		"/api/v0/code/detect-changes",
+		"/api/v0/code/repo-map":
 		return true
 	default:
 		return false
