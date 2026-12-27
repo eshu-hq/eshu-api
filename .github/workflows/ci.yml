@@ -483,7 +483,7 @@ jobs:
     needs: [changes]
     # No timeout-minutes: the schema forbids it on reusable-call jobs. Each
     # inner lane carries its own timeout, which bounds this job.
-    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@f52630d858905cb54afa00125fb87b6bb5555cd1 # v2
+    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@fecda785da16a7f265ee1cde2752434ca263118e # v2
     with:
       module: eshu-api
       go-version-file: go.mod
