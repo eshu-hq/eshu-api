@@ -149,7 +149,13 @@ func TestCodeReachabilityIncomingEntityIDsBindsTheConsumerGrant(t *testing.T) {
 		if got, want := edge.MaxConfidence, 0.98; got != want {
 			t.Errorf("edge.MaxConfidence = %v, want %v", got, want)
 		}
-		if got, want := edge.Method, string(codeprovenance.MethodCompilerTypeCheck); got != want {
+		if edge.MaxConfidence <= codeprovenance.LegacyConfidence {
+			t.Errorf("edge.MaxConfidence = %v, want > LegacyConfidence (%v)", edge.MaxConfidence, codeprovenance.LegacyConfidence)
+		}
+		if edge.MaxConfidence >= codeprovenance.Confidence(codeprovenance.MethodSCIP) {
+			t.Errorf("edge.MaxConfidence = %v, want < Confidence(MethodSCIP) (%v)", edge.MaxConfidence, codeprovenance.Confidence(codeprovenance.MethodSCIP))
+		}
+		if got, want := edge.Method, "compiler_type_check"; got != want {
 			t.Errorf("edge.Method = %q, want %q", got, want)
 		}
 		if codeprovenance.IsInferred(codeprovenance.Method(edge.Method)) {
