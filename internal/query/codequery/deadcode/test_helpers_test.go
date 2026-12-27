@@ -61,9 +61,9 @@ func buildDeadCodeGraphCypher(hasRepoID bool, _ querycontract.GraphBackend) stri
 // values mirror that matrix entry; separate ceiling variables follow
 // querycontract's aliasing note.
 func TestMain(m *testing.M) {
-	authoritative := querycontract.TruthLevelDerived
-	fullStack := querycontract.TruthLevelDerived
-	production := querycontract.TruthLevelDerived
+	authoritative := querycontract.TruthLevelExact
+	fullStack := querycontract.TruthLevelExact
+	production := querycontract.TruthLevelExact
 	querycontract.SetCapabilitySupport("code_quality.dead_code", querycontract.CapabilitySupport{
 		LocalLightweightMax:   nil,
 		LocalAuthoritativeMax: &authoritative,

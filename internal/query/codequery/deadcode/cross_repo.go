@@ -82,6 +82,7 @@ type CrossRepoDeadCodeScan struct {
 	CandidateScanLimitPerLabel int
 	CandidateScanPages         int
 	CandidateScanRows          int
+	Exactness                  deadCodeScanExactnessObservations
 }
 
 func (a *Analyzer) HandleCrossRepoDeadCode(w http.ResponseWriter, r *http.Request) {
@@ -212,8 +213,11 @@ func (a *Analyzer) HandleCrossRepoDeadCode(w http.ResponseWriter, r *http.Reques
 	if summary := coverage.summary(); summary != nil {
 		data["consumer_coverage"] = summary
 	}
-	truth := querycontract.BuildTruthEnvelope(a.deps.Profile, crossRepoDeadCodeCapability, querycontract.TruthBasisHybrid, "resolved from bounded candidate scan plus active cross-repo consumer evidence")
-	truth.Omissions = shaped.Omissions
+	truth, err := a.finalizeCrossRepoExactness(r.Context(), req, scan, evidence, hiddenConsumers, boundaryVisible, coverage, buckets, analysis, shaped.Omissions)
+	if err != nil {
+		a.writeStoreError(w, r, err, crossRepoDeadCodeCapability, deadCodeExactnessFailedMessage)
+		return
+	}
 	a.deps.WriteSuccess(w, r, http.StatusOK, withDocstringClipMarkers(clippedDocstrings, data), truth)
 }
 
@@ -299,19 +303,16 @@ func (a *Analyzer) ScanCrossRepoDeadCodeCandidates(
 		if err != nil {
 			return scan, err
 		}
+		scan.Exactness.observeRawRows(results, contentByID)
 		downgraded := a.LoadDeadCodeDowngradedRoots(ctx, results)
-		active, suppressed, stats := partitionDeadCodeInvestigationResults(
-			results,
-			contentByID,
-			req.ExcludeDecoratedWith,
-			downgraded,
-		)
+		active, suppressed, stats := partitionDeadCodeInvestigationResults(results, contentByID, req.ExcludeDecoratedWith, downgraded)
 		addDeadCodePolicyStats(&scan.PolicyStats, stats)
 		scan.addSuppressed(suppressed)
 		active, err = a.filterCrossRepoDeadCodeResultsWithoutProducerLocalIncomingEdges(ctx, active, page.Label)
 		if err != nil {
 			return scan, err
 		}
+		scan.Exactness.observePostIncoming(active)
 		scan.Active = append(scan.Active, active...)
 		if len(scan.Active) > windowLimit {
 			scan.DisplayTruncated = true

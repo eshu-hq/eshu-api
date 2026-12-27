@@ -113,6 +113,12 @@ func (a *Analyzer) HandleDeadCode(w http.ResponseWriter, r *http.Request) {
 		pageMeta.NextArgs = nil
 	}
 
+	analysis := codemodel.BuildDeadCodeAnalysisForLanguage(scan.Results, req.ExcludeDecoratedWith, scan.PolicyStats, req.Language)
+	truth, err := a.finalizeScanExactness(r.Context(), req, scan, analysis)
+	if err != nil {
+		a.writeStoreError(w, r, err, "code_quality.dead_code", deadCodeExactnessFailedMessage)
+		return
+	}
 	data := map[string]any{
 		"candidate_kind":                 req.CandidateKind,
 		"repo_id":                        req.RepoID,
@@ -129,10 +135,10 @@ func (a *Analyzer) HandleDeadCode(w http.ResponseWriter, r *http.Request) {
 		"candidate_scan_pages":           scan.CandidateScanPages,
 		"candidate_scan_rows":            scan.CandidateScanRows,
 		"results":                        scan.Results,
-		"analysis":                       codemodel.BuildDeadCodeAnalysisForLanguage(scan.Results, req.ExcludeDecoratedWith, scan.PolicyStats, req.Language),
+		"analysis":                       analysis,
 	}
 	querycontract.AddDocstringClipMarkers(data, clippedDocstrings)
-	a.deps.WriteSuccess(w, r, http.StatusOK, data, querycontract.BuildTruthEnvelope(a.deps.Profile, "code_quality.dead_code", querycontract.TruthBasisHybrid, "resolved from graph-backed dead-code candidates with partial root modeling"))
+	a.deps.WriteSuccess(w, r, http.StatusOK, data, truth)
 }
 
 // Fixed client-facing messages for dead-code read failures (#7674). The body

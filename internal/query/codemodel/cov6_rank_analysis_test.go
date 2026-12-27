@@ -120,20 +120,21 @@ func TestCov6DeadCodeMaturityReports(t *testing.T) {
 		t.Fatal("blocker report is empty")
 	}
 
-	// gin is observed with no root model; net_http is modeled; cobol has no entry.
+	// grpc is observed with no root model; gin and net_http are modeled; cobol has no entry.
 	results := []map[string]any{
+		{"language": "go", "metadata": map[string]any{"framework": "grpc"}},
 		{"language": "go", "metadata": map[string]any{"framework": "gin"}},
 		{"language": "go", "metadata": map[string]any{"framework": "net_http"}},
 		{"language": "cobol", "metadata": map[string]any{"framework": "something"}},
-		{"language": "", "metadata": map[string]any{"framework": "gin"}},
+		{"language": "", "metadata": map[string]any{"framework": "grpc"}},
 		{"language": "go"},
 	}
 	unmodeled := deadCodeFrameworksWithoutRootModel(results)
-	if len(unmodeled["go"]) != 1 || unmodeled["go"][0] != "gin" {
-		t.Fatalf("unmodeled frameworks = %v, want map[go:[gin]]", unmodeled)
+	if len(unmodeled["go"]) != 1 || unmodeled["go"][0] != "grpc" {
+		t.Fatalf("unmodeled frameworks = %v, want map[go:[grpc]]", unmodeled)
 	}
-	note := deadCodeNoRootModelNote(map[string][]string{"python": {"django"}, "go": {"gin"}})
-	if !strings.Contains(note, "go(gin)") || !strings.Contains(note, "python(django)") {
+	note := deadCodeNoRootModelNote(map[string][]string{"python": {"django"}, "go": {"grpc"}})
+	if !strings.Contains(note, "go(grpc)") || !strings.Contains(note, "python(django)") {
 		t.Fatalf("no-root-model note = %q, want sorted language pairs", note)
 	}
 	if !strings.Contains(note, "may be misreported as dead") {
@@ -156,11 +157,11 @@ func TestCov6BuildDeadCodeAnalysis(t *testing.T) {
 	if !ok || len(baseNotes) != 7 {
 		t.Fatalf("empty analysis notes = %d entries, want 7 static disclaimers", len(baseNotes))
 	}
-	gin := []map[string]any{{"language": "go", "metadata": map[string]any{"framework": "gin"}}}
-	withNote := BuildDeadCodeAnalysisForLanguage(gin, []string{"x"}, stats, "go")
+	grpc := []map[string]any{{"language": "go", "metadata": map[string]any{"framework": "grpc"}}}
+	withNote := BuildDeadCodeAnalysisForLanguage(grpc, []string{"x"}, stats, "go")
 	notes, ok := withNote["notes"].([]string)
 	if !ok || len(notes) != 8 || !strings.Contains(notes[7], "no root model") {
-		t.Fatalf("gin analysis notes = %d entries, want 7 disclaimers plus root-model note", len(notes))
+		t.Fatalf("grpc analysis notes = %d entries, want 7 disclaimers plus root-model note", len(notes))
 	}
 	if withNote["user_overrides_applied"] != true {
 		t.Fatal("exclusions must report overrides applied")

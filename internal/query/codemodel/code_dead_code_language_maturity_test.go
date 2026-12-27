@@ -9,12 +9,11 @@ import (
 )
 
 // TestDeadCodeFrameworksWithoutRootModelTable pins the modeled-framework
-// census behind deadCodeModeledFrameworks: go models net_http roots
-// (registrations plus go.net_http_handler_signature, which also covers chi
-// handlers) while gin/echo/fiber have no root model; groovy models jenkins;
-// python models fastapi/flask decorator roots while django/drf/aiohttp/
-// tornado have none; php keeps its five route/hook entries. A wrong
-// "modeled" entry would suppress a true notice.
+// census behind deadCodeModeledFrameworks: go models net_http, chi, gin,
+// echo, and fiber while unmodeled frameworks like grpc still fire; groovy
+// models jenkins; python models fastapi/flask decorator roots while
+// django/drf/aiohttp/tornado have none; php keeps its five route/hook
+// entries. A wrong "modeled" entry would suppress a true notice.
 func TestDeadCodeFrameworksWithoutRootModelTable(t *testing.T) {
 	t.Parallel()
 
@@ -24,6 +23,7 @@ func TestDeadCodeFrameworksWithoutRootModelTable(t *testing.T) {
 		{"language": "go", "metadata": map[string]any{"framework": "fiber"}},
 		{"language": "go", "metadata": map[string]any{"framework": "net_http"}},
 		{"language": "go", "metadata": map[string]any{"framework": "chi"}},
+		{"language": "go", "metadata": map[string]any{"framework": "grpc"}},
 		{"language": "groovy", "metadata": map[string]any{"framework": "jenkins"}},
 		{"language": "groovy", "metadata": map[string]any{"framework": "gradle"}},
 		{"language": "python", "metadata": map[string]any{"framework": "django"}},
@@ -43,7 +43,7 @@ func TestDeadCodeFrameworksWithoutRootModelTable(t *testing.T) {
 
 	got := deadCodeFrameworksWithoutRootModel(results)
 	want := map[string][]string{
-		"go":     {"echo", "fiber", "gin"},
+		"go":     {"grpc"},
 		"groovy": {"gradle"},
 		"python": {"aiohttp", "django", "drf", "tornado"},
 		"php":    {"cakephp"},

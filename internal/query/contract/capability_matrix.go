@@ -201,9 +201,9 @@ var baseCapabilityMatrix = map[string]capabilitySupport{
 	},
 	"code_quality.dead_code": {
 		LocalLightweightMax:   nil,
-		LocalAuthoritativeMax: &truthDerived,
-		LocalFullStackMax:     &truthDerived,
-		ProductionMax:         &truthDerived,
+		LocalAuthoritativeMax: &truthExact,
+		LocalFullStackMax:     &truthExact,
+		ProductionMax:         &truthExact,
 		RequiredProfile:       ProfileLocalAuthoritative,
 	},
 	"iac_quality.dead_iac": {

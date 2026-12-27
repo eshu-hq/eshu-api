@@ -28,6 +28,7 @@ type DeadCodeGoPolicyContext struct {
 	Language         string
 	NormalizedSource string
 	RootKinds        []string
+	FilePath         string
 }
 
 // NewDeadCodeGoPolicyContext builds the per-candidate Go root policy context.
@@ -36,6 +37,7 @@ func NewDeadCodeGoPolicyContext(result map[string]any, entity *querycontract.Ent
 		Language:         strings.ToLower(deadCodeEntityLanguage(result, entity)),
 		NormalizedSource: deadCodeNormalizedSource(entity),
 		RootKinds:        deadCodeRootKinds(result, entity),
+		FilePath:         strings.ToLower(deadCodeEntityPath(result, entity)),
 	}
 }
 
@@ -47,12 +49,63 @@ func deadCodeIsGoHTTPHandlerRoot(result map[string]any, policy DeadCodeGoPolicyC
 		return false
 	}
 	if slices.Contains(policy.RootKinds, "go.net_http_handler_signature") ||
-		slices.Contains(policy.RootKinds, "go.net_http_handler_registration") {
+		slices.Contains(policy.RootKinds, "go.net_http_handler_registration") ||
+		slices.Contains(policy.RootKinds, "go.gin_handler") ||
+		slices.Contains(policy.RootKinds, "go.echo_handler") ||
+		slices.Contains(policy.RootKinds, "go.fiber_handler") {
 		return true
 	}
 
-	return strings.Contains(policy.NormalizedSource, "http.responsewriter") &&
-		strings.Contains(policy.NormalizedSource, "*http.request")
+	if strings.Contains(policy.NormalizedSource, "http.responsewriter") &&
+		strings.Contains(policy.NormalizedSource, "*http.request") {
+		return true
+	}
+	return strings.Contains(policy.NormalizedSource, "*gin.context") ||
+		strings.Contains(policy.NormalizedSource, "echo.context") ||
+		strings.Contains(policy.NormalizedSource, "*fiber.ctx")
+}
+
+func deadCodeIsGoTestRoot(result map[string]any, policy DeadCodeGoPolicyContext) bool {
+	if policy.Language != "go" {
+		return false
+	}
+	if primaryEntityLabel(result) != "Function" {
+		return false
+	}
+	for _, kind := range []string{
+		"go.test_function",
+		"go.benchmark_function",
+		"go.fuzz_function",
+		"go.example_function",
+		"go.test_main_function",
+	} {
+		if slices.Contains(policy.RootKinds, kind) {
+			return true
+		}
+	}
+	path := policy.FilePath
+	if path == "" {
+		path = strings.ToLower(deadCodeEntityPath(result, nil))
+	}
+	if !strings.HasSuffix(path, "_test.go") {
+		return false
+	}
+	name := strings.TrimSpace(querycontract.StringVal(result, "name"))
+	src := policy.NormalizedSource
+	switch {
+	case name == "TestMain":
+		return strings.Contains(src, "*testing.m")
+	case strings.HasPrefix(name, "Test"):
+		return strings.Contains(src, "*testing.t")
+	case strings.HasPrefix(name, "Benchmark"):
+		return strings.Contains(src, "*testing.b")
+	case strings.HasPrefix(name, "Fuzz"):
+		return strings.Contains(src, "*testing.f")
+	case strings.HasPrefix(name, "Example"):
+		return strings.Contains(src, "()")
+	default:
+		return false
+	}
 }
 
 func deadCodeIsGoCLICommandRoot(result map[string]any, policy DeadCodeGoPolicyContext) bool {

@@ -35,6 +35,7 @@ type DeadCodeCandidateScan struct {
 	CandidateScanLimitPerLabel int
 	CandidateScanPages         int
 	CandidateScanRows          int
+	Exactness                  deadCodeScanExactnessObservations
 }
 
 func (a *Analyzer) ScanDeadCodeCandidates(ctx context.Context, req DeadCodeRequest) (DeadCodeCandidateScan, error) {
@@ -68,6 +69,7 @@ func (a *Analyzer) ScanDeadCodeCandidates(ctx context.Context, req DeadCodeReque
 		if err != nil {
 			return scan, err
 		}
+		scan.Exactness.observeRawRows(results, contentByID)
 		downgraded := a.LoadDeadCodeDowngradedRoots(ctx, results)
 		results, stats := FilterDeadCodeResultsByDefaultPolicy(results, contentByID, downgraded)
 		addDeadCodePolicyStats(&scan.PolicyStats, stats)
@@ -77,6 +79,7 @@ func (a *Analyzer) ScanDeadCodeCandidates(ctx context.Context, req DeadCodeReque
 		if err != nil {
 			return scan, err
 		}
+		scan.Exactness.observePostIncoming(results)
 		scan.Results = append(scan.Results, results...)
 
 		if len(scan.Results) > windowLimit {

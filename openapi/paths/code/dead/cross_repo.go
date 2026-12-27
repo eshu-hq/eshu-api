@@ -12,7 +12,7 @@ const CrossRepo = `
       "post": {
         "tags": ["code"],
         "summary": "Find cross-repo dead-code candidates",
-        "description": "Classifies producer repository dead-code candidates against deterministic consumer evidence. Symbols or routes kept live by another repository are returned as live_by_consumer. Ambiguous ownership, stale generations, missing read-model coverage, and scoped-token-hidden consumers are returned as unknown_needs_evidence rather than dead. Scoped tokens receive only granted repositories; an ungranted repository selector is rejected with HTTP 400.",
+        "description": "Classifies producer repository dead-code candidates against deterministic consumer evidence, honoring modeled roots including Go Gin/Echo/Fiber handlers and Go test roots. Symbols or routes kept live by another repository are returned as live_by_consumer. Ambiguous ownership, stale generations, missing read-model coverage, and scoped-token-hidden consumers are returned as unknown_needs_evidence rather than dead. Responses promote truth.level to exact within the indexed corpus only when all 9 fail-closed checks in analysis.dead_code_exactness_certification hold. Scoped tokens receive only granted repositories; an ungranted repository selector is rejected with HTTP 400.",
         "operationId": "findCrossRepoDeadCode",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -109,7 +109,7 @@ const CrossRepo = `
                         }},
                         "live_by_consumer": {"type": "array", "description": "Producer candidates kept live by another repository's consumers, per the cross-repo classifier.", "items": {"type": "object", "description": "One live-by-consumer candidate row: the full candidate entity row plus the cross-repo evidence fields. crossRepoDeadCodeEvidenceMaps owns the consumer_evidence item keys.",
                           "properties": {
-                          "test_only_consumers": {"type": "boolean", "description": "Present only when true: every consumer of this live row has its root entity in a test file (the same test-path rule dead-code uses everywhere), so removing the symbol also means removing or rewriting those tests. It never changes liveness: a test caller is still a caller. Absent when any consumer root is not a test file, a root has no content row, a consumer is hidden from the caller, a consumer repository's snapshot is incomplete, the request named consumer_repo_ids, or the row used the repository-boundary fallback. Same-repository dead-code routes do not carry it. A test method is a reachability root only for C#, Java, Kotlin, Scala, Rust and Swift, so there a test-only consumer is flagged; in Go, Python, JavaScript and TypeScript a test function is never a root, so the flag appears only when another root, such as a main or script entry point, sits in a test path."},
+                          "test_only_consumers": {"type": "boolean", "description": "Present only when true: every consumer of this live row has its root entity in a test file (the same test-path rule dead-code uses everywhere), so removing the symbol also means removing or rewriting those tests. It never changes liveness: a test caller is still a caller. Absent when any consumer root is not a test file, a root has no content row, a consumer is hidden from the caller, a consumer repository's snapshot is incomplete, the request named consumer_repo_ids, or the row used the repository-boundary fallback. Same-repository dead-code routes do not carry it. A test method is a reachability root for Go (Test*, Benchmark*, Fuzz*, Example*, TestMain), C#, Java, Kotlin, Scala, Rust, and Swift, so there a test-only consumer is flagged; in Python, JavaScript, and TypeScript a test function is not a root, so the flag appears only when another root sits in a test path."},
                           "consumer_evidence": {"type": "array", "description": "The row's own consumer evidence: every item under evidence_detail full, or at most 5 groups (consumer_repo_id, relationship_type, evidence_family, confidence_label, item_count) under handles. Empty when consumer_evidence_source is repository_boundary.", "items": {"type": "object", "description": "One consumer evidence item (deadcode.CrossRepoDeadCodeEvidence); a group with item_count under handles.",
                             "properties": {
                               "consumer_repo_id": {"type": "string", "description": "Consumer repository id, per crossRepoDeadCodeEvidenceMaps."},
@@ -216,7 +216,28 @@ const CrossRepo = `
                     "evidence_detail": {"type": "string", "enum": ["full", "handles"], "description": "The detail mode this response used."},
                     "evidence_detail_drilldown": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Present only when handles reduced something: how to get the full rows."},
                     "bucket_counts": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "Candidate counts by bucket (dead, live_by_consumer, unknown, suppressed) emitted by the cross-repo handler; keys are bucket names."},
-                    "analysis": {"type": "object", "additionalProperties": true, "description": "Policy analysis for the classification emitted by the cross-repo handler; keys are analysis field names."}
+                    "analysis": {
+                      "type": "object",
+                      "description": "Policy analysis for the classification emitted by the cross-repo handler, including analysis.dead_code_exactness_certification; keys are analysis field names.",
+                      "properties": {
+                        "dead_code_exactness_certification": {
+                          "type": "object",
+                          "description": "Per-scope 9-condition fail-closed exactness certification evaluated by deadcode.Analyzer over the full unpaginated candidate set. When certified is true, truth.level promotes to exact within the indexed corpus and dead_code_language_maturity.go reports exact for this response scope.",
+                          "properties": {
+                            "certified": {"type": "boolean", "description": "True only when all 9 fail-closed exactness conditions hold for this single-repository Go scope."},
+                            "scope_claim": {"type": "string", "enum": ["exact_within_indexed_corpus"], "description": "Bounded scope claim for exact dead-code truth certification."},
+                            "scope_repo_id": {"type": "string", "description": "Single repository scope evaluated for exactness certification."},
+                            "exact_sources": {"type": "array", "description": "Compiler/SCIP exact-resolution sources observed across the scope (e.g. go_types, scip, scip+go_types).", "items": {"type": "string"}},
+                            "covered_files": {"type": "integer", "description": "Count of in-scope code files with at least one exact_resolution_covered entity."},
+                            "total_files": {"type": "integer", "description": "Total in-scope code files in the repository, including test and generated files."},
+                            "consumer_coverage_complete": {"type": "boolean", "description": "True only when cross-repo consumer reachability coverage is complete with zero pending reducer work and no grant or selector restriction."},
+                            "producer_generation_complete": {"type": "boolean", "description": "True only when the producer repository's active generation is a non-delta full generation with succeeded call and inheritance materialization and zero pending projection intents."},
+                            "blockers": {"type": "array", "description": "Sorted machine-readable fail-closed blocker codes preventing exact promotion; empty when certified is true.", "items": {"type": "string"}}
+                          }
+                        }
+                      },
+                      "additionalProperties": true
+                    }
                   }
                 }
               }

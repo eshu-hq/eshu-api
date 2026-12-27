@@ -224,16 +224,15 @@ func DeadCodeLanguageExactnessBlockerReport() map[string][]string {
 // model lands.
 //
 // Census (#7712): go models net_http (registration roots plus
-// go.net_http_handler_signature) and chi (no chi-specific kind, but chi
-// handlers are net/http HandlerFuncs so the signature shape roots them;
-// listing chi unmodeled would fire a false notice). gin/echo/fiber are
-// observed with no root model, so they fire. cobra and controller-runtime
-// have root models but no producer: adding one must add the table entry in
-// the same change or it fires a false notice. groovy models jenkins, the
-// only framework it emits. python models fastapi and flask (decorator
-// roots); django/drf/aiohttp/tornado are observed with no root model, so
-// they fire. celery/click/typer have decorator roots but no producer: the
-// same same-change discipline as cobra applies.
+// go.net_http_handler_signature), chi (net/http HandlerFuncs), and
+// gin/echo/fiber (go.gin_handler, go.echo_handler, go.fiber_handler and
+// context signature shapes). cobra and controller-runtime have root models
+// but no producer: adding one must add the table entry in the same change
+// or it fires a false notice. groovy models jenkins, the only framework it
+// emits. python models fastapi and flask (decorator roots); django/drf/
+// aiohttp/tornado are observed with no root model, so they fire.
+// celery/click/typer have decorator roots but no producer: the same
+// same-change discipline as cobra applies.
 var deadCodeModeledFrameworks = map[string]map[string]struct{}{
 	"php": {
 		"laravel":          {},
@@ -245,6 +244,9 @@ var deadCodeModeledFrameworks = map[string]map[string]struct{}{
 	"go": {
 		"net_http": {},
 		"chi":      {},
+		"gin":      {},
+		"echo":     {},
+		"fiber":    {},
 	},
 	"groovy": {
 		"jenkins": {},
@@ -253,6 +255,23 @@ var deadCodeModeledFrameworks = map[string]map[string]struct{}{
 		"fastapi": {},
 		"flask":   {},
 	},
+}
+
+// DeadCodeFrameworkModeled reports whether framework has a dead-code root
+// model for language. When language has no modeled-framework census entry,
+// it returns false so exactness callers fail closed on unrecognized frameworks.
+func DeadCodeFrameworkModeled(language, framework string) bool {
+	language = normalizeDeadCodeLanguage(language)
+	framework = strings.ToLower(strings.TrimSpace(framework))
+	if language == "" || framework == "" {
+		return false
+	}
+	modeled, ok := deadCodeModeledFrameworks[language]
+	if !ok {
+		return false
+	}
+	_, ok = modeled[framework]
+	return ok
 }
 
 // deadCodeFrameworksWithoutRootModel reports, per normalized language, the

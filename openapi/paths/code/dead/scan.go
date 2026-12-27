@@ -11,7 +11,7 @@ const Scan = `
       "post": {
         "tags": ["code"],
         "summary": "Find dead code",
-        "description": "Finds graph-backed dead-code candidates, applies the current default entrypoint/test/generated exclusions plus modeled language roots such as Go public-package exports, C parser-backed roots, C# parser-backed roots, Dart parser-backed roots, Haskell parser-backed roots, Kotlin parser-backed roots, Elixir parser-backed roots, Perl parser-backed roots, PHP parser-backed roots, and Groovy Jenkins roots, and classifies returned candidates without changing the derived truth envelope. Scoped tokens receive only granted repositories; an ungranted repository selector is rejected with HTTP 400. A candidate whose only incoming edges come from repositories outside a scoped token's grant is kept and marked ambiguous with the permission_hidden_consumer reason, never reported as unused and never silently dropped.",
+        "description": "Finds graph-backed dead-code candidates, applies the current default entrypoint/test/generated exclusions plus modeled language roots such as Go public-package exports, Gin/Echo/Fiber HTTP handlers, Go test roots (Test*, Benchmark*, Fuzz*, Example*, TestMain), C parser-backed roots, C# parser-backed roots, Dart parser-backed roots, Haskell parser-backed roots, Kotlin parser-backed roots, Elixir parser-backed roots, Perl parser-backed roots, PHP parser-backed roots, and Groovy Jenkins roots. Responses remain derived by default and promote truth.level to exact within the indexed corpus only when all 9 fail-closed per-scope certification checks in analysis.dead_code_exactness_certification hold. Scoped tokens receive only granted repositories; an ungranted repository selector is rejected with HTTP 400. A candidate whose only incoming edges come from repositories outside a scoped token's grant is kept and marked ambiguous with the permission_hidden_consumer reason, never reported as unused and never silently dropped.",
         "operationId": "findDeadCode",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -119,6 +119,21 @@ const Scan = `
                           "type": "object",
                           "description": "Frameworks observed on returned candidates for which dead-code has no root model, grouped by language. Convention-dispatched entry points of those frameworks may be misreported as dead.",
                           "additionalProperties": {"type": "array", "items": {"type": "string"}}
+                        },
+                        "dead_code_exactness_certification": {
+                          "type": "object",
+                          "description": "Per-scope 9-condition fail-closed exactness certification evaluated by deadcode.Analyzer over the full unpaginated candidate set. When certified is true, truth.level promotes to exact within the indexed corpus and dead_code_language_maturity.go reports exact for this response scope.",
+                          "properties": {
+                            "certified": {"type": "boolean", "description": "True only when all 9 fail-closed exactness conditions hold for this single-repository Go scope."},
+                            "scope_claim": {"type": "string", "enum": ["exact_within_indexed_corpus"], "description": "Bounded scope claim for exact dead-code truth certification."},
+                            "scope_repo_id": {"type": "string", "description": "Single repository scope evaluated for exactness certification."},
+                            "exact_sources": {"type": "array", "description": "Compiler/SCIP exact-resolution sources observed across the scope (e.g. go_types, scip, scip+go_types).", "items": {"type": "string"}},
+                            "covered_files": {"type": "integer", "description": "Count of in-scope code files with at least one exact_resolution_covered entity."},
+                            "total_files": {"type": "integer", "description": "Total in-scope code files in the repository, including test and generated files."},
+                            "consumer_coverage_complete": {"type": "boolean", "description": "True only when cross-repo consumer reachability coverage is complete with zero pending reducer work and no grant or selector restriction."},
+                            "producer_generation_complete": {"type": "boolean", "description": "True only when the producer repository's active generation is a non-delta full generation with succeeded call and inheritance materialization and zero pending projection intents."},
+                            "blockers": {"type": "array", "description": "Sorted machine-readable fail-closed blocker codes preventing exact promotion; empty when certified is true.", "items": {"type": "string"}}
+                          }
                         },
                         "modeled_entrypoints": {"type": "array", "description": "Modeled entry points the dead-code policy treated as reachability roots.", "items": {"type": "string"}},
                         "modeled_public_api": {"type": "array", "description": "Modeled public API the dead-code policy treated as reachability roots.", "items": {"type": "string"}},

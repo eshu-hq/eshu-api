@@ -75,8 +75,10 @@ readers stay behind in `codequery` -- `deadCodeCandidateRows` and
   request through the optional `crossRepoDeadCodeRootPathStore`
   (`CrossRepoDeadCodeConsumerRootPathsQuery`: one keyed `content_entities` read,
   no `source_cache`); `bucketCrossRepoDeadCodeResults` only consumes the result.
-  A test method is a reachability root only for C#, Java, Kotlin, Scala, Rust and
-  Swift, so there a test-only consumer is flagged; in Go, Python, JavaScript and
+  A test method is a reachability root for Go, C#, Java, Kotlin, Scala, Rust and
+  Swift (`go.test_function`, `go.benchmark_function`, `go.fuzz_function`,
+  `go.example_function`, `go.test_main_function`, plus language test-method kinds),
+  so there a test-only consumer is flagged; in Python, JavaScript and
   TypeScript a test function is never a root, so the flag appears only when
   another root, such as a main or script entry point, sits in a test path. The
   same-repository routes are deferred: a candidate with
@@ -120,3 +122,19 @@ readers stay behind in `codequery` -- `deadCodeCandidateRows` and
   derived in memory from `state` and whether the request named its own
   `consumer_repo_ids` (`cross_repo_consumer_coverage_text.go`), with no
   query. See `docs/public/reference/dead-code-reachability-spec.md`.
+- **Per-scope `truth.level = "exact"` certification is fail-closed (`exactness.go`, `exactness_cert.go`).**
+  All three routes (`/dead-code`, `/investigate`, `/cross-repo`) type-assert the
+  optional `DeadCodeScopeExactnessStore` (`DeadCodeScopeExactness(ctx, repoID, language)`,
+  keeping `CodeDeadCodeReadAdmission` frozen at `v0` and reading only existing
+  `eshu_api_read` granted columns) and evaluate nine fail-closed conditions over
+  the full unpaginated candidate set before promoting `truth.level` from
+  `derived` (`TruthBasisHybrid`) to `exact` (`TruthBasisAuthoritativeGraph`,
+  `scope_claim: "exact_within_indexed_corpus"`). Any gap — unscoped query,
+  truncated scan, missing source fallback, unavailable exactness read, zero code
+  files, non-Go/mixed/NULL language, incomplete file coverage (denominator
+  includes all `.go` files including tests, generated files, and uncovered
+  zero-entity files), scope-wide blockers or unmodeled frameworks, weak/hidden
+  incoming edges or scoped grant hiding consumers, incomplete `consumer_coverage`
+  or pending reducer work beside good watermarks, or delta/incomplete producer
+  generation — fails closed to `derived` with explicit blocker codes in
+  `analysis.dead_code_exactness_certification.blockers`.
