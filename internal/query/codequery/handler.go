@@ -74,6 +74,8 @@ func (h *CodeHandler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v0/code/call-chain", h.handleCallChain)
 	mux.HandleFunc("POST /api/v0/code/call-chain/compare", h.handleCompareCodePaths)
 	mux.HandleFunc("POST /api/v0/code/routes/callers", h.handleRouteToCaller)
+	mux.HandleFunc("POST /api/v0/code/detect-changes", h.handleDetectChanges)
+	mux.HandleFunc("POST /api/v0/code/repo-map", h.handleRepoMap)
 
 	// Read-only Cypher, visualization, and bundle search.
 	mux.HandleFunc("POST /api/v0/code/cypher", h.handleCypherQuery)

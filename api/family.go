@@ -148,6 +148,8 @@ var familyPrefixes = []struct {
 	{"/code/call-chain", "code_graph"},
 	{"/code/call-graph", "code_graph"},
 	{"/code/routes", "code_graph"},
+	{"/code/detect-changes", "code_graph"},
+	{"/code/repo-map", "code_graph"},
 	{"/code/dead-code", "code_dead_code"},
 	{"/code/divergence", "code_divergence"},
 	{"/code/relationships", "code_relationships"},

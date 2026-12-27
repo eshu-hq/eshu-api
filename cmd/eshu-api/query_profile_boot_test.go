@@ -101,6 +101,22 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			},
 		},
 		{
+			name:  "code_detect_changes",
+			onEnv: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"},
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("key")
+				return applyCodeDetectChangesCompute(srv, get, nil, discard)
+			},
+		},
+		{
+			name:  "code_repo_map",
+			onEnv: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"},
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("key")
+				return applyCodeRepoMapCompute(srv, get, nil, discard)
+			},
+		},
+		{
 			name:  "code_call_graph_metrics",
 			onEnv: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {

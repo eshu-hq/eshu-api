@@ -102,6 +102,9 @@ const (
 	routeToCallerRelationshipFailedMessage = "route-to-caller relationship read failed"
 	routeToCallerImpactFailedMessage       = "route-to-caller impact read failed"
 
+	detectChangesFailedMessage = "code detect-changes graph read failed"
+	repoMapFailedMessage       = "code repo-map graph read failed"
+
 	divergenceFindingsFailedMessage             = "divergence findings read failed"
 	divergenceReportFailedMessage               = "divergence report read failed"
 	divergenceWrapperInvestigationFailedMessage = "divergence wrapper-bypass investigation read failed"

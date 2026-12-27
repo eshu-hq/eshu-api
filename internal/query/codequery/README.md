@@ -4,7 +4,7 @@ The code-family query handlers: `*CodeHandler`, its `Mount` route table
 for `/api/v0/code/*`, and the NornicDB/postgres readers behind search,
 symbols, structural inventory, topics, secrets, imports, call graph,
 flow, relationships, dead code, complexity, quality, call chain,
-route-to-caller, cypher, visualize, and bundles.
+route-to-caller, detect-changes, repo-map, cypher, visualize, and bundles.
 
 It moved out of root package `query` (#6060 lane A) so the family can be
 read, tested, and changed without pulling in the rest of the query

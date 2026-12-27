@@ -85,6 +85,8 @@ func init() {
 		querycontract.CapabilityRegistration{Capability: "call_graph.transitive_callees", Support: authExact()},
 		querycontract.CapabilityRegistration{Capability: "call_graph.call_chain_path", Support: authExact()},
 		querycontract.CapabilityRegistration{Capability: "call_graph.metrics", Support: authExact()},
+		querycontract.CapabilityRegistration{Capability: "codegraph.detect_changes", Support: authExact()},
+		querycontract.CapabilityRegistration{Capability: "codegraph.get_repo_map", Support: authExact()},
 		querycontract.CapabilityRegistration{Capability: RouteToCallerCapability, Support: authExact()},
 		querycontract.CapabilityRegistration{Capability: CompareCodePathsCapability, Support: querycontract.CapabilitySupport{
 			LocalLightweightMax:   nil,

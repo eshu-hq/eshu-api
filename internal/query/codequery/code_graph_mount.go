@@ -111,3 +111,25 @@ func MountCodeRouteCallers(mux *http.ServeMux, deps CodeGraphDeps) error {
 	mux.HandleFunc("POST /api/v0/code/routes/callers", graphMountHandler(deps).handleRouteToCaller)
 	return nil
 }
+
+// MountCodeDetectChanges registers ONLY the POST /api/v0/code/detect-changes
+// route on mux through handleDetectChanges built from deps. An empty Profile
+// defaults to production; a nil mux registers nothing and returns an error.
+func MountCodeDetectChanges(mux *http.ServeMux, deps CodeGraphDeps) error {
+	if mux == nil {
+		return errors.New("codequery: MountCodeDetectChanges requires a non-nil mux")
+	}
+	mux.HandleFunc("POST /api/v0/code/detect-changes", graphMountHandler(deps).handleDetectChanges)
+	return nil
+}
+
+// MountCodeRepoMap registers ONLY the POST /api/v0/code/repo-map route on mux
+// through handleRepoMap built from deps. An empty Profile defaults to
+// production; a nil mux registers nothing and returns an error.
+func MountCodeRepoMap(mux *http.ServeMux, deps CodeGraphDeps) error {
+	if mux == nil {
+		return errors.New("codequery: MountCodeRepoMap requires a non-nil mux")
+	}
+	mux.HandleFunc("POST /api/v0/code/repo-map", graphMountHandler(deps).handleRepoMap)
+	return nil
+}

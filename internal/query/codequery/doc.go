@@ -5,7 +5,7 @@
 // *CodeHandler HTTP surface behind /api/v0/code/* (search, symbols,
 // structural inventory, topics, secrets, imports, call graph, flow,
 // relationships, dead code, complexity, quality, call chain,
-// route-to-caller, cypher, visualize, bundles) and the NornicDB/postgres
+// route-to-caller, detect-changes, repo-map, cypher, visualize, bundles) and the NornicDB/postgres
 // readers those handlers execute.
 //
 // It moved out of root package query (#6060 lane A) so the family can be
