@@ -122,6 +122,46 @@ func TestCodeReachabilityIncomingEntityIDsBindsTheConsumerGrant(t *testing.T) {
 			t.Fatalf("edge.Method = %q, want %q: the granted edge keeps its method", got, want)
 		}
 	})
+
+	t.Run("compiler_type_check resolves to 0.98 non-inferred confidence", func(t *testing.T) {
+		t.Parallel()
+
+		db, _ := openRecordingContentReaderDB(t, []recordingContentReaderQueryResult{{
+			columns: []string{"entity_id", "min_resolution_method", "consumer_in_grant"},
+			rows: [][]driver.Value{
+				{"go-types-callee", codeprovenance.MethodCompilerTypeCheck, true},
+			},
+		}})
+		reader := NewContentReader(db)
+		incoming, err := reader.CodeReachabilityIncomingEntityIDs(
+			context.Background(),
+			codeGrantGrantedRepo,
+			[]string{"go-types-callee"},
+			[]string{codeGrantGrantedRepo},
+		)
+		if err != nil {
+			t.Fatalf("CodeReachabilityIncomingEntityIDs() error = %v, want nil", err)
+		}
+		edge, ok := incoming["go-types-callee"]
+		if !ok {
+			t.Fatalf("incoming missing go-types-callee: %#v", incoming)
+		}
+		if got, want := edge.MaxConfidence, 0.98; got != want {
+			t.Errorf("edge.MaxConfidence = %v, want %v", got, want)
+		}
+		if edge.MaxConfidence <= codeprovenance.LegacyConfidence {
+			t.Errorf("edge.MaxConfidence = %v, want > LegacyConfidence (%v)", edge.MaxConfidence, codeprovenance.LegacyConfidence)
+		}
+		if edge.MaxConfidence >= codeprovenance.Confidence(codeprovenance.MethodSCIP) {
+			t.Errorf("edge.MaxConfidence = %v, want < Confidence(MethodSCIP) (%v)", edge.MaxConfidence, codeprovenance.Confidence(codeprovenance.MethodSCIP))
+		}
+		if got, want := edge.Method, "compiler_type_check"; got != want {
+			t.Errorf("edge.Method = %q, want %q", got, want)
+		}
+		if codeprovenance.IsInferred(codeprovenance.Method(edge.Method)) {
+			t.Errorf("IsInferred(%q) = true, want false", edge.Method)
+		}
+	})
 }
 
 func TestCodeReachabilityIncomingEntityIDsStartsFromCandidates(t *testing.T) {
