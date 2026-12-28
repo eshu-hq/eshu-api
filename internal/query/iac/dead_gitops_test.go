@@ -276,8 +276,8 @@ func TestHandleDeadIaCGraphKustomizeReachabilityFiltersFindings(t *testing.T) {
 	store := newDeadGitOpsStore(false)
 	graph := &deadGitOpsGraph{
 		reached: []map[string]any{
-			{"repo_id": deadGitOpsTargetRepoID, "path": deadGitOpsProdOverlay + "/kustomization.yaml"},
-			{"repo_id": deadGitOpsTargetRepoID, "path": deadGitOpsBaseOverlay},
+			{"repo_id": deadGitOpsTargetRepoID, "path": deadGitOpsProdOverlay + "/kustomization.yaml", "src_repo_id": deadGitOpsControlRepoID},
+			{"repo_id": deadGitOpsTargetRepoID, "path": deadGitOpsBaseOverlay, "src_repo_id": deadGitOpsControlRepoID},
 		},
 	}
 	h := &Handler{Content: store, Graph: graph}
@@ -345,6 +345,11 @@ func TestHandleDeadIaCGraphReachedFiltersUnauthorizedSourceRepo(t *testing.T) {
 				"repo_id":     deadGitOpsTargetRepoID,
 				"path":        deadGitOpsProdOverlay + "/kustomization.yaml",
 				"src_repo_id": deadGitOpsControlRepoID, // outside caller's grant
+			},
+			{
+				"repo_id":     deadGitOpsTargetRepoID,
+				"path":        deadGitOpsOrphanOverlay + "/kustomization.yaml",
+				"src_repo_id": "", // unattributed source fails closed
 			},
 			{
 				"repo_id":     deadGitOpsTargetRepoID,

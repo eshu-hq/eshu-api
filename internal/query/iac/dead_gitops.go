@@ -267,7 +267,7 @@ func deadGraphKustomizeReached(
 	reached := make(map[deadKustomizeArtifactRef]struct{}, len(rows))
 	for _, row := range rows {
 		srcRepoID := strings.TrimSpace(querycontract.StringVal(row, "src_repo_id"))
-		if srcRepoID != "" && !access.AllowsRepositoryID(srcRepoID) {
+		if srcRepoID == "" || !access.AllowsRepositoryID(srcRepoID) {
 			continue
 		}
 		repoID := strings.TrimSpace(querycontract.StringVal(row, "repo_id"))
