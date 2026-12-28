@@ -9,9 +9,38 @@ import (
 	"fmt"
 
 	terraformcatalog "github.com/eshu-hq/eshu-api/internal/pgstore/terraform/catalog"
+	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 )
 
 const maxCursorBytes = 2048
+
+func cursorSeenProvider(c *terraformcatalog.ProviderCursor) int {
+	if c == nil {
+		return 0
+	}
+	return c.Seen
+}
+
+func cursorSeenModule(c *terraformcatalog.ModuleCursor) int {
+	if c == nil {
+		return 0
+	}
+	return c.Seen
+}
+
+func pageReturned(rows, groups int, groupBy string) int {
+	if groupBy != terraformcatalog.GroupByNone {
+		return groups
+	}
+	return rows
+}
+
+func nextCursorSeen(hasCursor bool, prevSeen, returned int) int {
+	if !hasCursor {
+		return pagination.NextCursorSeen(0, returned, true)
+	}
+	return pagination.NextCursorSeen(prevSeen, returned, prevSeen > 0)
+}
 
 func encodeProviderCursor(c *terraformcatalog.ProviderCursor, groupBy string) (string, error) {
 	if c == nil {
@@ -42,6 +71,9 @@ func decodeProviderCursor(token, expectedGroupBy string) (*terraformcatalog.Prov
 	}
 	if c.GroupBy == "" || c.GroupBy != expectedGroupBy {
 		return nil, requestError("cursor is invalid or does not match group_by")
+	}
+	if c.Page < 0 || c.Page > pagination.MaxCursorPage || c.Seen < 0 || c.Seen > pagination.MaxCursorSeen {
+		return nil, requestError("cursor is invalid")
 	}
 	return &c, nil
 }
@@ -75,6 +107,9 @@ func decodeModuleCursor(token, expectedGroupBy string) (*terraformcatalog.Module
 	}
 	if c.GroupBy == "" || c.GroupBy != expectedGroupBy {
 		return nil, requestError("cursor is invalid or does not match group_by")
+	}
+	if c.Page < 0 || c.Page > pagination.MaxCursorPage || c.Seen < 0 || c.Seen > pagination.MaxCursorSeen {
+		return nil, requestError("cursor is invalid")
 	}
 	return &c, nil
 }

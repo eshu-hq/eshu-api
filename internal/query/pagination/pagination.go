@@ -5,6 +5,14 @@ package pagination
 
 import "maps"
 
+// MaxCursorPage bounds the 1-based page counter a cursor may carry. Cursors
+// are unsigned, so decoders reject page values above it (and below zero)
+// instead of letting (page-1)*limit or page+1 overflow into a 500.
+const MaxCursorPage = 1_000_000
+
+// MaxCursorSeen bounds the cumulative seen counter a cursor may carry.
+const MaxCursorSeen = 1_000_000_000
+
 // Mode identifies the pagination strategy used by a list endpoint.
 type Mode string
 
@@ -57,6 +65,68 @@ func (m Metadata) WithMinTotalCount(minTotal int) Metadata {
 		m.TotalCountAccuracy = AccuracyLowerBound
 	}
 	m.TotalPages = calcTotalPages(m.TotalCount, m.Limit)
+	return m
+}
+
+// WithCurrentPage returns a copy of m with CurrentPage set to page when
+// page > 0, for cursor walks that do not track how many items earlier pages
+// returned. When page <= 0 (for example legacy cursors without a page
+// counter), m is returned unchanged. Walks that do track the earlier count
+// use WithCursorPage for the tighter lower bound.
+func (m Metadata) WithCurrentPage(page int) Metadata {
+	return m.WithCursorPage(page, 0)
+}
+
+// WithCursorPage returns a copy of m with CurrentPage set to page when
+// page > 0. seen is the number of items returned on earlier pages of the
+// same cursor walk (0 when the cursor does not track it, for example legacy
+// tokens). When seen > 0, seen+Returned (+1 when HasMore) is a guaranteed
+// lower bound on the true total even when limit grew between pages, so
+// TotalCount rises to it. When seen == 0, no (page-1)*limit floor is
+// fabricated: that formula overstates the true total whenever limit grew
+// between pages, so TotalCount keeps only its observed lower bound while
+// TotalPages still covers the known page position. page is clamped to
+// MaxCursorPage and seen to [0, MaxCursorSeen] so unsigned cursor values
+// cannot overflow page arithmetic.
+func (m Metadata) WithCursorPage(page, seen int) Metadata {
+	if page <= 0 {
+		return m
+	}
+	if page > MaxCursorPage {
+		page = MaxCursorPage
+	}
+	seen = clampNonNegative(seen)
+	if seen > MaxCursorSeen {
+		seen = MaxCursorSeen
+	}
+	m.CurrentPage = page
+	if m.Returned == 0 && !m.HasMore {
+		return m
+	}
+	if seen > 0 {
+		minTotal := seen + m.Returned
+		if m.HasMore {
+			minTotal++
+		}
+		if minTotal > m.TotalCount {
+			m.TotalCount = minTotal
+			if m.TotalCountAccuracy == AccuracyExact {
+				m.TotalCountAccuracy = AccuracyLowerBound
+			}
+		}
+	}
+	if m.Limit > 0 {
+		if pages := calcTotalPages(m.TotalCount, m.Limit); pages > m.TotalPages {
+			m.TotalPages = pages
+		}
+	}
+	minPages := page
+	if m.HasMore && page < MaxCursorPage {
+		minPages = page + 1
+	}
+	if m.TotalPages < minPages {
+		m.TotalPages = minPages
+	}
 	return m
 }
 
@@ -305,7 +375,11 @@ func calcTotalPages(totalCount, limit int) int {
 	if limit <= 0 || totalCount <= 0 {
 		return 0
 	}
-	return (totalCount + limit - 1) / limit
+	pages := totalCount / limit
+	if totalCount%limit != 0 {
+		pages++
+	}
+	return pages
 }
 
 func calcOffsetCurrentPage(offset, limit int) int {

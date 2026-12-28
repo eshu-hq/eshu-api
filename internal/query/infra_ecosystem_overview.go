@@ -269,20 +269,29 @@ func buildRelationshipEdgesResponse(
 	tool string,
 	edges []relationshipEdge,
 	limit int,
-	hasCursor bool,
+	cursor *pagination.RelationshipEdgeCursor,
 	truncated bool,
 	nextCursor string,
 	exactEmpty bool,
 ) map[string]any {
+	hasCursor := cursor != nil
+	currentPage, seen := 1, 0
+	if cursor != nil {
+		if cursor.Page >= 2 {
+			currentPage, seen = cursor.Page, cursor.Seen
+		} else {
+			currentPage = 0
+		}
+	}
 	var nextArgs map[string]any
 	if truncated && nextCursor != "" {
 		nextArgs = map[string]any{"cursor": nextCursor}
 	}
 	var pageMeta pagination.Metadata
 	if exactEmpty {
-		pageMeta = pagination.CursorExact(0, limit, 0, hasCursor, false, nil, "")
+		pageMeta = pagination.CursorExact(0, limit, 0, hasCursor, false, nil, "").WithCursorPage(currentPage, seen)
 	} else {
-		pageMeta = pagination.CursorLowerBound(len(edges), limit, hasCursor, truncated, nextArgs, "")
+		pageMeta = pagination.CursorLowerBound(len(edges), limit, hasCursor, truncated, nextArgs, "").WithCursorPage(currentPage, seen)
 	}
 	resp := map[string]any{
 		"verb":       entry.verb,

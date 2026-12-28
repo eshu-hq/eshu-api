@@ -266,46 +266,6 @@ func deploymentConfigArtifactsForEnvironment(artifacts []map[string]any, environ
 	return rows
 }
 
-func deploymentConfigEnvironmentMatches(row map[string]any, environment string) bool {
-	if environment == "" {
-		return true
-	}
-	rowEnvironment := querycontract.StringVal(row, "environment")
-	if rowEnvironment == "" {
-		return true
-	}
-	return strings.EqualFold(rowEnvironment, environment)
-}
-
-func deploymentConfigPortableRow(row map[string]any) map[string]any {
-	relativePath := querycontract.FirstNonEmptyString(querycontract.StringVal(row, "relative_path"), querycontract.StringVal(row, "path"), querycontract.StringVal(row, "file_path"), querycontract.StringVal(row, "config_path"))
-	relativePath = strings.TrimPrefix(relativePath, "/")
-	repoID := querycontract.FirstNonEmptyString(querycontract.StringVal(row, "source_repo_id"), querycontract.StringVal(row, "repo_id"))
-	repoName := querycontract.FirstNonEmptyString(querycontract.StringVal(row, "source_repo_name"), querycontract.StringVal(row, "repo_name"))
-	result := map[string]any{}
-	for _, key := range []string{"artifact_family", "evidence_kind", "matched_alias", "matched_value", "environment", "resolved_id"} {
-		if value := querycontract.StringVal(row, key); value != "" {
-			result[key] = value
-		}
-	}
-	if repoID != "" {
-		result["repo_id"] = repoID
-	}
-	if repoName != "" {
-		result["repo_name"] = repoName
-	}
-	if relativePath != "" {
-		result["relative_path"] = relativePath
-	}
-	if line := querycontract.IntVal(row, "start_line"); line > 0 {
-		result["start_line"] = line
-	}
-	if line := querycontract.IntVal(row, "end_line"); line > 0 {
-		result["end_line"] = line
-	}
-	return result
-}
-
 type deploymentConfigPredicate func(map[string]any) bool
 
 func filterDeploymentConfigRows(rows []map[string]any, predicate deploymentConfigPredicate) []map[string]any {
@@ -387,10 +347,13 @@ func renderedDeploymentConfigTargets(k8sResources []map[string]any, controllerEn
 
 func deploymentConfigTargetRow(row map[string]any, source string) map[string]any {
 	result := map[string]any{"source": source}
-	for _, key := range []string{"id", "entity_id", "name", "entity_name", "kind", "namespace", "environment"} {
+	for _, key := range []string{"id", "entity_id", "name", "entity_name", "kind", "namespace"} {
 		if value := querycontract.StringVal(row, key); value != "" {
 			result[key] = value
 		}
+	}
+	if env := sanitizeDeploymentConfigEnvironment(row); env != "" {
+		result["environment"] = env
 	}
 	return result
 }

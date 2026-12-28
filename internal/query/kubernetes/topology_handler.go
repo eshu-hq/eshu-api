@@ -37,9 +37,10 @@ type TopologySection struct {
 	Neighbors []TopologyNeighbor `json:"neighbors"`
 	Count     int                `json:"count"`
 	Truncated bool               `json:"truncated"`
-	// GrantFiltered is the exact count of distinct neighbors each hop withheld
-	// under the grant, summed over the section's hops. Within a hop, a
-	// neighbor any matched path admits is shown, not withheld.
+	// GrantFiltered is the count of distinct neighbors the grant withheld
+	// across the section's hops, excluding any neighbor another hop in the
+	// same section admitted. Past the withheld_ids cap the count folds in
+	// each hop's exact withheld shortfall.
 	GrantFiltered int `json:"grant_filtered"`
 }
 
@@ -83,7 +84,7 @@ func BuildTopologyPage(
 		return result, []querycontract.TruthOmission{{Section: "graph", Detail: "omitted", Total: 0}}, nil
 	}
 	result.GraphLabel = label
-	read, err := reader.ReadTopology(r.Context(), label, anchor.ObjectID, grantFromRequest(r), sectionOffset+sectionLimit+1)
+	read, err := reader.ReadTopology(r.Context(), label, anchor.Kind, anchor.ObjectID, grantFromRequest(r), sectionOffset+sectionLimit+1)
 	if err != nil {
 		return TopologyResult{}, nil, err
 	}
@@ -99,7 +100,7 @@ func BuildTopologyPage(
 	attrs := make([]attribute.KeyValue, 0, len(TopologySections))
 	for _, name := range TopologySections {
 		sec := result.Sections[name]
-		all := allBySection[name]
+		all := deduplicateTopologyNeighbors(allBySection[name])
 		held := len(all)
 		if sectionOffset < held {
 			end := sectionOffset + sectionLimit
@@ -117,7 +118,7 @@ func BuildTopologyPage(
 		if sec.Truncated {
 			anyTruncated = true
 		}
-		sec.GrantFiltered = read.Withheld[name]
+		sec.GrantFiltered = deduplicateSectionGrantFiltered(all, read.WithheldIDs[name], read.Withheld[name])
 		result.Sections[name] = sec
 		attrs = append(attrs, attribute.Int("eshu.kubernetes_topology.grant_filtered."+name, sec.GrantFiltered))
 		if sec.Truncated {

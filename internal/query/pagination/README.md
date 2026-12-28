@@ -20,6 +20,9 @@ mutate legacy top-level pagination fields on individual endpoints.
 - `Metadata` — canonical JSON pagination metadata payload.
 - `Metadata.WithMinTotalCount` — raises `TotalCount` to a known lower-bound
   floor and recomputes `TotalPages` (downgrading `AccuracyExact` to `AccuracyLowerBound` if raised).
+- `Metadata.WithCurrentPage` — sets `CurrentPage` when a cursor encodes a
+  1-based page index, keeping `TotalCount` and `TotalPages` consistent with
+  that page position (leaving legacy cursors with `page == 0` unchanged).
 - `OffsetExact` — constructs offset-mode metadata when the matching total count
   was queried.
 - `OffsetLowerBound` — constructs offset-mode metadata when only bounded page

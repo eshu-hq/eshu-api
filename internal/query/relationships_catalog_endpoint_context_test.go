@@ -141,7 +141,7 @@ func TestRelationshipEdgesCursorIgnoresNodeLabel(t *testing.T) {
 		"cursor_source_key": "fn:9", "cursor_target_key": "fn:10",
 		"source_node_label": "Method", "source_id": "fn:9", "target_id": "fn:10",
 	}
-	token, err := encodeRelationshipEdgeNextCursor(entry, "", nil, last)
+	token, err := encodeRelationshipEdgeNextCursor(entry, "", nil, last, 1)
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}

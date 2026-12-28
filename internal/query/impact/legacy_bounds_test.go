@@ -194,3 +194,73 @@ func TestFindChangeSurfaceUsesRequestedLimitAndReportsTruncation(t *testing.T) {
 		t.Fatalf("truncated = %#v, want %#v", got, want)
 	}
 }
+
+func TestNormalizeResourceToCodeBoundsDefaultAndExplicitMaxDepth(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		maxDepth int
+		want     int
+	}{
+		{name: "omitted_zero_defaults_to_3", maxDepth: 0, want: 3},
+		{name: "negative_defaults_to_3", maxDepth: -2, want: 3},
+		{name: "explicit_8_preserved", maxDepth: 8, want: 8},
+		{name: "explicit_over_cap_clamped_to_20", maxDepth: 99, want: 20},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, _, err := normalizeResourceToCodeBounds(tc.maxDepth, 10, 0)
+			if err != nil {
+				t.Fatalf("normalizeResourceToCodeBounds(%d, 10, 0) error = %v", tc.maxDepth, err)
+			}
+			if got != tc.want {
+				t.Fatalf("normalizeResourceToCodeBounds(%d, 10, 0) = %d, want %d", tc.maxDepth, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTraceResourceToCodeDefaultMaxDepthIsBoundedTo3(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name        string
+		body        string
+		wantPattern string
+	}{
+		{name: "default_depth_3", body: `{"start":"resource:queue"}`, wantPattern: "*1..3]"},
+		{name: "explicit_depth_8", body: `{"start":"resource:queue","max_depth":8}`, wantPattern: "*1..8]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var seenTraversal string
+			handler := &Handler{
+				Profile: querycontract.ProfileLocalAuthoritative,
+				Neo4j: graph.FakeGraphReaderWithSingle{
+					RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+						if strings.Contains(cypher, "AS label,") {
+							return []map[string]any{{"label": "CloudResource", "id": "resource:queue", "name": "queue", "labels": []any{"CloudResource"}}}, nil
+						}
+						if strings.Contains(cypher, "MATCH path =") {
+							seenTraversal = cypher
+							return []map[string]any{}, nil
+						}
+						return nil, nil
+					},
+				},
+			}
+			req := httptest.NewRequest(http.MethodPost, "/api/v0/impact/trace-resource-to-code", bytes.NewBufferString(tc.body))
+			rec := httptest.NewRecorder()
+			handler.traceResourceToCode(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(seenTraversal, tc.wantPattern) {
+				t.Fatalf("traversal cypher = %q, want pattern %q", seenTraversal, tc.wantPattern)
+			}
+		})
+	}
+}

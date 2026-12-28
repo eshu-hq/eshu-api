@@ -140,8 +140,8 @@ CREATE (wa)-[:DEPENDS_ON {source_tool: 'terraform', rationale: 'live workload de
 				if err := json.Unmarshal(rec.Body.Bytes(), &parsed); err != nil {
 					t.Fatalf("decode catalog: %v", err)
 				}
-				if parsed.VerbCount != 33 {
-					t.Fatalf("verb_count = %d, want 33", parsed.VerbCount)
+				if parsed.VerbCount != 36 {
+					t.Fatalf("verb_count = %d, want 36", parsed.VerbCount)
 				}
 				var foundDeps bool
 				for _, v := range parsed.Verbs {

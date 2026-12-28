@@ -132,7 +132,7 @@ func TestTopologyReadBindsTheCallerGrant(t *testing.T) {
 		"unscoped": {nil, true, []string{}},
 	} {
 		graph := &fakeGraph{}
-		rows := []ResourceRow{liveRow("c1", "n", "Deployment", "api", "o1")}
+		rows := []ResourceRow{liveRow("c1", "n", "ReplicaSet", "api", "o1")}
 		w, _ := serve(t, topologyHandler(rows, graph), "/api/v0/kubernetes/topology/o1", tc.caller)
 		if w.Code != http.StatusOK || len(graph.params) != len(topologyHops[labelWorkload]) {
 			t.Fatalf("%s: status=%d statements=%d", name, w.Code, len(graph.params))

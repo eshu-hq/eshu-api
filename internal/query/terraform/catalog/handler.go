@@ -147,6 +147,11 @@ func (h *Handler) listProviders(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	_, nextPage := cursorCurrentAndNextPage(req.cursor != nil, cursorPageProvider(req.cursor))
+	if page.NextCursor != nil && nextPage > 0 {
+		page.NextCursor.Page = nextPage
+		page.NextCursor.Seen = nextCursorSeen(req.cursor != nil, cursorSeenProvider(req.cursor), pageReturned(len(page.Rows), len(page.Groups), req.groupBy))
+	}
 	nextCursor, err := encodeProviderCursor(page.NextCursor, req.groupBy)
 	if err != nil {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, providersReadFailedMessage)
@@ -234,6 +239,11 @@ func (h *Handler) listModules(w http.ResponseWriter, r *http.Request) {
 
 	degraded := h.enrichModulesPage(ctx, &page, filter, access)
 
+	_, nextPage := cursorCurrentAndNextPage(req.cursor != nil, cursorPageModule(req.cursor))
+	if page.NextCursor != nil && nextPage > 0 {
+		page.NextCursor.Page = nextPage
+		page.NextCursor.Seen = nextCursorSeen(req.cursor != nil, cursorSeenModule(req.cursor), pageReturned(len(page.Rows), len(page.Groups), req.groupBy))
+	}
 	nextCursor, err := encodeModuleCursor(page.NextCursor, req.groupBy)
 	if err != nil {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, modulesReadFailedMessage)
@@ -383,10 +393,11 @@ func (h *Handler) writeProvidersPage(
 		body["next_cursor"] = nextCursor
 		nextArgs = map[string]any{"cursor": nextCursor}
 	}
+	currentPage, _ := cursorCurrentAndNextPage(req.cursor != nil, cursorPageProvider(req.cursor))
 	if basis == querycontract.TruthBasisNoBackendRead {
-		body["pagination"] = pagination.CursorExact(0, req.limit, 0, req.cursor != nil, false, nil, "")
+		body["pagination"] = pagination.CursorExact(0, req.limit, 0, req.cursor != nil, false, nil, "").WithCursorPage(currentPage, cursorSeenProvider(req.cursor))
 	} else {
-		body["pagination"] = pagination.CursorLowerBound(count, req.limit, req.cursor != nil, page.Truncated, nextArgs, "")
+		body["pagination"] = pagination.CursorLowerBound(count, req.limit, req.cursor != nil, page.Truncated, nextArgs, "").WithCursorPage(currentPage, cursorSeenProvider(req.cursor))
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body,
 		querycontract.BuildTruthEnvelope(h.profile(), ProvidersCapability, basis, reason))
@@ -436,13 +447,38 @@ func (h *Handler) writeModulesPage(
 		body["next_cursor"] = nextCursor
 		nextArgs = map[string]any{"cursor": nextCursor}
 	}
+	currentPage, _ := cursorCurrentAndNextPage(req.cursor != nil, cursorPageModule(req.cursor))
 	if basis == querycontract.TruthBasisNoBackendRead {
-		body["pagination"] = pagination.CursorExact(0, req.limit, 0, req.cursor != nil, false, nil, "")
+		body["pagination"] = pagination.CursorExact(0, req.limit, 0, req.cursor != nil, false, nil, "").WithCursorPage(currentPage, cursorSeenModule(req.cursor))
 	} else {
-		body["pagination"] = pagination.CursorLowerBound(count, req.limit, req.cursor != nil, page.Truncated, nextArgs, "")
+		body["pagination"] = pagination.CursorLowerBound(count, req.limit, req.cursor != nil, page.Truncated, nextArgs, "").WithCursorPage(currentPage, cursorSeenModule(req.cursor))
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body,
 		querycontract.BuildTruthEnvelope(h.profile(), ModulesCapability, basis, reason))
+}
+
+func cursorCurrentAndNextPage(hasCursor bool, cursorPage int) (int, int) {
+	if !hasCursor {
+		return 1, 2
+	}
+	if cursorPage >= 2 {
+		return cursorPage, pagination.NextCursorPage(cursorPage)
+	}
+	return 0, 0
+}
+
+func cursorPageProvider(c *terraformcatalog.ProviderCursor) int {
+	if c == nil {
+		return 0
+	}
+	return c.Page
+}
+
+func cursorPageModule(c *terraformcatalog.ModuleCursor) int {
+	if c == nil {
+		return 0
+	}
+	return c.Page
 }
 
 func excludedReasons(prefix string, excluded terraformcatalog.ExcludedSummary) []string {

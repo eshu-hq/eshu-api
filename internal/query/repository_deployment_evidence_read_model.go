@@ -221,10 +221,10 @@ func deploymentEvidenceArtifactFromPreview(preview map[string]any, direction, re
 		"target_repo_id":    targetID,
 		"target_repo_name":  targetName,
 	}
-	if environment := firstDeploymentArtifactString(details, "environment"); environment != "" {
-		artifact["environment"] = environment
-	} else if environment := deploymentEnvironmentFromPath(path); environment != "" {
-		artifact["environment"] = environment
+	if env := environment.SanitizeName(firstDeploymentArtifactString(details, "environment")); env != "" {
+		artifact["environment"] = env
+	} else if env := deploymentEnvironmentFromPath(path); env != "" {
+		artifact["environment"] = env
 	}
 	if startLine := firstPositiveInt(details, "start_line", "line_number", "line_start", "line"); startLine > 0 {
 		artifact["start_line"] = startLine
@@ -311,12 +311,25 @@ func deploymentArtifactFamily(kind string) string {
 }
 
 func deploymentEnvironmentFromPath(path string) string {
-	for _, segment := range strings.Split(path, "/") {
+	trimmed := strings.TrimSpace(path)
+	if trimmed == "" {
+		return ""
+	}
+	if declared := environment.SanitizeName(environment.FromPath(trimmed)); declared != "" {
+		return declared
+	}
+	parts := strings.Split(strings.ReplaceAll(trimmed, `\`, "/"), "/")
+	if len(parts) <= 1 {
+		return ""
+	}
+	for _, segment := range parts[:len(parts)-1] {
 		for _, token := range strings.FieldsFunc(strings.ToLower(segment), func(r rune) bool {
 			return r == '-' || r == '_' || r == '.'
 		}) {
 			if isDeploymentEnvironmentToken(token) {
-				return segment
+				if candidate := environment.SanitizeName(environment.Canonical(segment)); candidate != "" {
+					return candidate
+				}
 			}
 		}
 	}

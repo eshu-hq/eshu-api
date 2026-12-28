@@ -236,12 +236,21 @@ func ApplySectionSelection(response map[string]any, sel SectionSelection) []quer
 		if state != EvidenceDetailFull {
 			entry["drilldown_tool"] = sectionDrilldownTool
 			arguments := map[string]any{
-				"service_name":    serviceName,
 				"sections":        []string{section.name},
 				"evidence_detail": EvidenceDetailFull,
 			}
+			if serviceName != "" {
+				arguments["service_name"] = serviceName
+			}
 			for key, value := range sel.Replay {
 				arguments[key] = value
+			}
+			if _, hasName := arguments["service_name"]; !hasName {
+				if _, hasWID := arguments["workload_id"]; !hasWID {
+					if _, hasSID := arguments["service_id"]; !hasSID {
+						arguments["service_name"] = serviceName
+					}
+				}
 			}
 			entry["drilldown_arguments"] = arguments
 			omissions = append(omissions, querycontract.TruthOmission{Section: section.name, Detail: state, Total: total})

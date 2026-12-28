@@ -109,12 +109,13 @@ legacy SQL callers.
   reach a CloudResource or DNSRecord through the bridges. One statement per
   bridge (uid seek, one typed reverse hop, label-restricted source); the
   closed `targetBridges` table is the only place a target label gains a key.
-- `topology_hops.go`, `topology_cypher.go`, `graph_grant.go`,
+- `topology_hops.go`, `topology_rollup.go`, `topology_cypher.go`, `graph_grant.go`,
   `topology_graph.go`, `topology_handler.go` —
-  `GET /api/v0/kubernetes/topology/{object_id}`: kind-to-label mapping and
-  hop table, the per-hop Cypher (`TopologyCypherFor`), the graph grant rules
-  and parameters, `GraphTopologyReader`, and the repo binding Cypher
-  (`RepoBindingCypher`).
+  `GET /api/v0/kubernetes/topology/{object_id}`: kind-to-label mapping, direct
+  and fixed-length 1-/2-hop `OWNS_WORKLOAD` rollup hop tables with `rolled_up_from`
+  attribution and per-section neighbor/withheld deduplication, the per-hop
+  Cypher (`TopologyCypherFor`), the graph grant rules and parameters,
+  `GraphTopologyReader`, and the repo binding Cypher (`RepoBindingCypher`).
 
 Gotchas:
 

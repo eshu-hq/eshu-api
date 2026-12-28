@@ -96,6 +96,8 @@ type ProviderCursor struct {
 	VersionPatch   int    `json:"vpat,omitempty"`
 	RawVersion     string `json:"rv,omitempty"`
 	SpecKind       string `json:"sp,omitempty"`
+	Page           int    `json:"page,omitempty"`
+	Seen           int    `json:"seen,omitempty"`
 }
 
 // ProviderFilter carries validated query filters and tenant grants for providers.
@@ -152,6 +154,8 @@ type ModuleCursor struct {
 	VersionPatch     int    `json:"vpat,omitempty"`
 	RawVersion       string `json:"rv,omitempty"`
 	SpecKind         string `json:"sp,omitempty"`
+	Page             int    `json:"page,omitempty"`
+	Seen             int    `json:"seen,omitempty"`
 }
 
 // ModuleFilter carries validated query filters and tenant grants for modules.

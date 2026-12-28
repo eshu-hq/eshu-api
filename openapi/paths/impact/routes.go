@@ -36,9 +36,16 @@ const Routes = `
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["service_name"],
+                "description": "Provide service_name, workload_id, or service_id.",
+                "anyOf": [
+                  {"required": ["service_name"]},
+                  {"required": ["workload_id"]},
+                  {"required": ["service_id"]}
+                ],
                 "properties": {
                   "service_name": {"type": "string", "description": "Service or workload name to trace"},
+                  "workload_id": {"type": "string", "description": "Canonical workload id to trace (preferred when provided alongside service_name)"},
+                  "service_id": {"type": "string", "description": "Canonical service or workload id to trace (alias for workload_id)"},
                   "direct_only": {"type": "boolean", "default": false, "description": "When true, return direct edges only. The handler decodes an absent field to false, so enrichment (consumers and, with include_related_module_usage, provisioning chains) runs by default. Owner: impact.traceDeploymentChainRequest via traceEnrichmentOptions."},
                   "max_depth": {"type": "integer", "minimum": 0, "maximum": 1000, "description": "Scales the indirect-evidence search limit (max_depth x 10, capped at 100); it is not a literal traversal-hop count, and every value at or above 10 resolves to the same capped limit. Accepted range 0-1000; out-of-range values are clamped rather than rejected. Omitting this field does not apply a default of 8 -- it resolves to the handler's own operator-safe default search limit of 25."},
                   "include_related_module_usage": {"type": "boolean", "default": false},` + traceDeploymentSelectionRequestProperties + `

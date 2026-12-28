@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	legacyworkload "github.com/eshu-hq/eshu-api/internal/graph/legacy/workload"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
 )
@@ -177,6 +178,7 @@ func admittedWorkloadCandidates(
 	if len(rows) > workloadSelectorCandidateBound {
 		return nil, false, false, querycontract.ErrWorkloadSelectorCandidatesExceedBound
 	}
+	admitted := make(map[string]string, len(rows))
 	for _, row := range rows {
 		if querycontract.StringVal(row, "name") != selector {
 			nameMismatch = true
@@ -186,14 +188,36 @@ func admittedWorkloadCandidates(
 		if id == "" {
 			continue
 		}
-		if !querycontract.WorkloadGrantAdmitted(access, querycontract.StringVal(row, "repo_id"), querycontract.StringSliceVal(row, "defining")) {
+		repoID := strings.TrimSpace(querycontract.StringVal(row, "repo_id"))
+		if !querycontract.WorkloadGrantAdmitted(access, repoID, querycontract.StringSliceVal(row, "defining")) {
 			denied = true
 			continue
 		}
-		if !slices.Contains(admittedIDs, id) {
-			admittedIDs = append(admittedIDs, id)
+		if existing, ok := admitted[id]; !ok || existing == "" {
+			admitted[id] = repoID
 		}
 	}
-	slices.Sort(admittedIDs)
-	return admittedIDs, nameMismatch, denied, nil
+	return dropShadowedLegacyWorkloadCandidates(selector, admitted), nameMismatch, denied, nil
+}
+
+// dropShadowedLegacyWorkloadCandidates removes any legacy name-only Workload
+// candidate ("workload:<name>") when its canonical repository-scoped twin
+// ("workload:<repo_id>:<name>" with the same non-empty trimmed repo_id) is also
+// in the same admitted candidate set. Distinct canonical workloads, cross-repo
+// legacy/canonical pairs, and legacy nodes with blank repo_id are never dropped.
+func dropShadowedLegacyWorkloadCandidates(selector string, admitted map[string]string) []string {
+	ids := make([]string, 0, len(admitted))
+	for id, repoID := range admitted {
+		if len(admitted) > 1 && repoID != "" && legacyworkload.IsLegacyID(id, selector) {
+			twinID := legacyworkload.TwinID(repoID, selector)
+			if twinID != "" {
+				if twinRepoID, ok := admitted[twinID]; ok && twinRepoID == repoID {
+					continue
+				}
+			}
+		}
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return ids
 }
