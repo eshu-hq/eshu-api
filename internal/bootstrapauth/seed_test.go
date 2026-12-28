@@ -267,3 +267,29 @@ func TestSeedAdminPasswordFilePrecedence(t *testing.T) {
 		t.Fatalf("password file seed did not insert identity user: %#v", stub.execs)
 	}
 }
+
+// TestSeedAdminPasswordFileBlankFailsClosed pins that a whitespace-only
+// ESHU_ADMIN_PASSWORD_FILE refuses boot rather than silently falling through.
+func TestSeedAdminPasswordFileBlankFailsClosed(t *testing.T) {
+	t.Parallel()
+	pwFile := filepath.Join(t.TempDir(), "blank.pw")
+	if err := os.WriteFile(pwFile, []byte("   \n\t "), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	getenv := func(key string) string {
+		switch key {
+		case "ESHU_AUTH_BOOTSTRAP_MODE":
+			return auth.BootstrapModeSSOOnly
+		case "ESHU_ADMIN_USERNAME":
+			return "admin"
+		case "ESHU_ADMIN_PASSWORD_FILE":
+			return pwFile
+		default:
+			return ""
+		}
+	}
+	err := SeedAdminBootstrap(context.Background(), &seedStubDB{count: 0}, getenv, nil, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "ESHU_ADMIN_PASSWORD_FILE") {
+		t.Fatalf("blank password file err = %v, want ESHU_ADMIN_PASSWORD_FILE error", err)
+	}
+}

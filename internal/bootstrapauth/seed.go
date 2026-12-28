@@ -309,6 +309,9 @@ func adminCredentialFromEnv(getenv func(string) string) (username, password stri
 			return "", "", false, fmt.Errorf("read %s: %w", adminPasswordFileEnv, readErr)
 		}
 		password = strings.TrimSpace(string(data))
+		if password == "" {
+			return "", "", false, fmt.Errorf("%s is empty", adminPasswordFileEnv)
+		}
 	} else {
 		password = auth.EnvOrEmpty(getenv, adminPasswordEnv)
 	}
