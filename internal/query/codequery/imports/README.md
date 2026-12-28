@@ -5,19 +5,15 @@ Import-dependency investigation for the code family (`codequery`).
 ## What lives here
 
 - `params.go` — the parameter map the Cypher builders send
-  (`Params`), plus module-scope shaping (`UniqueScopes`,
-  `ScopePaths`).
+  (`Params`), plus module-scope shaping (`UniqueScopes`, `ScopePaths`).
 - `rows.go` — the row readers behind the investigation dispatch
-  (`Rows`, `ImportRows`, `CycleRows`, `CrossModuleCalls`,
-  `ModuleScopes`). Every read binds the request's scope and grant
+  (`Rows`, `ImportRows`, `CycleRows`, `CrossModuleCalls`, `ModuleScopes`). Every read binds the request's scope and grant
   through `Params` before the `LIMIT`.
 
 ## What stays in `codequery`
 
 `codequery/import_dependencies.go` holds the HTTP handler, the data
-dispatcher, and the exported `ImportDependencyParams` forwarder (the
-parent package's live grant proof calls it so the statement under
-proof is the one the handler sends).
+dispatcher, and the exported `ImportDependencyParams` forwarder (the parent package's live grant proof calls it so the statement under proof is the one the handler sends).
 `codequery/import_dependencies_execution.go` holds the
 `importDependencyRequest` alias and thin forwarders onto this leaf.
 The request type, validation, Cypher builders, and response shaping

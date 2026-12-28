@@ -1,7 +1,7 @@
 # Audit append admission contract
 
 Versioned admission-contract port for the audit-append port behind the 18
-tier-C audit-emitting routes (Refs `eshu-hq/eshu#9669`, O2 ORDER).
+tier-C audit-emitting routes (O2 ORDER).
 Canonical mutations persist through explicit core-owned admission
 contracts: `eshu-api` keeps the HTTP shape and calls this versioned
 port, which the core-owned governance-audit appender satisfies.
@@ -26,8 +26,7 @@ type AuditAppendAdmission interface {
 ```
 
 The version line, the interface, the one-directional compile-time
-mirror assertion, and the surrounding contract comment (narrow by
-construction, D-wave consumer, rollback) are vendored verbatim in
+mirror assertion, and the surrounding contract comment (narrow by construction, D-wave consumer, rollback) are vendored verbatim in
 `contracts/upstream/audit-append-wire-shapes.txt`. The frozen method
 set is `frozenAuditAppendAdmission` in
 `contracts/upstream/audit_append_admission_contract_test.go`
@@ -55,7 +54,7 @@ covers it; no other family may cite this pin as coverage.
 All 18 routes stay on their tier-C dispatch lanes until the
 termination lane lands; no native route moves in this record. The pin
 is recorded here first so the termination lane consumes a minted pin,
-never an unminted one. Until mint plus arbiter review plus record,
+never an unminted one. Until mint plus review plus record,
 all 18 legs carry tier-C dispatch.
 
 ## Enforcement
@@ -63,6 +62,5 @@ all 18 legs carry tier-C dispatch.
 `TestAuditAppendAdmissionContractIsVersioned` pins the version and
 the frozen method set. A renamed, added, removed, or re-signed
 method fails the frozen test until the list is deliberately updated;
-bump `AuditAppendAdmissionContractVersion` alongside (manually —
-the bump is convention, the frozen list is the enforcement), and
+bump `AuditAppendAdmissionContractVersion` alongside (manually — the bump is convention, the frozen list is the enforcement), and
 this repository records the new pin before consuming it.

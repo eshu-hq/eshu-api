@@ -5,15 +5,12 @@
 This package owns durable IaC (infrastructure as code) reachability rows:
 per active repository generation, one row per Terraform/Helm/etc. artifact
 recording whether the platform graph found a modeled reference to it, and
-the operator-facing cleanup finding (`in_use`, `candidate_dead_iac`,
-`ambiguous_dynamic_reference`) that follows from that reachability class.
+the operator-facing cleanup finding (`in_use`, `candidate_dead_iac`, `ambiguous_dynamic_reference`) that follows from that reachability class.
 
 ## Ownership boundary
 
 This package owns the `iac_reachability_rows` table, its DDL, batched
-upsert, and the cleanup-finding reads (`ListCleanupFindings`,
-`ListLatestCleanupFindings`, `CountLatestCleanupFindings`,
-`HasLatestRows`) the query and MCP surfaces read through
+upsert, and the cleanup-finding reads (`ListCleanupFindings`, `ListLatestCleanupFindings`, `CountLatestCleanupFindings`, `HasLatestRows`) the query and MCP surfaces read through
 (`internal/query/iac`). It is distinct from code reachability
 (`reachabilitystore.CodeReachabilityStore`), a separate call-graph store
 family.
@@ -21,18 +18,16 @@ family.
 The parent `postgres` package keeps `MaterializeIaCReachability`, the
 reducer-side computation that turns content-file evidence into
 `IaCReachabilityRow` values and calls `Upsert` here: it is a method on
-`IngestionStore`, which has not moved out of root yet (`#6693`).
+`IngestionStore`, which has not moved out of root yet.
 
 ## Exported surface
 
 - `IaCReachabilityStore` with `NewIaCReachabilityStore(database db.ExecQueryer)` for mutations and `NewIaCReachabilityReader(reader db.Queryer)` for cleanup reads.
 - `Upsert`, `ListCleanupFindings`, `ListLatestCleanupFindings`,
   `CountLatestCleanupFindings`, `HasLatestRows`.
-- `IaCReachabilitySchemaSQL()` returns the DDL.
+- `IaCReachabilitySchemaSQL` returns the DDL.
 - `IaCReachabilityRow`, and the `IaCReachability`/`IaCFinding` enums
-  (`IaCReachabilityUsed`, `IaCReachabilityUnused`,
-  `IaCReachabilityAmbiguous`; `IaCFindingInUse`, `IaCFindingCandidateDead`,
-  `IaCFindingAmbiguousDynamic`).
+  (`IaCReachabilityUsed`, `IaCReachabilityUnused`, `IaCReachabilityAmbiguous`; `IaCFindingInUse`, `IaCFindingCandidateDead`, `IaCFindingAmbiguousDynamic`).
 
 See `doc.go` for the godoc contract.
 

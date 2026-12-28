@@ -27,10 +27,11 @@ stores, and returns the versioned response.
 ## Where the wire shapes come from
 
 Shared wire and API contracts live in
-[`eshu-sdk`](https://github.com/eshu-hq/eshu-sdk), which ships five Go
-modules: `apicontract`, `collector`, `factschema`, `runtimecontract`, and
-`wirecontract`. This repo serves them: it owns the routing, auth, and its own
-OpenAPI specification, and it imports no code from the `eshu` core module.
+[`eshu-sdk`](https://github.com/eshu-hq/eshu-sdk), which ships seven Go
+modules: `apicontract`, `collector`, `factschema`, `parsercontract`,
+`runtimecontract`, `terraformschema`, and `wirecontract`. This repo serves
+them: it owns the routing, auth, and its own OpenAPI specification, and it
+imports no code from the `eshu` core module.
 
 | Repo | Role |
 | --- | --- |

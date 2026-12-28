@@ -20,7 +20,7 @@ monotonic fencing, tombstones, and complete-generation pruning for both
   delete, and complete-generation stale-row prune across both tables
 - `Store.ProbeScope`, `ScopeProbe` — bounded `EXISTS` probe over both tables
   on their `scope_id` index prefix plus the scope's active generation; backs
-  the reducer zero-refresh gate (#12436)
+  the reducer zero-refresh gate
 - `Entity`, `EntityDeletion`, `Incident`, `IncidentDeletion`,
   `TriggeringAlertSummary`, `GenerationWrite`, `WriteResult`
 - `ErrTransactionRequired`, `PruneStatus*`, `PruneFenceSource*`
@@ -36,20 +36,20 @@ Must not import reducer, projector, or query packages.
 
 Emits no metrics directly; callers (`internal/reducer/incident/readmodel`)
 record `eshu_dp_pagerduty_entities_rows_total{outcome}`,
-`eshu_dp_incidents_current_rows_total{outcome}`, and completion logs from
+`eshu_dp_incidents_current_rows_total{outcome}`, and completion logs
 `WriteResult`.
 
 ## Gotchas / invariants
 
 - Uses `pg_advisory_xact_lock(hashtextextended('pagerduty_entities_current|' || $1, 0))`
-  (never `md5()`) so concurrent writers for one scope serialize without deadlock.
+  (never `md5`) so concurrent writers for one scope serialize without deadlock.
 - Both tables enforce monotonic `(fencing_token, observed_at)` ordering on
   upserts, tombstones, and prunes.
 - Only complete generations prune absent rows; partial generations stay additive.
 - Both tables reference `ingestion_scopes(scope_id) ON DELETE CASCADE`
   (retirement census phase 3).
 
-- `ProbeScope` is the #12436 zero-refresh probe: one statement returning
+- `ProbeScope` is the zero-refresh probe: one statement returning
   `EXISTS` on `pagerduty_entities_current` OR `EXISTS` on `incidents_current`
   for the scope, and the scope's `ingestion_scopes.active_generation_id`
   (primary-key lookup). `Superseded` is set when a different generation is
@@ -61,7 +61,7 @@ record `eshu_dp_pagerduty_entities_rows_total{outcome}`,
   primary-key equality lookup; on the 201-row plan fixture the planner may
   choose a Seq Scan over that few-page table, so the plan test logs that node
   rather than asserting it.
-- Empty generations prune (#12436). A complete, non-first `pagerduty` or
+- Empty generations prune. A complete, non-first `pagerduty` or
   `terraform_state` generation with no incident, incident-context
   (`change.record`, `incident.lifecycle_event`), or incident-routing facts
   enqueues a zero-refresh intent. When either table holds rows for the

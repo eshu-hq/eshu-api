@@ -1,6 +1,6 @@
 # ADR-0003: Remove Legacy `ESHU_API_*_COMPUTE` Cutover Flags
 
-- **Status:** Accepted (`eshu-hq/eshu-api#888`, epic `eshu-hq/eshu#13254`)
+- **Status:** Accepted
 - **Date:** 2026-12-24
 
 ## Context

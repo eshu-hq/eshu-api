@@ -46,11 +46,9 @@ ecosystem lane (`ESHU_API_ECOSYSTEM_COMPUTE`,
 `GET /api/v0/ecosystem/overview` and `POST /api/v0/ecosystem/graph-summary`)
 files `graphread.ecosystem_query` (`neo4j`/`read`,
 `graphread.EcosystemSpanName`) once per driver statement attempt on the
-same shared runner and statement cap. The flag-on Wave 2E relationships
-lanes (`ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE` for `#433` `POST
-/api/v0/relationships/catalog` and `ESHU_API_RELATIONSHIPS_EDGES_COMPUTE`
-for `#434` `POST /api/v0/relationships/edges`) file `"relationships graph
-read"` (`neo4j`/`read`) once per driver statement attempt on the same
+same shared runner and statement cap. The relationships
+lanes (`POST /api/v0/relationships/catalog` and `POST /api/v0/relationships/edges`)
+file `"relationships graph read"` (`neo4j`/`read`) once per driver statement attempt on the same
 shared `graphread.QueryRunner` and statement cap. The flag-on entities lane
 (`ESHU_API_ENTITIES_COMPUTE`, `GET /api/v0/entities/{entity_id}/context`
 and `POST /api/v0/entities/resolve`) files `graphread.entities_query`
@@ -75,8 +73,8 @@ The flag-on collector-failures lane adds one line per query, keyed on
 the same correlation ID, with `operation`, `result` (the counter label),
 `items`, `truncated`, and `duration_ms`. A failure logs
 `terminal-failure read failed` with `stage` (`validate`, `authorize`,
-`primary_check`, `store`; since `eshu-hq/eshu-api#322` PR 1 the lane
-reads through core's collector-failure reader, so `store` covers every
+`primary_check`, `store`; the lane
+reads through the local collector-failure reader, so `store` covers every
 statement core runs and `instance_read` and `list_read` are no longer
 emitted), `reason` (a
 closed label: `invalid_request`, `not_all_scopes`, `store_unset`,
@@ -94,21 +92,21 @@ successful step (`admin collector-failures primary-check`,
 `admin collector-failures read`). Core's bounded connector on the
 reader pool also writes its own `postgres.store.error` record for a
 failed statement (statement head, SQLSTATE, driver text truncated), as
-on the writer lanes. Since `eshu-hq/eshu#12068`, that
+on the writer lanes. That
 text is withheld for a SQLSTATE class 22 error and for a failure that is
 neither a server error nor a connect error.
 
-The flag-on content lanes (`eshu-hq/eshu-api#69` content section) read
+The content lanes read
 through the same bounded connector, so a failed content statement writes
 that `postgres.store.error` record while span error texts stay fixed.
 On the dockerfile-installs and php-config searches a cursor `start_line`
-past `int4` fails argument encoding; since `eshu-hq/eshu#12068`, that
+past `int4` fails argument encoding; that
 record is at `WARN` and its `postgres_store.error` withholds the driver
 text, so the number reaches no dest log line. The record, its proof and
 the content search live-enablement condition are
 in `contracts/content-search-dockerfile-php-compute.md`.
 
-The flag-on acknowledgements lane (`eshu-hq/eshu-api#321`) writes the
+The acknowledgements lane writes the
 same line with `operation` `acknowledgements_query`: `items` is the
 record count and `truncated` is always false; its `stage` values are
 `validate`, `authorize`, `primary_check`, and `store`. It never logs an
@@ -130,7 +128,7 @@ compute lane wired`.
 
 ## Query read lanes
 
-The flag-on code-flow lanes (`eshu-hq/eshu-api#383`, `#384`, `#386`) add no log
+The code-flow lanes add no log
 line of its own per query: the request line files its dispatch
 outcome on the native lane (`local_ok` for non-5xx library answers,
 `local_error` for non-`503` 5xx library answers, `local_503`, or
@@ -202,9 +200,8 @@ on the boot also logs the graph step: `findings compute is on but the
 graph reads are unconfigured` (error, `missing` names
 `ESHU_API_GRAPH_READ_URI`) when the graph is absent.
 
-The flag-on Terraform config-vs-state drift lane
-(`ESHU_API_TERRAFORM_DRIFT_COMPUTE`: `POST
-/api/v0/terraform/config-state-drift/findings`, `#444`) files `local_ok`,
+The Terraform config-vs-state drift lane
+(`POST /api/v0/terraform/config-state-drift/findings`) files `local_ok`,
 `local_503` (missing library or unready DB),
 `local_retryable_503` (budget expiry with nothing written), and `denied`
 on the native lane under family `terraform`. Every successful serve emits two
@@ -212,9 +209,8 @@ on the native lane under family `terraform`. Every successful serve emits two
 or opens Graph/Neo4j (`graph_ready:false` when `ESHU_API_SECRETS_IAM_COMPUTE`
 and `ESHU_API_IAC_COMPUTE` are off).
 
-The flag-on AWS runtime-drift findings lane
-(`ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE`: `POST
-/api/v0/aws/runtime-drift/findings`, `#369`) files the same outcomes
+The AWS runtime-drift findings lane
+(`POST /api/v0/aws/runtime-drift/findings`) files the same outcomes
 (`local_ok`, `local_503` on missing library or unready DB,
 `local_retryable_503` on budget expiry with nothing written,
 and `denied`) on the native lane under family `iac`. Every successful
@@ -222,8 +218,7 @@ serve emits two `findings read` `postgresql/read` spans (count and list)
 and never reads or opens Graph/Neo4j (`graph_ready:false` when
 `ESHU_API_SECRETS_IAM_COMPUTE` and `ESHU_API_IAC_COMPUTE` are off).
 
-The flag-on semantic search lane (`ESHU_API_SEMANTIC_SEARCH_COMPUTE`,
-`eshu-hq/eshu-api#441`: `POST /api/v0/search/semantic` and its
+The semantic search lane (`POST /api/v0/search/semantic` and its
 trailing-slash twin, which the library 404s like core) adds no log line of its own per query; the
 request line files its dispatch outcome under family `semantic_search`
 on the native lane (`local_ok` for non-5xx library answers,
@@ -242,11 +237,9 @@ with blank embedder, or `missing` reader items). Its pool gauges and
 `eshu_api_db_pool_connect_failures_total` register under
 `pool="pg_read"`, probed once as the `read role`.
 
-The flag-on work-item evidence (`ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`,
-`eshu-hq/eshu-api#313`, `GET /api/v0/work-items/evidence`, family
+The work-item evidence (`GET /api/v0/work-items/evidence`, family
 `work_items`) and service-catalog correlations
-(`ESHU_API_SERVICE_CATALOG_COMPUTE`, `eshu-hq/eshu-api#276`,
-`GET /api/v0/service-catalog/correlations`, family `service_catalog`)
+(`GET /api/v0/service-catalog/correlations`, family `service_catalog`)
 lanes execute exact `GET`/`HEAD` in the local `internal/query` mux for
 authenticated callers (matching Go's `GET` pattern semantics);
 trailing-slash `GET`/`HEAD .../` reach the local `internal/query` mux and
@@ -267,7 +260,7 @@ their pool stats and connect failures register under
 
 ## Shutdown drain
 
-Shutdown drain (`eshu-hq/eshu-api#499`) logs at most four kinds of
+Shutdown drain logs at most four kinds of
 line, all closed vocabularies or integers (no DSN, key, or error
 text). `eshu-api drain started` (info) carries `signal` (`SIGTERM`,
 `SIGINT`), `inflight`, `readiness_delay_ms`, and `drain_budget_ms`.
@@ -287,7 +280,7 @@ timed out` (error) carries `pool` (`otel_providers`, `pg_pools`,
 `graph_read`, `status_graph_read`, `code_stores_graph`,
 `metrics_http_client`) for each closer not finished
 within the 5 s bound. `pg_pools` is the one closer for every cohesive
-Postgres pool (`#889`): read, auth writer, admin writer, and the
+Postgres pool: read, auth writer, admin writer, and the
 optional audit writer close together, in reverse open order.
 `graph_read`, `status_graph_read`, and `code_stores_graph` are the
 Neo4j runner closers; `metrics_http_client` closes the metrics

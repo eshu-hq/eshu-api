@@ -1,8 +1,7 @@
 # postgres/terraform/catalog
 
 PostgreSQL write and read adapters for the Terraform provider and module catalog
-(`terraform_provider_declarations` and `terraform_module_declarations`,
-migration `452_terraform_catalog_declarations.sql`, `#12225`).
+(`terraform_provider_declarations` and `terraform_module_declarations`, migration `452_terraform_catalog_declarations.sql`).
 
 ## Ownership
 
@@ -19,8 +18,7 @@ migration `452_terraform_catalog_declarations.sql`, `#12225`).
 - **Generation and scope cleanup contract:** both `terraform_provider_declarations`
   and `terraform_module_declarations` declare `ON DELETE CASCADE` foreign keys to
   `ingestion_scopes(scope_id)` (for scope retirement) and carry dedicated
-  generation-leading indexes (`terraform_provider_declarations_generation_idx` and
-  `terraform_module_declarations_generation_idx`). `Writer.ReplaceScopeGeneration`
+  generation-leading indexes (`terraform_provider_declarations_generation_idx` and `terraform_module_declarations_generation_idx`). `Writer.ReplaceScopeGeneration`
   requires an existing `ingestion_scopes` row and records rows against the target
   `generation_id`, and `PruneSupersededGenerations` explicitly deletes superseded
   catalog rows via those generation indexes without sequential scans.

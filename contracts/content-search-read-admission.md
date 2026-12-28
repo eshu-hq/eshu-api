@@ -1,10 +1,10 @@
 # ContentSearchReadAdmission v0 (core pin record)
 
-Refs eshu-hq/eshu#9669. W4 search-family core pin, per the arbiter W4
-ruling (APPROVED-WITH-CONDITIONS): TWO new unwired v0 pins plus a
+. W4 search-family core pin, per the reviewer W4
+ruling: TWO new unwired v0 pins plus a
 semantic record-only cross-reference, pin-first only, no termination,
 no tracker boxes. Minted core-side; the satellite records this pin in a
-follow-up. A satellite PR consuming an unminted pin is invalid. Arbiter
+follow-up. A satellite PR consuming an unminted pin is invalid. Reviewer
 review of this pin precedes satellite termination of the content search
 legs.
 
@@ -29,8 +29,7 @@ list, no ledger/summary/snapshot surface:
 | 9 | `SearchDockerfileInstallEntities(context.Context, string, []string, string, string, int, string, int) ([]querycontract.EntityContent, error)` | go/internal/query/content_reader_dockerfile_install.go | `POST /api/v0/content/dockerfile-installs/search` |
 | 10 | `SearchPHPConfigEntities(context.Context, []string, string, *querycontract.PHPConfigCursor, int) ([]querycontract.EntityContent, error)` | go/internal/query/content_reader_php_config.go | `POST /api/v0/content/php-config/search` |
 
-Transport: `NewContentSearchReadAdmissionWithReadStore(db.ReadStore,
-time.Duration, *slog.Logger, *telemetry.Instruments)` delegates to the
+Transport: `NewContentSearchReadAdmissionWithReadStore(db.ReadStore, time.Duration, *slog.Logger, *telemetry.Instruments)` delegates to the
 existing `NewContentReaderWithReadStore` and applies `WithInstruments`
 plus `WithUnscopedSearch` with the production budget the same way
 `cmd/api` wiring does — no parallel wiring, no second place for the
@@ -46,28 +45,18 @@ Enforcement (all in go/internal/query):
 - `content_search_read_admission_contract_test.go` — frozen method-set
   test plus version pin
   (`TestContentSearchReadAdmissionContractIsVersioned`), seal
-  (`TestContentSearchReadAdmissionWireShapesAreSealed` — exactly 10
-  methods, no `RunSingle`/ledger/summary/snapshot/point/list surface),
+  (`TestContentSearchReadAdmissionWireShapesAreSealed` — exactly 10 methods, no `RunSingle`/ledger/summary/snapshot/point/list surface),
   and the seeded-drift RED half
-  (`TestContentSearchReadAdmissionSeededDriftIsDetected` — the planted
-  `SearchFileContentAnyRepoExactCase` widening must not match the
-  frozen set).
+  (`TestContentSearchReadAdmissionSeededDriftIsDetected` — the planted `SearchFileContentAnyRepoExactCase` widening must not match the frozen set).
 - `content_search_read_admission_wire_shapes_test.go` — wire-shapes
   proof: `NewContentSearchReadAdmissionWithReadStore(db.ReadStore, …)`
   serves all ten reads over nothing wider than the guarded `ReadStore`
   (fail-closed on an unavailable reader), the full wire-object byte
-  mirror against `*ContentReader` over the same store (paged, fallback,
-  corpus-wide, install, and PHP shapes, plus found/empty edges and
-  unscoped budget-validation parity), and the constructor budget proof
-  (`TestContentSearchReadAdmissionConstructorReproducesProductionBudget`
-  — dynamic type `*ContentReader` with the passed budget, logger, and
-  instruments applied).
+  mirror against `*ContentReader` over the same store (paged, fallback, corpus-wide, install, and PHP shapes, plus found/empty edges and unscoped budget-validation parity), and the constructor budget proof
+  (`TestContentSearchReadAdmissionConstructorReproducesProductionBudget` — dynamic type `*ContentReader` with the passed budget, logger, and instruments applied).
 - `content_search_read_admission_routes_test.go` — shared-double
   handler tests for all four routes through the real mux
-  (paged-seam, bounded-walk, single-repo-fallback, and corpus-wide
-  branches with exact recorded-call assertions, plus the installer and
-  PHP pages), and the route/spec-fragment parity test (every pinned
-  path in the OpenAPI content fragment and served by `Mount`).
+  (paged-seam, bounded-walk, single-repo-fallback, and corpus-wide branches with exact recorded-call assertions, plus the installer and PHP pages), and the route/spec-fragment parity test (every pinned path in the OpenAPI content fragment and served by `Mount`).
 - Compile-time mirror assertion in the pin file:
   `var _ ContentSearchReadAdmission = (*ContentReader)(nil)`.
 
@@ -88,16 +77,13 @@ Enforcement (all in go/internal/query):
 
 Every IN method above is exercised by at least one route subtest that
 records the exact call through the real mux. Seams take precedence by
-handler construction (`PagedContentSearcher`, then fallback;
-`Unscoped*Searcher` for the unscoped shape); the fallback subtests use
+handler construction (`PagedContentSearcher`, then fallback; `Unscoped*Searcher` for the unscoped shape); the fallback subtests use
 a seam-free double so the recorded branch is the fallback one.
 
 ## Explicitly OUT (not widened by this pin)
 
-- Point reads (`GetFileContent`, `GetFileLines`, `GetEntityContent`
-  and the scoped/entity-list twins) — the D13 point pin covers them.
-- Name-search twins (`SearchEntitiesByName`,
-  `SearchEntitiesByNameAnyRepo`), exact-name twins, the entity-name
+- Point reads (`GetFileContent`, `GetFileLines`, `GetEntityContent` and the scoped/entity-list twins) — the D13 point pin covers them.
+- Name-search twins (`SearchEntitiesByName`, `SearchEntitiesByNameAnyRepo`), exact-name twins, the entity-name
   index (`SearchEntityNames`), the symbol-aware read
   (`SearchSymbols`), the candidate pages (`SearchCodeCandidates`),
   and the by-ID hydration (`ListRepoEntitiesByIDs`) — the Code search
@@ -114,18 +100,15 @@ a seam-free double so the recorded branch is the fallback one.
   families' standing, unchanged.
 - Grant checks, selector resolution, fixed failure messages, and
   `QueryProfile` (handler behavior, not port shape).
-- The semantic/hybrid rerank (`HybridRanker`, gated on the embedder;
-  lexical order otherwise) — handler behavior, not port shape.
+- The semantic/hybrid rerank (`HybridRanker`, gated on the embedder; lexical order otherwise) — handler behavior, not port shape.
   SemanticSearch v0 is a record-only cross-reference: no semantic
   method enters this pin and nothing semantic is touched.
-- Ledger / stored-summary / snapshot surface (none on this family;
-  sealed out regardless).
+- Ledger / stored-summary / snapshot surface (none on this family; sealed out regardless).
 
 ## Satellite consumption
 
 Build the satisfier with
-`query.NewContentSearchReadAdmissionWithReadStore(reader, budget,
-logger, instruments)` where `reader` is the request-scoped
+`query.NewContentSearchReadAdmissionWithReadStore(reader, budget, logger, instruments)` where `reader` is the request-scoped
 `db.ReadStore` and `(budget, logger, instruments)` are the
 unscoped-search budget, logger, and instruments the wiring resolves
 once at startup (`unscoped.BudgetFromEnv` for the budget).

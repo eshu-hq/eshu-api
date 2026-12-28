@@ -36,7 +36,7 @@ flowchart LR
 
 `Verifier` is the active documentation claim checker used by
 `eshu docs verify`. Its first implementation slice checks Markdown-family
-documents for exact `eshu ...` command claims, HTTP endpoint claims, and
+documents for exact `eshu...` command claims, HTTP endpoint claims, and
 `ESHU_*` environment variable claims. It also checks explicit backticked local
 repository paths, Markdown local-link targets, tagged or digested container
 image references, and Terraform block addresses when the caller supplies
@@ -46,7 +46,7 @@ explicit statuses: `valid`, `contradicted`, `missing_evidence`, and
 `unsupported_claim_type`.
 
 `VerificationFinding.Canonical(excerptHash)` projects one finding into the
-unified `truth.Evidence` record (issue #3489): it maps the finding truth level
+unified `truth.Evidence` record: it maps the finding truth level
 to a bounded confidence, cites the document via its identity plus the bounded
 excerpt content hash, and records derived provenance. Each evidence packet
 payload carries this as `unified_evidence` so documentation evidence describes

@@ -3,8 +3,8 @@
 There's not much required to boot standalone: `--addr` (optional) and
 your `ESHU_API_KEY`. `--core-base-url` was removed in ADR-0002 Phase P8
 zero-relay cleanup (unknown flags fail closed), and the legacy
-`ESHU_API_*_COMPUTE` cutover flags were removed in `#888` (see
-[Removed in `#888`](#removed-in-888)). Every local compute lane is wired
+`ESHU_API_*_COMPUTE` cutover flags were removed (see
+[Removed legacy compute cutover flags](#removed-legacy-compute-cutover-flags)). Every local compute lane is wired
 unconditionally; store-backed lanes open their pools when their DSN or
 graph URI is set and answer local `503 backend_unavailable` when unset.
 
@@ -17,7 +17,7 @@ For a walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | --- | --- | --- | --- |
 | `--addr` | No | `:8080` | Address and port to listen on |
 | `ESHU_API_KEY` (env) | Yes, in practice | empty | Shared Bearer token checked on gated `/api/*` routes |
-| `ESHU_API_UNIFIED_AUTH` (env) | No | off | Unified local authentication (`eshu-hq/eshu-api#482`, `#704`, epic `#69`). `1` or `true` (any case, trimmed) builds one shared process-wide `authLibraryChain` over the cohesive pools (zero extra DB pools), lifts the `ESHU_AUTH_RESOURCE_URI` refusal so OIDC bearers resolve locally, and routes every credential class (shared key, file scoped token, PG identity token, OIDC bearer, browser session cookie, and public/OAuth challenge routes) locally through `query.WrapCoreAuth` (`internal/query`) with `/readyz` checking the auth pools. Requires the cohesive auth pools (`ESHU_API_READ_DSN` and `ESHU_API_AUTH_WRITE_DSN`; audit appends ride the auth writer or the optional `ESHU_API_AUDIT_WRITE_DSN` pool) plus at least one enforcement source (`ESHU_API_KEY`, `ESHU_SCOPED_TOKENS_FILE`, or `ESHU_AUTH_RESOURCE_URI`), failing boot closed otherwise. Zero outbound HTTP core relay exists whether set or unset; unconfigured routes fail closed locally with `503 backend_unavailable` |
+| `ESHU_API_UNIFIED_AUTH` (env) | No | off | Unified local authentication. `1` or `true` (any case, trimmed) builds one shared process-wide `authLibraryChain` over the cohesive pools (zero extra DB pools), lifts the `ESHU_AUTH_RESOURCE_URI` refusal so OIDC bearers resolve locally, and routes every credential class (shared key, file scoped token, PG identity token, OIDC bearer, browser session cookie, and public/OAuth challenge routes) locally through `query.WrapCoreAuth` (`internal/query`) with `/readyz` checking the auth pools. Requires the cohesive auth pools (`ESHU_API_READ_DSN` and `ESHU_API_AUTH_WRITE_DSN`; audit appends ride the auth writer or the optional `ESHU_API_AUDIT_WRITE_DSN` pool) plus at least one enforcement source (`ESHU_API_KEY`, `ESHU_SCOPED_TOKENS_FILE`, or `ESHU_AUTH_RESOURCE_URI`), failing boot closed otherwise. Zero outbound HTTP core relay exists whether set or unset; unconfigured routes fail closed locally with `503 backend_unavailable` |
 | `ESHU_API_DRAIN_READINESS_DELAY` (env) | No | `5s` | Time `/readyz` answers `503 draining` before the listener closes on SIGTERM/SIGINT; ceiling `60s` |
 | `ESHU_API_DRAIN_BUDGET` (env) | No | `60s` | Graceful drain window for in-flight requests; floor `57s` (raised to `387s` when `ESHU_API_ADMIN_WRITE_DSN` is set, because every admin mutation lane — the long-running ones included — rides that one pool), ceiling `10m` |
 | `ESHU_API_V0_SUNSET_DATE` (env) | No | built-in default | `Sunset` HTTP header value emitted on `/api/v0/*` responses |
@@ -52,7 +52,7 @@ boot fast. Provision the logins from
 ### Cohesive PostgreSQL pools
 
 Three pools (plus one optional audit pool) replaced the 56 per-lane
-DSNs in `#889` — see [Removed in `#889`](#removed-in-889) and
+DSNs — see [Removed legacy per-lane Postgres variables](#removed-legacy-per-lane-postgres-variables) and
 [Postgres roles](postgres-roles.md) for the grants each login needs.
 Every pool is primary-pinned (refuses superuser, standby, and
 read-only primaries; forces `search_path=public`) and opens lazily.
@@ -93,10 +93,10 @@ operation wires when that pool is configured and probed ready.
 | `scope_retirements` | `POST /api/v0/admin/scope-retirements` (`GET /api/v0/admin/scope-retirements/{id}`) |
 | `nvd_baseline_trip_close` | `POST /api/v0/admin/nvd-baseline-trip/close` |
 
-## Removed in `#889`
+## Removed legacy per-lane Postgres variables
 
 The 56 legacy per-lane Postgres DSNs and their 56 `*_MAX_CONNS`
-ceilings (112 variables) were removed in `eshu-hq/eshu-api#889` (see
+ceilings (112 variables) were removed (see
 [ADR-0004](../decisions/0004-consolidate-postgres-pools.md)). At
 startup, before opening any database pool or listening,
 `pgpools.ValidateRemovedDSNs` checks the environment against the
@@ -111,10 +111,10 @@ frozen registry of those 112 names:
 Remove all legacy per-lane DSN variables from your deployment
 manifests and set the cohesive variables above instead.
 
-## Removed in `#888`
+## Removed legacy compute cutover flags
 
-All 126 legacy `ESHU_API_*_COMPUTE` cutover flags were removed in
-`eshu-hq/eshu-api#888` (see [ADR-0003](../decisions/0003-compute-flags-removed.md)).
+All 126 legacy `ESHU_API_*_COMPUTE` cutover flags were removed (see
+[ADR-0003](../decisions/0003-compute-flags-removed.md)).
 At startup, before opening any database pool or listening,
 `api.ValidateRemovedComputeFlags` checks the environment against the frozen
 registry of those 126 variable names:

@@ -9,8 +9,7 @@ reach them:
 - `GraphNode`, `GraphRelationship`, `GraphPath`, `GraphNodeFromValue`,
   `GraphNodeSlice`, `GraphRelationshipFromValue`, `GraphPathFromValue`,
   `GraphPathNodeProps`, and `RouteToCallerEntityFromChain` decode Neo4j driver
-  `Node`/`Relationship`/`Path` values (including value, pointer, and
-  `[]neo4j.Node` slice forms) and `nodes(path)` projections into driver-neutral
+  `Node`/`Relationship`/`Path` values (including value, pointer, and `[]neo4j.Node` slice forms) and `nodes(path)` projections into driver-neutral
   structs or plain property maps.
 - `GraphSemanticMetadataProjection` returns the shared Cypher RETURN-clause
   fragment for an entity's optional semantic metadata columns.
@@ -51,7 +50,7 @@ Because this package imports the Neo4j driver, it is a named exception to
 (`go/.golangci.yml`), isolating driver type imports away from handler-family
 packages (`codequery`, `codequery/visualization`, `impact`).
 
-## Move evidence (#6642 Part D)
+## Move evidence (Part D)
 
 This package renamed in place from `go/internal/query/querygraphrows` to
 `go/internal/query/graph/rows` per `docs/internal/naming.md` rules 1 to 4:
@@ -62,12 +61,8 @@ gluing a longer compound name gives the package's driver-aware seam a
 directory of its own without inventing another fused identifier. What
 differs from the old package: the package clause, the doc comment, this
 doc trio, the file name, the eight importers' import paths and qualifiers,
-and one local variable (`DirectionRows` in `codequery/routes/graph.go`
-declared `rows` two lines before its only qualifier call, so that local is
-now `records`; `listMostComplexFunctions` in `codequery/complexity_queries.go`
-got the same rename for readability). The exported surface
-(`GraphPathNodeProps`, `RouteToCallerEntityFromChain`,
-`GraphSemanticMetadataProjection`) already led with `Graph`, not `Rows`, so
+and one local variable (`DirectionRows` in `codequery/routes/graph.go` declared `rows` two lines before its only qualifier call, so that local is now `records`; `listMostComplexFunctions` in `codequery/complexity_queries.go` got the same rename for readability). The exported surface
+(`GraphPathNodeProps`, `RouteToCallerEntityFromChain`, `GraphSemanticMetadataProjection`) already led with `Graph`, not `Rows`, so
 none of the three needed a rule-4 rename. No decoding, projection, or
 Cypher-fragment behavior changed.
 
@@ -82,7 +77,7 @@ and returns query text; calling handlers own their spans.
 gate as a MATCH/RETURN statement of its own.** It contains no `MATCH`,
 `RETURN`, or other statement keyword -- it is a bare column list meant for
 interpolation into a caller's own `RETURN` clause -- so
-`#6060 query-literals.py`'s tree-wide literal-multiset check does not select
+ query-literals.py`'s tree-wide literal-multiset check does not select
 it. Do not rely on that check to catch a change to this fragment; verify
 callers directly instead.
 

@@ -33,7 +33,7 @@ outside this package.
 
 Span `telemetry.SpanQueryObservabilityCoverageCorrelations` per request, with
 `http.route` and `eshu.capability` attributes, from the shared handler tracer.
-Unchanged by the #6642 move.
+Unchanged by the move.
 
 ## Gotchas / invariants
 
@@ -44,23 +44,22 @@ Unchanged by the #6642 move.
 - `internal/mcp/route_serves_data_registry_routes.go` pins this route's file
   paths and type names; a rename or file move here must update it.
 
-## Move evidence (#6642)
+## Move evidence
 
 `observability_coverage.go`, `observability_coverage_correlations.go` and
 their test moved here as `handler.go`, `correlations.go` and
 `correlations_test.go` (`git mv`). Names dropped the `ObservabilityCoverage`
 prefix the path now carries. The handler's root forwarders
-(`QueryParam`, `WriteError`, `StringVal`, ...) became direct `querycontract`
+(`QueryParam`, `WriteError`, `StringVal`,...) became direct `querycontract`
 calls, and the test's auth helpers direct `auth` calls. The root test
 helper `openScopeQueryerTestDB` moved to `testutil.OpenScopeQueryerTestDB`
 so this package's tests can use it.
 
-## Failed reads (#7674)
+## Failed reads
 
 A failed store read on `GET /api/v0/observability/coverage/correlations`
 answers the fixed `list observability coverage correlations failed`, never
-the backend error text. `querycontract.WriteGraphReadError` runs first (a
-stale or timed-out reader answers the retryable 503 with `Retry-After`),
+the backend error text. `querycontract.WriteGraphReadError` runs first (a stale or timed-out reader answers the retryable 503 with `Retry-After`),
 then `tracing.WriteServerFailure`: `500` with the error on the handler span,
 or `499` when the caller canceled the request.
 

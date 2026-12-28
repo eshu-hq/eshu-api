@@ -1,13 +1,11 @@
 # CodeDeadCodeReadAdmission v0 (core pin record)
 
-Refs eshu-hq/eshu#9669. Dead-code content-fallback core pin, per the
-arbiter SUPPLEMENTAL-PIN-OWED ruling on eshu-hq/eshu-api#124
-(APPROVED for exactly the dead-code 3:
-`POST /api/v0/code/dead-code`, `/dead-code/cross-repo`,
-`/dead-code/investigate`). Minted core-side at
-`589d55e` (merge of `eshu-hq/eshu#10648`); the satellite records this
+. Dead-code content-fallback core pin, per the
+review ruling on
+(APPROVED for exactly the dead-code 3: `POST /api/v0/code/dead-code`, `/dead-code/cross-repo`, `/dead-code/investigate`). Minted core-side at
+`589d55e`; the satellite records this
 pin in a follow-up. A satellite PR consuming an unminted pin is
-invalid. Arbiter review of this pin precedes satellite termination of
+invalid. Review of this pin precedes satellite termination of
 the dead-code legs.
 
 ## Shape
@@ -46,16 +44,14 @@ a wiring the satellite never runs. The satellite keeps building both
 backends the way `cmd/api` wiring builds today; the pin freezes only
 the read shape the handlers may call through. The compile-time witness
 assertion in the pin file
-(`var _ CodeDeadCodeReadAdmission = codeDeadCodeReadAdmissionWitness{}`,
-embedding `querycontract.GraphQuery` plus `*ContentReader`) proves the
+(`var _ CodeDeadCodeReadAdmission = codeDeadCodeReadAdmissionWitness{}`, embedding `querycontract.GraphQuery` plus `*ContentReader`) proves the
 pair the handlers run against today satisfies the pin.
 
 Enforcement (all in go/internal/query):
 
 - `code_dead_code_read_admission_contract_test.go` — frozen
   method-set test plus version pin
-  (`TestCodeDeadCodeReadAdmissionContractIsVersioned` — exactly 14
-  methods in the listed order), with the satisfiability witness and
+  (`TestCodeDeadCodeReadAdmissionContractIsVersioned` — exactly 14 methods in the listed order), with the satisfiability witness and
   the seal test holding the ledger/summary/snapshot exclusions.
 
 ## Census (per route per method)
@@ -88,16 +84,13 @@ families' standing, unchanged.
 
 - The single-row graph read (`RunSingle`) stays unpinned here: the
   dead-code lane never issues one.
-- The search legs (`SearchEntityContent`, `SearchCodeCandidates`, the
-  AnyRepo and exact-name twins) and the file-content point reads keep
+- The search legs (`SearchEntityContent`, `SearchCodeCandidates`, the AnyRepo and exact-name twins) and the file-content point reads keep
   the CodeSearch, Content search, and D13 point pins; there is no
   search or file method in the frozen set.
-- The list legs (`ListRepoEntities` and the by-type/by-path/by-ID
-  twins, `ListRepoFiles`) stay unpinned here for the same reason.
+- The list legs (`ListRepoEntities` and the by-type/by-path/by-ID twins, `ListRepoFiles`) stay unpinned here for the same reason.
 - Grant checks (`codeGrantAccessFilter`, `codeContentGrantScope`),
   the repository selector, the fixed failure messages, the rerank, and
-  `QueryProfile` (handler behavior, not port shape: there is no method
-  set to freeze).
+  `QueryProfile` (handler behavior, not port shape: there is no method set to freeze).
 - No ledger, `RepositoryReadModelSummary` stored-summary, or snapshot
   surface is pinned here; the seal test holds those exclusions. The
   boundary-evidence read lives in the in-scope list above.
@@ -108,4 +101,4 @@ Depend on the shape, not a constructor: serve the three routes' reads
 through the existing graph reader (satisfying `Run`) plus the guarded
 Postgres content reader (satisfying the thirteen content reads), the
 same pair `cmd/api` wiring builds today. A satellite PR consuming this
-pin for any other backend pair is invalid without arbiter review.
+pin for any other backend pair is invalid without review.

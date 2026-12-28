@@ -4,6 +4,7 @@
 package terraformschema
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,11 +19,11 @@ func TestDefaultSchemaDirPrefersEnvironmentOverride(t *testing.T) {
 	}
 }
 
-func TestDefaultSchemaDirUsesGoOwnedPackagedSchemas(t *testing.T) {
+func TestDefaultSchemaDirUsesSDKPackagedSchemas(t *testing.T) {
 	t.Setenv("ESHU_TERRAFORM_SCHEMA_DIR", "")
 
 	got := filepath.ToSlash(DefaultSchemaDir())
-	wantSuffix := "internal/terraformschema/schemas"
+	wantSuffix := "/schemas"
 	if !strings.HasSuffix(got, wantSuffix) {
 		t.Fatalf("DefaultSchemaDir() = %q, want suffix %q", got, wantSuffix)
 	}
@@ -37,5 +38,15 @@ func TestDefaultSchemaDirContainsPackagedSchemas(t *testing.T) {
 	}
 	if len(entries) == 0 {
 		t.Fatal("DefaultSchemaDir() contains no packaged schemas")
+	}
+}
+
+func TestEmbeddedSchemasFSContainsPackagedSchemas(t *testing.T) {
+	entries, err := fs.ReadDir(EmbeddedSchemasFS(), ".")
+	if err != nil {
+		t.Fatalf("fs.ReadDir(EmbeddedSchemasFS()) error = %v", err)
+	}
+	if len(entries) == 0 {
+		t.Fatal("EmbeddedSchemasFS() contains no packaged schemas")
 	}
 }

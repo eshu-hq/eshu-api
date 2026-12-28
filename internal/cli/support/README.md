@@ -11,8 +11,7 @@ extraction. The handlers are pure functions of the request body: no graph,
 Postgres, collector, or queue reads. The package has zero construction
 dependencies and mounts additively through `go/coreserve` wiring, beside
 `serviceintelhttp` — never from the `query` router, or the build cycles
-(`support` imports `query`, `serviceintel`, `reportbundle`, and
-`answerquality`).
+(`support` imports `query`, `serviceintel`, `reportbundle`, and `answerquality`).
 
 ## Dependencies
 
@@ -37,9 +36,7 @@ application mux.
   with 413 before any decode work.
 - The render route returns raw bytes with the format content type, not an
   envelope: the caller asked for a rendering, not a query answer.
-- Capture errors map to 422 (refusal class — every failure reachable over
-  the wire is an input refusal, since the envelope already survived a JSON
-  round trip client-side). The secret is never echoed.
+- Capture errors map to 422 (refusal class — every failure reachable over the wire is an input refusal, since the envelope already survived a JSON round trip client-side). The secret is never echoed.
 - Validate always answers 200 with `{valid, message}` — the verdict is the
   product, and the CLI maps it to its exit code.
 - Keep the route, its OpenAPI fragment

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-One copy of the failure-case harness that each #7674 route conversion used to
+One copy of the failure-case harness that each route conversion used to
 carry inline. A route conversion moves a read's 500 onto
 `tracing.WriteServerFailure` behind `querycontract.WriteGraphReadError`; its
 regression proves three things per failure site: the backend error text never
@@ -21,9 +21,8 @@ is passed here by pointer.
 
 - `Suite`, `Route`, `Mounter` — what a test declares: the routes, the request
   that reaches each failure site, the fixed message, the handler constructor,
-  and the package handler tracer (`*trace.Tracer`, nil when the route opens no
-  span of its own). `Route.PlainDetail` additionally requires the fixed message
-  as a plain `{"detail": ...}` body (`PlainDetailBody`), for a family whose
+  and the package handler tracer (`*trace.Tracer`, nil when the route opens no span of its own). `Route.PlainDetail` additionally requires the fixed message
+  as a plain `{"detail":...}` body (`PlainDetailBody`), for a family whose
   contract is that shape; without it either body shape passes.
   `Route.FaultStatus` names the status a fault answers when it is not 500
   (`CustomFaultStatus`), for an operational 503 such as a code-evidence read
@@ -44,10 +43,9 @@ is passed here by pointer.
 - `Check(suite, route, case)` — the same check returning an error that
   joins every violation.
 - `Evaluate(suite, route, case)` — the violations as `[]Violation`, each
-  naming the `Assertion` it broke. `Assertions()` lists every assertion
+  naming the `Assertion` it broke. `Assertions` lists every assertion
   `Check` makes (22, one exported constant each).
-- `Cases`, `Case`, `Kind` (`Fault`, `ClientCancel`, `InnerCancel`,
-  `ReaderFence`) and `Canary` — the failure table.
+- `Cases`, `Case`, `Kind` (`Fault`, `ClientCancel`, `InnerCancel`, `ReaderFence`) and `Canary` — the failure table.
 - `Serve` and `Message` — one request on a recording tracer, and the error
   text of a `detail` or envelope body, for single-request checks.
 
@@ -82,8 +80,7 @@ status instead of 500 (`CustomFaultStatus`); the span and body checks are
 unchanged. With `Route.NoFence`, the `ReaderFence` case is checked as a
 `Fault`. With `Route.Stage`, the case's stage-log records must carry the
 step verdict (`StageLogVerdict`): a fault logs one `stage_failed` record at
-ERROR with the stage's operation, stage, and `error_cause` (`canceled` for an
-inner cancel, `unknown` otherwise); a client cancel logs one `stage_canceled`
+ERROR with the stage's operation, stage, and `error_cause` (`canceled` for an inner cancel, `unknown` otherwise); a client cancel logs one `stage_canceled`
 record at INFO with the operation, stage, a `repo_id`, and a numeric
 `duration_seconds` and no error attributes; a mapped fence verdict logs
 neither.
@@ -98,8 +95,7 @@ Unset fault span reports `FaultSpanError` alone.
 
 - `Serve` swaps the package tracer var named by `Suite.HandlerTracer` for the
   request and restores it before returning; `Run`, `Check`, and `Evaluate`
-  reach it through `Serve`, and a route test may call `Serve` directly (the
-  incident 404 test does). Any test whose suite sets `HandlerTracer` must not
+  reach it through `Serve`, and a route test may call `Serve` directly (the incident 404 test does). Any test whose suite sets `HandlerTracer` must not
   be parallel.
 - `InnerCancel` is the case that keeps the `tracing.ClientCanceled`
   conjunction honest: a route that answers 499 for any `context.Canceled`
@@ -113,12 +109,12 @@ Unset fault span reports `FaultSpanError` alone.
 `check_test.go` drives a converted sample route (GREEN, in both span modes).
 `samples_test.go` holds one wrong sample route per `Assertion`, each wrong in
 exactly one way. `TestEveryAssertionHasOneWrongSample` requires the sample list
-and `Assertions()` to match one for one, and
+and `Assertions` to match one for one, and
 `TestCheckCatchesEachWrongSampleOnItsAssertionOnly` requires each sample to
 violate its own assertion and no other. `TestEveryReportedAssertionIsListed`
 type-checks the package and requires every constant-valued `Assertion`
 expression in check code to be a declared `Assertion` constant listed in
-`Assertions()`, and every listed one to be reported somewhere. It inspects
+`Assertions`, and every listed one to be reported somewhere. It inspects
 constant values only: an `Assertion` held in a package-scope `var`, or a
 conversion of a non-constant value, is outside it. Those are excluded by the
 rule that every assertion is a declared constant, which review
@@ -128,17 +124,17 @@ a `NoCanaryInBody` violation and nothing else. Weakening any assertion,
 dropping a canary token, or reporting an unlisted constant `Assertion`
 therefore turns the package RED. This was run as 21 `go test -overlay` mutants plus the
 review's K1 (one canary token) and K2 (an unlisted assertion), all RED
-(#7674 slice 5 PR body). The type-check test reads source from disk, so
+(slice 5 PR body). The type-check test reads source from disk, so
 mutate `check.go` on disk for it, not with `-overlay`.
 
 ## Remainder
 
-`service`, `terraform/drift` and `workitem` (#8172 slice 1), `secrets`,
-`iac` and `package/registry` (#8172 slice 2), `supply/chain`, `impact`
-and `entity` (#8172 slice 3), and `codequery` and `contentread`
-(#8172 slice 4) now run through `Run`, on top of the earlier retrofits. One
+`service`, `terraform/drift` and `workitem` (slice 1), `secrets`,
+`iac` and `package/registry` (slice 2), `supply/chain`, `impact`
+and `entity` (slice 3), and `codequery` and `contentread`
+(slice 4) now run through `Run`, on top of the earlier retrofits. One
 family still carries a custom harness this one does not yet cover:
-`selector`. #8172 tracks moving it here. `codequery` keeps its
+`selector`. tracks moving it here. `codequery` keeps its
 sentinel-503 test on the local serve/assert helpers, and `selector` keeps its
 typed-answer test: `Run` asserts one fixed message with 500/499/503
 statuses, which cannot express per-class 404/400 answers.

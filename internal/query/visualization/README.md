@@ -5,18 +5,14 @@
 The visualization-packet derivation route: `POST /api/v0/visualizations/derive`.
 Derives a compact, bounded subgraph from an existing service-story,
 evidence-citation, or incident-context response the caller already received
-and was authorized to see.
+and was authorized to.
 
 ## Ownership boundary
 
 Owns the `Handler` struct, its HTTP dispatch, and the three derivation
-builders (`BuildServiceStoryPacket`,
-`BuildEvidenceCitationPacket`,
-`BuildIncidentContextPacket`) plus their `FromMap` adapters.
+builders (`BuildServiceStoryPacket`, `BuildEvidenceCitationPacket`, `BuildIncidentContextPacket`) plus their `FromMap` adapters.
 Does not own the `Packet`/`VisualizationBuilder` type or bound
-implementation (`querycontract/visualization`, promoted into querycontract
-for #6060 so a future handler-family subpackage could build one without an
-import cycle, then split into its own leaf by #6597), the evidence-citation
+implementation (`querycontract/visualization`, promoted into querycontract for so a future handler-family subpackage could build one without an import cycle, then split into its own leaf by), the evidence-citation
 content model (`querycontract/evidence`), or the incident-context
 read model (`incident/model`) -- those are separate leaves this package
 calls into. Does not own `*TruthEnvelope` itself, only the truth this route's
@@ -25,8 +21,7 @@ own derivation reports.
 ## Bounds
 
 Nodes and edges are capped at `MaxNodes`/`MaxEdges`. An unsupported packet
-(for example the zero-citation evidence-citation branch, which echoes the
-source response's `recommended_next_calls`) keeps at most
+(for example the zero-citation evidence-citation branch, which echoes the source response's `recommended_next_calls`) keeps at most
 `contractviz.VisualizationMaxNextCalls` (25) next calls in caller order and
 records `VisualizationNextCallsTruncatedReason` in `limitations` when it cuts.
 
@@ -37,13 +32,9 @@ records `VisualizationNextCallsTruncatedReason` in `limitations` when it cuts.
   builder.
 - `packet.go` -- the `Visualization*` type aliases and thin function
   forwarders onto `querycontract/visualization`'s builder implementation
-  (`View`, `Node`, `Edge`,
-  `Packet`, `MaxNodes`, `MaxEdges`,
-  `newVisualizationBuilder`, `unsupportedVisualizationPacket`,
-  `visualizationNodeID`), used by every other file in this family.
+  (`View`, `Node`, `Edge`, `Packet`, `MaxNodes`, `MaxEdges`, `newVisualizationBuilder`, `unsupportedVisualizationPacket`, `visualizationNodeID`), used by every other file in this family.
 - `decode.go` -- the `FromMap` adapters
-  (`BuildEvidenceCitationPacketFromMap`,
-  `BuildIncidentContextPacketFromMap`) that decode a canonical
+  (`BuildEvidenceCitationPacketFromMap`, `BuildIncidentContextPacketFromMap`) that decode a canonical
   HTTP/MCP/CLI JSON map before delegating to the typed builder.
 - `evidence.go` -- `BuildEvidenceCitationPacket` and
   `BuildIncidentContextPacket`, their node/anchor identity and
@@ -54,7 +45,7 @@ records `VisualizationNextCallsTruncatedReason` in `limitations` when it cuts.
 - `capability.go` -- `PacketDerivationCapability` and
   `PacketDerivationSupport`, the route's capability string and ceilings.
   Root's `contract_capability_matrix.go` registers the same const and calls
-  `PacketDerivationSupport()` for its row (#6642 Part C), so the ceilings are
+  `PacketDerivationSupport` for its row (Part C), so the ceilings are
   declared once here. Root's `TestCapabilityMatrixMatchesYAMLContract` pins
   the assembled row against the YAML contract.
 - Test files -- `packet_test.go`, `merge_test.go`, and
@@ -66,32 +57,25 @@ records `VisualizationNextCallsTruncatedReason` in `limitations` when it cuts.
 
 ## Move evidence
 
-The family moved here from the query root (`visualization_packet.go` and its
-`visualization_packet_{handler,decode,evidence,story}.go` siblings, #6642
-Part A, split off the #6060 lane A restructure); the non-test files are
+The family moved here from the query root (`visualization_packet.go` and its `visualization_packet_{handler,decode,evidence,story}.go` siblings, Part A, split off the lane A restructure); the non-test files are
 destuttered (`visualization_packet_handler.go` -> `handler.go`, etc.) and
 `VisualizationHandler` renamed to `Handler` at its declaration, with every
 method name otherwise unchanged. Root keeps every pre-move exported spelling
 through a stanza in the new `visualization_alias.go`: the `VisualizationHandler`
-type alias (cmd/api's and the API wiring_router.go struct literals,
-handler.go's `APIRouter` field), the `Packet`, `View`,
+type alias (cmd/api's and the API wiring_router.go struct literals, handler.go's `APIRouter` field), the `Packet`, `View`,
 and `View*` aliases and the three `Build*`/`Build*FromMap`
-forwarders (the staying `visualization_packet_surface_test.go` and
-internal/mcp's `answer_parity_gen2_test.go` call these directly). Three of the
-family's four test files (`visualization_packet_test.go`,
-`visualization_packet_merge_test.go`, `visualization_packet_story_bench_test.go`)
+forwarders (the staying `visualization_packet_surface_test.go` and internal/mcp's `answer_parity_gen2_test.go` call these directly). Three of the
+family's four test files (`visualization_packet_test.go`, `visualization_packet_merge_test.go`, `visualization_packet_story_bench_test.go`)
 moved in as `packet_test.go`, `merge_test.go`, `story_bench_test.go`;
 `visualization_packet_surface_test.go` stays in root because it drives
 `APIRouter.Mount` and `OpenAPISpec`, which are root-only.
 
-Four fixtures both sides' tests needed (`freshTruth`, `storyResponseWithUpstream`,
-`citationResponse`, `incidentResponse`) moved to
+Four fixtures both sides' tests needed (`freshTruth`, `storyResponseWithUpstream`, `citationResponse`, `incidentResponse`) moved to
 `testutil.FreshTruth`/`StoryResponseWithUpstream`/`CitationResponse`/
 `IncidentResponse` with one definition each; root's
 `visualization_packet_surface_test.go` calls the testutil spelling
 directly rather than keeping a duplicate or a forwarding wrapper.
-`nodeIDSet` had exactly one consumer file (the declaring one, now
-`packet_test.go`) so it moved unexported rather than being hoisted.
+`nodeIDSet` had exactly one consumer file (the declaring one, now `packet_test.go`) so it moved unexported rather than being hoisted.
 
 ## Related docs
 

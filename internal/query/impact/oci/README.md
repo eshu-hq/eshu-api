@@ -3,15 +3,12 @@
 ## Purpose
 
 `oci` holds the pure OCI registry-truth helpers behind the impact
-deployment-trace handler family (#6590): parsing image refs into digest- and
+deployment-trace handler family: parsing image refs into digest- and
 tag-addressed keys (`SplitImageRefs`, `ImageRefDigest`), batching and
 row-limit bookkeeping for the bounded tag-observation and image-by-digest
 reads (`KeyBatches`, `AdvanceBoundedRead`, `RegistryTruthLimits`), and
-shaping raw joined rows into truth rows (`BuildDigestTruthRows`,
-`BuildTagTruthRows`, `IndexImagesByDigest`, `JoinImageRepository`,
-`JoinTagRepositoryImage`). Nothing here issues a graph query: the three
-Run-calling fetchers (`fetchOCIImageDigestRows`, `fetchOCIImagesByDigest`,
-`fetchOCIImageTagRows`, `fetchOCIRepositoriesByUID`) and the two bounded
+shaping raw joined rows into truth rows (`BuildDigestTruthRows`, `BuildTagTruthRows`, `IndexImagesByDigest`, `JoinImageRepository`, `JoinTagRepositoryImage`). Nothing here issues a graph query: the three
+Run-calling fetchers (`fetchOCIImageDigestRows`, `fetchOCIImagesByDigest`, `fetchOCIImageTagRows`, `fetchOCIRepositoriesByUID`) and the two bounded
 Cypher statements stay in
 `go/internal/query/impact/trace_deployment_oci.go`, so the
 query-source-coverage registry keeps attributing rows to the fetcher that
@@ -47,8 +44,8 @@ reported from `(*Handler).reportOCIRegistryTruthTruncated`).
 
 `AdvanceBoundedRead`, `KeyBatches`, and the truth builders are pure
 in-memory row shaping over an already-fetched page, not hot Cypher. No
-benchmark delta is claimed for the extraction itself; see
-(#6590) for the row-limit
+benchmark delta is claimed for the extraction itself;
+ for the row-limit
 enforcement's own before/after measurement.
 
 ## Gotchas / invariants
@@ -56,8 +53,7 @@ enforcement's own before/after measurement.
 - `AdvanceBoundedRead`'s irreducible-overflow check (`last == keys[0]`)
   requires its `keys` argument to be sorted ascending with its minimum
   first; every caller normalizes through `SortUniqueStrings` before
-  batching (`distinctFieldValues`, used by some callers, is
-  insertion-ordered, not sorted).
+  batching (`distinctFieldValues`, used by some callers, is insertion-ordered, not sorted).
 - A withheld ref never gets a placeholder row; `TruncatedImageRefs` /
   `RegistryTruthLimits` are the only place a caller sees it disclosed.
 - Keep one home per symbol: no helper copies across `impact`, `oci`,
@@ -65,13 +61,13 @@ enforcement's own before/after measurement.
 
 ## Verification
 
-From `go/`, run `go test ./internal/query/impact/... -count=1`, then
-`go test ./internal/query/... ./internal/queryplan/... -count=1`, `go build
-./...`, and `go vet ./...`. From the repository root, run
+From `go/`, run `go test./internal/query/impact/... -count=1`, then
+`go test./internal/query/..../internal/queryplan/... -count=1`, `go build
+./...`, and `go vet./...`. From the repository root, run
 `scripts/verify-package-docs.sh`.
 
 ## Related docs
 
 - [Source layout](../../../../docs/public/reference/source-layout.md)
 - [HTTP API](../../../../docs/public/reference/http-api.md)
-- #6590 evidence
+- evidence

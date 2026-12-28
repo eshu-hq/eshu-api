@@ -19,9 +19,8 @@ The class mapping is documented in `docs/public/reference/answer-packets.md`.
 
 ## Dependencies
 
-Inbound: 18 non-test files and 2 test files import this package, all under
-`go/internal/query`. Packages outside it (`ask/engine`, `serviceintel`, `mcp`,
-`cli`, `answerquality`, `answernarration`, `askwiring`) still name the root
+Inbound: 18 non-test files and 2 test files import this package, all
+`go/internal/query`. Packages outside it (`ask/engine`, `serviceintel`, `mcp`, `cli`, `answerquality`, `answernarration`, `askwiring`) still name the root
 aliases in `query/ask_alias.go` and `query/answer_metadata_alias.go`.
 
 Outbound: the parent `querycontract` and `querycontract/evidence`. The parent

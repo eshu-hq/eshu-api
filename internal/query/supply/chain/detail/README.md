@@ -5,8 +5,7 @@ repository-name hydration for `GET /api/v0/supply-chain/impact/findings`.
 
 ## Contracts
 
-- `ParseFindingsDetail(raw string) (string, bool)`: accepts `""` (defaults to
-  `full`), `handles`, `summary`, or `full`.
+- `ParseFindingsDetail(raw string) (string, bool)`: accepts `""` (defaults to `full`), `handles`, `summary`, or `full`.
 - `ProjectFindingResults(results []packet.FindingResult, mode string)`:
   - `full`: returns unmodified `[]packet.FindingResult` with nil omissions.
   - `handles`: emits compact handle rows (~1 KiB/row) with core IDs, repository

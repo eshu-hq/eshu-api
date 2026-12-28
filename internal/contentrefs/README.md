@@ -58,9 +58,7 @@ None. The calling projector stage emits metrics for the reference write path.
   `://` substring before attempting hostname extraction. `ServiceNames` requires
   a line to contain one of the service-name keywords. Lines that fail the gate
   are skipped entirely, keeping extraction noise low.
-- `Hostnames` false-positive filtering removes: file extension TLDs (`.jpg`,
-  `.json`, `.ts`, `.yaml`, etc.), code-shaped TLDs (`.endpoint`, `.host`,
-  `.hostname`, etc.), dotted config keys, fixture field paths, segments with
+- `Hostnames` false-positive filtering removes: file extension TLDs (`.jpg`, `.json`, `.ts`, `.yaml`, etc.), code-shaped TLDs (`.endpoint`, `.host`, `.hostname`, etc.), dotted config keys, fixture field paths, segments with
   CamelCase characters, and JS/TS prototype keyword segments such as `exports`,
   `prototype`, `constructor`. `HostnameCandidates` returns those rejected or
   ambiguous tokens with reason codes so read surfaces can explain why they were

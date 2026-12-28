@@ -1,6 +1,6 @@
 # Repository retirement trigger
 
-The operator-driven repository retirement path (issues #8602, #7766):
+The operator-driven repository retirement path:
 `POST /api/v0/admin/repository-retirements` resolves repository selectors,
 then runs the tombstone mark and phase-1 fence and returns `202 retiring`;
 the reducer retirement runner claims the fenced tombstone and finishes.
@@ -15,7 +15,7 @@ This leaf owns the operator sequencing only:
   ports, the outcome counter, and the audit events.
 
 The tombstone store and phase-1 fence live in
-`go/internal/storage/postgres` (#7766 foundation). This leaf never writes
+`go/internal/storage/postgres` (foundation). This leaf never writes
 SQL. The trigger is the single production caller of `RetirementFencer`;
 it is constructed from the API writer in `go/internal/query/serve_router.go`
 and mounted through the query `APIRouter`.
@@ -44,7 +44,7 @@ reconstruct the funnel. The counter is
 `eshu_dp_repository_retirements_total{outcome}`.
 
 An interrupted mark loop still reports one entry per requested repository
-in request order on the error result (#8614): the marked repositories
+in request order on the error result: the marked repositories
 carry the counted terminal (`refused` on conflict, `failed` on error),
 the failing repository carries that terminal counter-silent, and the
 never-attempted remainder carries the response-only `not_attempted`
@@ -54,7 +54,7 @@ same-key retry resumes the open rows to completion.
 
 A re-POST with the same idempotency key resumes the open retirement and
 reports `duplicate: true`, including when it races the first POST: the mark
-never turns a concurrent same-key insert into a 409 (#7766). A mark whose
+never turns a concurrent same-key insert into a 409. A mark whose
 insert conflicts but finds no open row to resume (`ErrRetirementMarkUnresolved`)
 answers 500 with nothing written, and a re-POST resolves it. The mark and fence each commit
 atomically, so a client cancel between steps leaves resumable state, never
@@ -64,9 +64,7 @@ a stranded key.
 
 - Counter: `eshu_dp_repository_retirements_total{outcome}` (this trigger).
 - Logs: `repository retirement refused at fence` (WARN) and `repository
-  retirement mark failed` (WARN, with `outcome`, the failing `repo_id`,
-  the still-open `marked_repo_ids`, and, when the cause is a Postgres
-  error, its `sqlstate` and `constraint` name but never its detail).
+  retirement mark failed` (WARN, with `outcome`, the failing `repo_id`, the still-open `marked_repo_ids`, and, when the cause is a Postgres error, its `sqlstate` and `constraint` name but never its detail).
 - Audit: `admin_retirement_action` events for accepted, retiring, refused,
   failed, and denied inputs. Raw reasons and keys never reach a
   tombstone row, a log, or an audit event — only their safe hashes do.

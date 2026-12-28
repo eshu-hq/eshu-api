@@ -1,10 +1,8 @@
 # D9 SAML-login tier-C dispatch clones contract
 
 Versioned pin record and clone-lane record for the 3 SAML-login routes
-(Refs `eshu-hq/eshu#9669`, part of `eshu-hq/eshu#6707`). This is the
-third of three sequential family PRs in the D9 wave (OIDC, then GitHub,
-then SAML per the arbiter APPROVED-WITH-CONDITIONS verdict,
-`eshu-hq/eshu#9669` comment `6701998359`): the two GETs plus the ACS
+. This is the
+third of three sequential family PRs in the D9 wave (OIDC, then GitHub, then SAML per review verdict): the two GETs plus the ACS
 POST register exactly those paths outside every gate ahead of the
 relay. Method, path, query, headers, and body forward to the same core
 route; core bytes come back unmodified and core re-judges every
@@ -14,18 +12,11 @@ own landed lanes.
 
 ## Pin records (satellite-side, D7/D8/D9-OIDC/D9-GitHub precedent)
 
-Pins minted core-side in `eshu-hq/eshu` (`SAMLLoginAdmissionContractVersion`
-= `v0`, 5 methods: `GetSAMLProvider`, `CreateSAMLRequest`,
-`ConsumeSAMLRequest`, `ReserveSAMLReplay`, `ResolveSAMLPrincipal`),
+Pins minted core-side in `eshu-hq/eshu` (`SAMLLoginAdmissionContractVersion` = `v0`, 5 methods: `GetSAMLProvider`, `CreateSAMLRequest`, `ConsumeSAMLRequest`, `ReserveSAMLReplay`, `ResolveSAMLPrincipal`),
 recorded here at the fresh D9 SAML wave SHA
 `8c2324693320c8f69ef3e8078c795956b549d7ad`
-(`origin/main` at implementation time, a descendant of the D9 GitHub
-wave `8c23246933` — the wave SHA is unchanged from the GitHub lane
-because the SAML sources are byte-identical between the two; the stale
-`aac271ad` anchors do not discharge this lane). All three sources are
-byte-identical at the stale and fresh pins (`git diff
-aac271ad..8c23246933` over the 5 SAML files is empty, arbiter
-verified), so the vendored copies move by re-anchor only — no content
+(`origin/main` at implementation time, a descendant of the D9 GitHub wave `8c23246933` — the wave SHA is unchanged from the GitHub lane because the SAML sources are byte-identical between the two; the stale `aac271ad` anchors do not discharge this lane). All three sources are
+byte-identical at the stale and fresh pins (`git diff aac271ad..8c23246933` over the 5 SAML files is empty, review), so the vendored copies move by re-anchor only — no content
 change:
 
 | Core source at pin | Satellite record | sha256 | Treatment |
@@ -38,8 +29,7 @@ change:
 (`8c2324693320c8f69ef3e8078c795956b549d7ad`).
 
 The frozen v0 method set stays the 5 store methods. The optional
-`SAMLProviderIDLister` is deliberately not part of v0 (see the
-`SAMLLoginAdmission` doc comment): a dest client implementing only the
+`SAMLProviderIDLister` is deliberately not part of v0 (see the `SAMLLoginAdmission` doc comment): a dest client implementing only the
 5 admission methods silently drops runtime provider discovery and must
 implement the lister or accept DB-row-only discovery. Browser-session
 issuance on ACS belongs to the BrowserSessions family's own seam, not
@@ -70,8 +60,7 @@ Dest mirrors the carve-out exactly: the 3 routes register as exact
 paths outside every gate, ahead of the relay, on the public
 write-through handler. The carve-out is exactly these three paths:
 
-- No trailing-slash twins (`.../metadata/`, `.../login/`,
-  `.../acs/` would be subtree patterns swallowing past the bypass).
+- No trailing-slash twins (`.../metadata/`, `.../login/`, `.../acs/` would be subtree patterns swallowing past the bypass).
   Slash spellings stay on the generic relay: keyless callers keep the
   standing dest 401 with zero core contact; keyed callers get core's
   answer for the spelled path.
@@ -97,23 +86,19 @@ write-through handler. The carve-out is exactly these three paths:
   form fields (`RelayState`, `SAMLResponse`) are credential material:
   dest parses none of them (no form/body read on this lane), and no
   `RequestURI`, `Location`, `Set-Cookie`, `RelayState`, or
-  `SAMLResponse` value reaches logs, metrics, or spans (the
-  middleware logs method, family, via, status, and latencies only).
+  `SAMLResponse` value reaches logs, metrics, or spans (the middleware logs method, family, via, status, and latencies only).
 - No body cap dest-side: the ACS body crosses as a stream and only
-  core's own cap applies (core wraps the ACS body in its 1MiB
-  MaxBytesReader before parsing the form). Near-1MiB and over-1MiB
+  core's own cap applies (core wraps the ACS body in its 1MiB MaxBytesReader before parsing the form). Near-1MiB and over-1MiB
   bodies forward byte-intact with exactly one upstream attempt each;
   core's answer (including its oversize 400) relays unmodified.
-- No retries: start and ACS are census mutations (login start creates
-  server-side state; an ACS consume spends the request), so dest makes
+- No retries: start and ACS are census mutations (login start creates server-side state; an ACS consume spends the request), so dest makes
   exactly one upstream attempt on every shape, including POST ACS on
   500, retryable-503, dead core, and caller cancel.
 - No dest-side SAML client ever: no store, no provider config, no
   verifier, no keyring, no client library — HTTP bytes cross via the
   existing shared streaming forward. Gated by the no-client-symbols
   source test and the `check-parity.sh` negative grep.
-- Redirects are never followed dest-side (`dispatchClient`
-  `ErrUseLastResponse`, pinned by test): a 302/303 relays as a
+- Redirects are never followed dest-side (`dispatchClient` `ErrUseLastResponse`, pinned by test): a 302/303 relays as a
   302/303.
 - Audit stays core-side: `auditSAMLLogin` runs inside the core login
   and ACS handlers on every forwarded request. Dest emits none.
@@ -131,8 +116,7 @@ write-through handler. The carve-out is exactly these three paths:
   stores only the RelayState hash with the request ID and short
   expiry, and answers the 302 to the IdP SSO endpoint. Failures fail
   closed without leaking provider or claim details: 404
-  unknown-provider, 500 with the cause on the request span only (499
-  on client cancel).
+  unknown-provider, 500 with the cause on the request span only (499 on client cancel).
 - ACS: the public ACS POST accepts the IdP-posted `RelayState` +
   `SAMLResponse` form fields. The 201 answer carries the
   browser-session JSON plus the two `Set-Cookie` session cookies; the
@@ -148,9 +132,7 @@ write-through handler. The carve-out is exactly these three paths:
 
 `api/d9saml.go` registers the 3 pre-auth public routes outside every
 gate ahead of the generic proxy on the public write-through handler
-(no dest-side gate at all — an anonymous browser beginning a login,
-or the IdP posting the ACS form, carries no session, bearer, or prior
-credential to present). The shape is HTTP write-through — method,
+(no dest-side gate at all — an anonymous browser beginning a login, or the IdP posting the ACS form, carries no session, bearer, or prior credential to present). The shape is HTTP write-through — method,
 path, query, headers, and body forward to the same core route, and
 core bytes come back unmodified — because every trust decision stays
 core-side: the request creation and RelayState hashing, the
@@ -170,18 +152,14 @@ caller cancel or dispatch-timeout answer is the permanent local 503
 `backend_unavailable` with exactly one upstream attempt.
 
 Audit parity: governance audit stays core-side on forwarded requests
-(`identity_authentication` / `sso_login_authenticated` and the
-denied classifications emit from inside the core login and ACS
-handlers). This lane re-implements nothing. `scripts/check-parity.sh`
-gates the lane with the no-core-import proof (`go list -deps` over the
-runtime packages must show no `eshu-hq/eshu` import), the
+(`identity_authentication` / `sso_login_authenticated` and the denied classifications emit from inside the core login and ACS handlers). This lane re-implements nothing. `scripts/check-parity.sh`
+gates the lane with the no-core-import proof (`go list -deps` over the runtime packages must show no `eshu-hq/eshu` import), the
 no-client-symbols negative grep, and the carve-out, 401-boundary,
 no-retry, no-form-read, redirect-unfollowed, envelope-parity, and
 ledger-deficit proofs above.
 
 OpenAPI: the three route entries move as a line-verbatim subset of the
-pinned core `routes.go` (the SAML metadata + login + ACS entries,
-`openapi/paths/auth/saml_login.go` const `SAMLLogin`),
+pinned core `routes.go` (the SAML metadata + login + ACS entries, `openapi/paths/auth/saml_login.go` const `SAMLLogin`),
 referencing only the `BrowserSessionResponse` schema the D8 lane
 already ported — no new schemas. Assembly adds no new components;
 `TestSpec_LocalRefsResolve` fails closed on a dangling `$ref`. The
@@ -193,8 +171,7 @@ relay-only until its lane.
 
 Telemetry family is the closed metrics label, not the admission
 family: all three SAML routes file under the pre-existing
-`saml_login` prefix (longest-prefix match on `/auth/saml/`,
-`via="native"`). The proof box above is organized per admission
+`saml_login` prefix (longest-prefix match on `/auth/saml/`, `via="native"`). The proof box above is organized per admission
 family; the ahead-of-relay test pins the per-label counts.
 
 ## Envelope scope-honesty label
@@ -220,8 +197,7 @@ rollback — it restores a proxy path, not durable state.
 
 ## NEVER-list (binding on this lane)
 
-No dest-side SAML client of any kind (no store, provider config,
-verifier, keyring, or client library); no dest-side state store,
+No dest-side SAML client of any kind (no store, provider config, verifier, keyring, or client library); no dest-side state store,
 replay cache, session mint, metadata rendering, request record,
 provider config, client secret, form parsing, or body cap; no
 dest-invented pins, contracts, or codes; no retries, no

@@ -6,12 +6,10 @@ Reads the supply-chain vulnerability-intelligence surface from active
 vulnerability source facts in Postgres: the browsable advisory catalog
 (`GET /api/v0/supply-chain/advisories`, no anchor required) and the
 source-only advisory evidence detail
-(`GET /api/v0/supply-chain/advisories/evidence`, anchored to an advisory,
-CVE, package, repository, service, or workload). Rows are source
+(`GET /api/v0/supply-chain/advisories/evidence`, anchored to an advisory, CVE, package, repository, service, or workload). Rows are source
 intelligence only and never imply repository, image, workload, or
 deployment impact. A repository, service, or workload anchor selects its
-evidence through reducer impact findings (the `repo_probe` and
-`impact_candidates` CTEs read `reducer_supply_chain_impact_finding` facts), so
+evidence through reducer impact findings (the `repo_probe` and `impact_candidates` CTEs read `reducer_supply_chain_impact_finding` facts), so
 the capability declares `fact_records_reducer` beside `fact_records_collector`;
 the store audit (`internal/query/store/audit`) pins that declaration.
 
@@ -25,13 +23,11 @@ capability and limit constants. It does not own auth, the HTTP handlers,
 the response envelope, or capability registration.
 
 The HTTP handlers live in the supply-chain hub
-(`internal/query/supply/chain`: `catalog_handler.go`, `evidence_handler.go`,
-`vulnerability_detail_handler.go`) since hub PR3 (#6060);
+(`internal/query/supply/chain`: `catalog_handler.go`, `evidence_handler.go`, `vulnerability_detail_handler.go`) since hub PR3;
 the unit tests that need only hub symbols moved with them, reaching this
 store directly. Root package `query` keeps the capability matrix rows
 (`contract_supply_chain.go`) and the `SupplyChainHandler` compatibility alias
-plus the store alias/constructor stanza (both in the single compat bucket
-`compat_supply_chain.go`, #6642) `cmd/api` and `the MCP satellite` still call as
+plus the store alias/constructor stanza (both in the single compat bucket `compat_supply_chain.go`) `cmd/api` and `the MCP satellite` still call as
 `query.NewPostgresAdvisory*`. Root performs capability registration
 deliberately: root owns the router and always links into the production
 binary.
@@ -40,22 +36,12 @@ binary.
 
 The store ports `CatalogStore` and `EvidenceStore`, the
 Postgres implementations and their constructors, the values crossing those
-ports (`CatalogFilter`, `CatalogPage`, `CatalogRow`,
-`EvidenceFilter`, `EvidenceRow` and its evidence structs),
-the detail projection helpers (`ParseEvidenceDetail`,
-`ProjectEvidenceRows`, `EvidenceDetailDrilldown`,
-`EvidenceSummaryRow`, `EvidenceHandleRow`, and their summary/handle structs),
+ports (`CatalogFilter`, `CatalogPage`, `CatalogRow`, `EvidenceFilter`, `EvidenceRow` and its evidence structs),
+the detail projection helpers (`ParseEvidenceDetail`, `ProjectEvidenceRows`, `EvidenceDetailDrilldown`, `EvidenceSummaryRow`, `EvidenceHandleRow`, and their summary/handle structs),
 the grouping entry point `BuildEvidenceRows` with its fact-row and
-key helpers (`EvidenceFactRow`, `CanonicalKey`,
-`PageEvidenceRows`, `EvidenceLookupIDs`,
-`NormalizeEvidenceFilter`, `NormalizeCatalogFilter`,
-`EvidenceFactCapacity`), the SQL texts (`ListCatalogQuery`,
-`ListCatalogFilteredQuery`, `ListEvidenceQuery`), the capability and bound constants
-(`CatalogCapability`, `EvidenceCapability`,
-`CatalogMaxLimit`, `EvidenceMaxLimit`,
-`EvidenceMaxFactRows`), and the shared seams other root read
-models reuse (`EvidenceQueryer`, `FormatNullTime`,
-`SetToSortedSlice`). Every export names a staying root caller.
+key helpers (`EvidenceFactRow`, `CanonicalKey`, `PageEvidenceRows`, `EvidenceLookupIDs`, `NormalizeEvidenceFilter`, `NormalizeCatalogFilter`, `EvidenceFactCapacity`), the SQL texts (`ListCatalogQuery`, `ListCatalogFilteredQuery`, `ListEvidenceQuery`), the capability and bound constants
+(`CatalogCapability`, `EvidenceCapability`, `CatalogMaxLimit`, `EvidenceMaxLimit`, `EvidenceMaxFactRows`), and the shared seams other root read
+models reuse (`EvidenceQueryer`, `FormatNullTime`, `SetToSortedSlice`). Every export names a staying root caller.
 See `doc.go` for the godoc-rendered
 contract.
 
@@ -64,8 +50,7 @@ contract.
 Internal packages, all of them leaves that never import root package `query`:
 
 - `internal/query/querycontract` — `StringVal`, `BoolVal`,
-  `StringSliceVal` row-value decoders (root forwards to the same
-  functions, so behavior is identical on both sides of the move).
+  `StringSliceVal` row-value decoders (root forwards to the same functions, so behavior is identical on both sides of the move).
 - `internal/query/decode` — the classified decode failure the four
   vulnerability decode wrappers return (the registry family's precedent).
 - `internal/storage/postgres/array` — the array scan/build surface the
@@ -82,7 +67,7 @@ a provenance comment naming its root source.
 `NewPostgresCatalogStoreWithReadStore(db.Queryer)` routes catalog reads
 through the guarded query-only connection on the live query path.
 `NewPostgresCatalogStoreWithReadModel(db.Queryer, bool)` adds auto-switch
-routing to `advisory_catalog_rollup` (#11492), controlled by
+routing to `advisory_catalog_rollup`, controlled by
 `ESHU_ADVISORY_CATALOG_ROLLUP_READ_ENABLED` (default `true`): when enabled and
 `advisory_catalog_rollup_state` reports `backfill_complete = TRUE` at
 `rollup.ContractVersion` with no higher contract present, reads execute
@@ -98,7 +83,7 @@ cleanly to `ListCatalogQuery` / `ListCatalogFilteredQuery`.
 The advisory routes are traced in `go/internal/query/supply/chain/`
 (`telemetry.SpanQueryAdvisoryCatalog`, `telemetry.SpanQueryAdvisoryEvidence`).
 
-## Move evidence (#6060)
+## Move evidence
 
 This package was created by moving eight files out of root package `query`
 (`git mv`, no logic changes). The two assertions below are structural
@@ -120,7 +105,7 @@ rather than promissory — each names what a reader can check.
   `factschema_decode.go` for which fields stay on the raw path
   and why.
 - `BuildEvidenceRows` collapses repeated observations inside one canonical row
-  (`evidence_dedup.go`, #12485). Vulnerability-intelligence windows
+  (`evidence_dedup.go`). Vulnerability-intelligence windows
   (`vuln-intel://<source>/_window/<start>-<end>`) are separate scopes, so a
   fact seen in several windows stays active once per window with a different
   `fact_id` but the same content. Source, affected-package/product, EPSS, KEV,
@@ -137,10 +122,10 @@ rather than promissory — each names what a reader can check.
 - `EvidenceMaxFactRows` bounds the scanned fact rows behind one
   page; `EvidenceMaxLimit + 1` is the wire limit the pagination
   tests pin. Do not conflate the two.
-- The catalog's bounded single-pass SQL shape (#3389) is pinned by root
+- The catalog's bounded single-pass SQL shape is pinned by root
   catalog tests: per-kind `UNION ALL` legs, one `GROUP BY`, no
   `MATERIALIZED` CTEs, no rollup joins. The per-kind active-scan anchors
-  are pinned too (partial-index eligibility). The #11492 filtered query
+  are pinned too (partial-index eligibility). The filtered query
   keeps that shape and adds a candidate-key prefilter for selective
   filtered pages; unfiltered pages keep the original text. The keyset
   cursor stays post-aggregation in both texts.
@@ -156,11 +141,9 @@ rather than promissory — each names what a reader can check.
 
 ## Supports-served impact anchors
 
-With `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ` on, `PostgresEvidenceStore` (built by
-`NewPostgresEvidenceStoreWithReadModel`) derives the advisory anchors of a
-repository, service, or workload anchored call from
-`supply_chain_impact_finding_supports` (`evidence_supports.go`) rather than from
-the impact finding facts. The advisory facts themselves still read from
-`fact_records`. Supports are unconditionally ready since #12921 retired the
-readiness gate, so no readiness refusal remains (`ErrEvidenceSupportsUnavailable`
-stays only as the handler's 503 sentinel name).
+With `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ` on, `PostgresEvidenceStore` (built by `NewPostgresEvidenceStoreWithReadModel`) derives the advisory anchors of a
+repository, service, or workload anchored call
+`supply_chain_impact_finding_supports` (`evidence_supports.go`) rather than
+the impact finding facts. The advisory facts themselves still read
+`fact_records`. Supports are unconditionally ready since retired the
+readiness gate, so no readiness refusal remains (`ErrEvidenceSupportsUnavailable` stays only as the handler's 503 sentinel name).

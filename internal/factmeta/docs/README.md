@@ -8,7 +8,7 @@ stable-id derivations that give each payload durable graph identity, the
 bounded source-ACL vocabulary, and the encoders that map each payload onto
 `sdk/go/factschema/documentation/v1`.
 
-It moved here from `go/internal/facts` in issue #6776, which nested the
+It moved here from `go/internal/facts` in, which nested the
 flat facts root back under the 40-non-test-file dirgate cap.
 
 ## Ownership boundary
@@ -62,8 +62,7 @@ the reverse edge is an import cycle.
 
 - `internal/facts` — `semantic.go` / `semantic_encode.go` reuse
   `ACLSummary`, `EvidenceRef`, `EncodeACLSummary`, and `EncodeEvidenceRefs`
-  (the transitional `compat_docs.go` re-export was retired in #6950
-  batch 3 once the last caller moved)
+  (the transitional `compat_docs.go` re-export was retired in batch 3 once the last caller moved)
 - `internal/doctruth`, `internal/semanticdocs` and the documentation
   collector path reach these names through `docs.*` directly
 
@@ -98,8 +97,7 @@ the collector and reducer packages that call it.
 
 - Baseline: `c88c3806ad`, `go test -count=1` on the 23 affected-package
   targets (every Go directory the diff touches): 22 ok, 1 fail
-  (`TestFetchChurnZombiesDrainedByReaper`, which fails identically on
-  the clean base on this host and passes in CI).
+  (`TestFetchChurnZombiesDrainedByReaper`, which fails identically on the clean base on this host and passes in CI).
 - After: same command on the branch: 22 ok, same single failing package
   (ok-package set byte-identical after timing strip).
 - Backend/version: go1.26.9 linux/amd64, in-memory test backends.
@@ -107,20 +105,15 @@ the collector and reducer packages that call it.
   `verify-fact-kind-registry.sh`, `verify-contracttest.sh` all exit 0, and the
   regenerated registry outputs are byte-identical (no diff).
 - Detector follow-through: the `internal/mcp` kind-consumer gate's
-  `facts.`-only matchers (`factsPackageIdentRefPattern`,
-  `factsSelectorWireKind`) now also accept this batch's `docs.` and
+  `facts.`-only matchers (`factsPackageIdentRefPattern`, `factsSelectorWireKind`) now also accept this batch's `docs.` and
   `factsdocs.` spellings; identifiers still resolve through the leaf-owned
   const table, so unknown spellings match nothing. `TestEveryRegistryKindHasConsumerOrDisclosure`
   passes.
-- Ratchet follow-through: `TestContractEncodeAdoptionRatchet` (in
-  `internal/collector`, outside the caller set) matches encoder calls by
+- Ratchet follow-through: `TestContractEncodeAdoptionRatchet` (in `internal/collector`, outside the caller set) matches encoder calls by
   bare name, so its eight expected `EncodeDocumentation*` names now use
   the canonical `Encode*` spellings the migrated call sites carry. The
   test passes; no encoder behavior changes.
 - Telemetry/status evidence: no new metric, span, or log; the deleted
   aliases emitted none.
-- Why safe: compiler-checked retarget across 115 files (893 qualified
-  refs, plus the bare-name ratchet expectations); the RED run (`go build`
-  failing on the undefined `Documentation*` names with the compat file
-  deleted) proves the surface is gone, and the GREEN run proves every
+- Why safe: compiler-checked retarget across 115 files (893 qualified, plus the bare-name ratchet expectations); the RED run (`go build` failing on the undefined `Documentation*` names with the compat file deleted) proves the surface is gone, and the GREEN run proves every
   former caller resolves to the same value.

@@ -1,13 +1,12 @@
 # internal/storage/postgres/gcp/iam/readmodel
 
-Writer for `gcp_iam_bindings_current` (migration 502, #12262): the current
+Writer for `gcp_iam_bindings_current` (migration 502): the current
 GCP IAM policy bindings of one GCP collector scope.
 
 ## Rows and keys
 
 One row per `gcp_iam_policy_observation` fact, keyed by
-`(scope_id, binding_key)`. `KeyFor(full_resource_name, asset_type, role,
-condition_fingerprint)` hashes the collector's own stable-key inputs, length
+`(scope_id, binding_key)`. `KeyFor(full_resource_name, asset_type, role, condition_fingerprint)` hashes the collector's own stable-key inputs, length
 prefixed, so:
 
 - one resource with many roles is one row per role (no aggregation);
@@ -25,7 +24,7 @@ member count either, because the collector truncates large member lists.
   advisory lock on `(gcp_iam_bindings_current, scope)`, superseded-generation
   skip, batched fenced upserts, fenced tombstone deletes, then the snapshot
   prune when `Write.Snapshot` is set.
-- Fence: the #12769 generation-aware rule (see
+- Fence: the generation-aware rule (
   [`fenced`](../../../fenced/README.md)); each binding binds its own fact's
   generation.
 - Prune: only for a complete snapshot. The reducer leaves `Snapshot` nil when
@@ -40,8 +39,7 @@ member count either, because the collector truncates large member lists.
 ## Privacy invariant
 
 `members` holds only `member_class` and `member_fingerprint` pairs.
-`member_principals` holds only non-personal principals (service accounts,
-principal sets, special groups). `PersonalPrincipal` matches `user:` and
+`member_principals` holds only non-personal principals (service accounts, principal sets, special groups). `PersonalPrincipal` matches `user:` and
 `group:`, case-insensitive and behind any `deleted:` prefix. `Replace`
 rejects a write that carries one before any SQL runs. The reducer filters and
 counts such principals first, so this check is defense in depth.

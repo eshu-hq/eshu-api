@@ -3,7 +3,7 @@
 ## Purpose
 
 `searchdecay` defines bounded decay scoring for selected non-canonical evidence
-used in search and retrieval ranking. It gives issue #418 a testable contract
+used in search and retrieval ranking. It gives a testable contract
 before retrieval adapters, API/MCP surfaces, or runtime telemetry exporters use
 decay scores.
 

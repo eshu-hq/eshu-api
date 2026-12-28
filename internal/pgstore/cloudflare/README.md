@@ -7,8 +7,7 @@ AWS ALB listeners/rules, and AWS security group rules from `fact_records` for
 ## Exported Surface
 
 - `OriginCandidateStore` — `LoadOriginCandidates(ctx)` executes bounded
-  two-step queries over committed active AWS (`aws_elbv2_load_balancer`,
-  `aws_elb_load_balancer`, `aws_cloudfront_distribution`) and GCP
+  two-step queries over committed active AWS (`aws_elbv2_load_balancer`, `aws_elb_load_balancer`, `aws_cloudfront_distribution`) and GCP
   (`compute.googleapis.com/ForwardingRule`, `compute.googleapis.com/GlobalForwardingRule`)
   origin endpoints, followed by targeted `aws_elbv2_listener`, ingress-only
   `aws_security_group_rule` / non-egress `aws_ec2_security_group_rule`, and
@@ -16,9 +15,8 @@ AWS ALB listeners/rules, and AWS security group rules from `fact_records` for
 - `OriginCandidateSet`, `OriginCandidateFacts` & `OriginCandidateFact` — typed
   immutable result holding loaded candidate rows plus `Truncated`,
   `CandidatesTruncated` (Step 1 origin candidate `LIMIT MaxRows+1` overflow),
-  and `SecurityEvidenceTruncated` (Step 2 listener, ingress SG rule, or
-  listener rule `LIMIT MaxRows+1` overflow). `Facts` is read with `Len()` and
-  `All()` (which yields copies); `Payload` is the JSON text as a `string`.
+  and `SecurityEvidenceTruncated` (Step 2 listener, ingress SG rule, or listener rule `LIMIT MaxRows+1` overflow). `Facts` is read with `Len` and
+  `All` (which yields copies); `Payload` is the JSON text as a `string`.
   `NewOriginCandidateFacts` copies its input into such a list.
 
 ## Invariants
@@ -37,7 +35,7 @@ AWS ALB listeners/rules, and AWS security group rules from `fact_records` for
   and `cloudflare.load_origin_listener_rules`.
 - `OriginCandidateStore` caches one immutable `OriginCandidateSet` snapshot per
   effective `MaxRows` limit for `CacheTTL` (default `DefaultOriginCandidateCacheTTL = 30s`;
-  `CacheTTL < 0` disables caching and `InvalidateCache()` drops cached snapshots
+  `CacheTTL < 0` disables caching and `InvalidateCache` drops cached snapshots
   and blocks stale in-flight repopulation). A hit returns that snapshot without
   copying it, so its only cost is the watermark read. Keep every field of
   `OriginCandidateFact` a string or `time.Time`: a slice, map, or pointer field

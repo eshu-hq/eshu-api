@@ -2,7 +2,7 @@
 
 Versioned admission-contract port for the SupplyChain family reads
 the supply-chain endpoints admit through the family-owned reader
-ports (Refs `eshu-hq/eshu#9669`, D6). Canonical reads persist through
+ports (D6). Canonical reads persist through
 explicit core-owned admission contracts: `eshu-api` keeps the HTTP
 shape and calls this versioned port, which the core-owned Postgres
 stores satisfy. `eshu-api` never takes a direct table handle.
@@ -51,20 +51,13 @@ bargain for through it.
 
 ## Native termination (D6)
 
-The 17 SupplyChain read GETs (advisory catalog and evidence,
-container-image identities plus aggregates, impact findings plus
-aggregates, impact explain, SBOM-attestation attachments plus
-aggregates, security-alert reconciliations plus aggregates, the
-vulnerability detail, and the static vulnerability-scanner contract)
-terminate natively since the D6 lane (`api/d6_wave.go`, family
-`supply_chain`): explicit gated routes ahead of the relay, the
+The 17 SupplyChain read GETs (advisory catalog and evidence, container-image identities plus aggregates, impact findings plus aggregates, impact explain, SBOM-attestation attachments plus aggregates, security-alert reconciliations plus aggregates, the vulnerability detail, and the static vulnerability-scanner contract)
+terminate natively since the D6 lane (`api/d6_wave.go`, family `supply_chain`): explicit gated routes ahead of the relay, the
 shared-key family authorizer, byte-parity dispatch/conformance proof
 vs the relayed reference — including suppression-state filtering
-cases (`suppression_state`, `include_suppressed`,
-`provider_state`, `reconciliation_status`) per the Decision 2 proof
+cases (`suppression_state`, `include_suppressed`, `provider_state`, `reconciliation_status`) per the Decision 2 proof
 obligation — and the byte-identical spec fragments
-(`openapi/paths/supply/chain/*.go`, gated by
-`scripts/check-parity.sh`). See
+(`openapi/paths/supply/chain/*.go`, gated by `scripts/check-parity.sh`).
 `contracts/d6-status-supplychain.md` for the termination record and
 rollback. The suppressions mutation row stays out: it is the
 Never-satellite survivor via SuppressionAdmission (already pinned),
@@ -75,6 +68,5 @@ not a read port.
 `TestSupplyChainReadAdmissionContractIsVersioned` pins the version
 and the frozen method set. A renamed, added, removed, or re-signed
 method fails the frozen test until the list is deliberately updated;
-bump `SupplyChainReadAdmissionContractVersion` alongside (manually —
-the bump is convention, the frozen list is the enforcement), and this
+bump `SupplyChainReadAdmissionContractVersion` alongside (manually — the bump is convention, the frozen list is the enforcement), and this
 repository records the new pin before consuming it.

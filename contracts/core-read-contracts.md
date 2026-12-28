@@ -1,7 +1,6 @@
 # Core read contracts
 
-Versioned read-contract set the API surface consumes (Refs
-`eshu-hq/eshu#8872`). Read runtimes display core truth; they never take
+Versioned read-contract set the API surface consumes. Read runtimes display core truth; they never take
 direct table or queue handles.
 
 ## Version

@@ -1,10 +1,7 @@
 # SAML login admission contract
 
 Versioned admission-contract port for SAML login
-(`GET /api/v0/auth/saml/providers/{provider_id}/metadata`,
-`GET /api/v0/auth/saml/providers/{provider_id}/login`,
-`POST /api/v0/auth/saml/providers/{provider_id}/acs`) (Refs
-`eshu-hq/eshu#8872`). The API handler keeps the HTTP shape below and
+(`GET /api/v0/auth/saml/providers/{provider_id}/metadata`, `GET /api/v0/auth/saml/providers/{provider_id}/login`, `POST /api/v0/auth/saml/providers/{provider_id}/acs`). The API handler keeps the HTTP shape below and
 calls this port; the core-owned Postgres implementation satisfies it.
 `eshu-api` never takes a direct table handle.
 
@@ -18,16 +15,13 @@ type SAMLLoginAdmission = SAMLStore
 
 The line is vendored verbatim in
 `contracts/upstream/saml-login-wire-shapes.txt`, with the surrounding
-contract comment, the `SAMLStore` port (5 methods:
-`GetSAMLProvider`, `CreateSAMLRequest`, `ConsumeSAMLRequest`,
-`ReserveSAMLReplay`, `ResolveSAMLPrincipal`), and the route
+contract comment, the `SAMLStore` port (5 methods: `GetSAMLProvider`, `CreateSAMLRequest`, `ConsumeSAMLRequest`, `ReserveSAMLReplay`, `ResolveSAMLPrincipal`), and the route
 registration. The frozen method set is `frozenSAMLLoginAdmission` in
 `contracts/upstream/saml_login_admission_contract_test.go`.
 
 Out of contract by design: the optional `SAMLProviderIDLister` is not
 part of v0 — a dest client implementing only the 5 aliased methods
-silently drops runtime provider discovery (`RegisteredProviderIDs`
-returns nil). Sessions, the assertion verifier, and the sign-in policy
+silently drops runtime provider discovery (`RegisteredProviderIDs` returns nil). Sessions, the assertion verifier, and the sign-in policy
 reader stay wired alongside the store; session issuance belongs to the
 BrowserSessions family's own seam, not this contract.
 
@@ -51,6 +45,5 @@ verbatim in `contracts/upstream/saml-login-wire-shapes.txt`:
 `TestSAMLLoginAdmissionContractIsVersioned` pins the version and the
 frozen method set. A renamed, added, removed, or re-signed method fails
 the frozen test until the list is deliberately updated; bump
-`SAMLLoginAdmissionContractVersion` alongside (manually — the bump is
-convention, the frozen list is the enforcement), and this repository
+`SAMLLoginAdmissionContractVersion` alongside (manually — the bump is convention, the frozen list is the enforcement), and this repository
 records the new pin before consuming it.

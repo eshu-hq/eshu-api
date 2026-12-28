@@ -45,33 +45,30 @@ constructing any adapter:
 ## EndpointProfileID-as-base-URL convention
 
 `profile.EndpointProfileID` is treated as a base URL override. The transport
-appends the provider-specific path suffix (`/v1/messages` or
-`/v1/chat/completions`). When `EndpointProfileID` is empty:
+appends the provider-specific path suffix (`/v1/messages` or `/v1/chat/completions`). When `EndpointProfileID` is empty:
 
-| Provider kind       | Factory behaviour                                      |
+| Provider kind | Factory behaviour |
 |---------------------|--------------------------------------------------------|
-| `anthropic`         | Defaults to `https://api.anthropic.com`               |
-| `bedrock`           | Requires an explicit endpoint; error if absent         |
-| `minimax`           | Defaults to `https://api.minimax.io`                   |
-| `deepseek`          | Defaults to `https://api.deepseek.com`                 |
-| `openai_compatible` | Error: `endpoint_profile_id` is required               |
-| `gemini`            | Error: `endpoint_profile_id` is required               |
-| `azure_openai`      | Error: `endpoint_profile_id` is required               |
-| `ollama`            | Error: `endpoint_profile_id` is required               |
-| `internal_gateway`  | Error: `endpoint_profile_id` is required               |
+| `anthropic` | Defaults to `https://api.anthropic.com` |
+| `bedrock` | Requires an explicit endpoint; error if absent |
+| `minimax` | Defaults to `https://api.minimax.io` |
+| `deepseek` | Defaults to `https://api.deepseek.com` |
+| `openai_compatible` | Error: `endpoint_profile_id` is required |
+| `gemini` | Error: `endpoint_profile_id` is required |
+| `azure_openai` | Error: `endpoint_profile_id` is required |
+| `ollama` | Error: `endpoint_profile_id` is required |
+| `internal_gateway` | Error: `endpoint_profile_id` is required |
 
 ## Leak-free invariant
 
 The transport (`transport.go`) wraps every non-2xx response into a
-`ProviderError` value that contains only the HTTP status code (never the
-response body). Prompt content, tool arguments, and credential material
+`ProviderError` value that contains only the HTTP status code (never the response body). Prompt content, tool arguments, and credential material
 are never included in returned errors.
 
 ## How to add a new provider kind
 
 1. Add the kind constant to `go/internal/semanticprofile/config.go`.
-2. Determine which adapter family the provider belongs to (Anthropic wire shape
-   vs. OpenAI-compatible).
+2. Determine which adapter family the provider belongs to (Anthropic wire shape vs. OpenAI-compatible).
 3. Extend the `switch` in `NewAdapter` (`factory.go`) with a new `case` branch.
    Supply a documented default base URL when the provider has a stable public
    endpoint, or require `EndpointProfileID` and return an error when empty.

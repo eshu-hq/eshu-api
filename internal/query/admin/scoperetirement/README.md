@@ -2,7 +2,7 @@
 
 Serves `POST /api/v0/admin/scope-retirements` and
 `GET /api/v0/admin/scope-retirements/{id}` for operator-driven retirement of
-orphaned non-repository standalone collector scopes (#12770).
+orphaned non-repository standalone collector scopes.
 
 ## Ownership
 
@@ -13,8 +13,7 @@ orphaned non-repository standalone collector scopes (#12770).
   Postgres row counts with optional read-only Neo4j counts via `GraphQuery`.
 - Runs transactional mark-and-fence via `Store.FenceScopes` when
   `dry_run=false` and returns `202 Accepted`; never writes to Neo4j.
-- Serves read-only progress readback (including `attempt_count` and
-  `last_error_class`) at `GET /api/v0/admin/scope-retirements/{id}`.
+- Serves read-only progress readback (including `attempt_count` and `last_error_class`) at `GET /api/v0/admin/scope-retirements/{id}`.
 
 ## Dependencies
 
@@ -27,8 +26,7 @@ orphaned non-repository standalone collector scopes (#12770).
 
 ## Telemetry
 
-Records governance audit events (`EventTypeAdminRetirementAction`,
-`ScopeClassCollectorKind`) with hash-only scope, reason, idempotency key, and
+Records governance audit events (`EventTypeAdminRetirementAction`, `ScopeClassCollectorKind`) with hash-only scope, reason, idempotency key, and
 actor identifiers. Server failures record errors on request spans and return
 fixed client-facing messages.
 

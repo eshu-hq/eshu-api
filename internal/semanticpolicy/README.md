@@ -75,6 +75,5 @@ handles.
 
 ## Related docs
 
-- #1758
 - `docs/public/reference/environment-runtime-storage.md`
 - `docs/public/reference/telemetry/index.md`

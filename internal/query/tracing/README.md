@@ -6,7 +6,7 @@ Starts the per-route tracing span for query HTTP reads and tags it with the
 attributes an operator triages on, and owns the shared answer a query route
 gives when a server-side read fails. No routing, no handler logic, no storage.
 
-This package was `go/internal/query/queryspan` until #6818 moved it here and
+This package was `go/internal/query/queryspan` until moved it here and
 dropped the `query` prefix from the package name.
 
 ## Ownership boundary
@@ -23,19 +23,16 @@ failure message and decides the call order around the helpers.
 `WriteServerFailure`, `ServerFailureEnvelope`, `ClientCanceled`, and
 `ClientCanceledEvent`, described in [doc.go](doc.go). `StartHybridRerankSpan`,
 the `HybridRerankTool*` values, and the `HybridRerankAttr*` keys form the
-in-request hybrid re-rank stage span (#7746).
+in-request hybrid re-rank stage span.
 
 ## Dependencies
 
-`go.opentelemetry.io/otel` (plus `otel/attribute`, `otel/codes`, and
-`otel/trace`), `go/internal/telemetry` for the shared service-namespace
+`go.opentelemetry.io/otel` (plus `otel/attribute`, `otel/codes`, and `otel/trace`), `go/internal/telemetry` for the shared service-namespace
 attribute, and `go/internal/query/querycontract` for HTTP error mapping,
 `IsSnapshotExportRefused`, the error writer, the error envelope, and
 `StatusClientClosedRequest`. It deliberately does not live in `querycontract`,
 which carries no direct OpenTelemetry or runtime-tracer dependency and keeps
-span creation and span marking in `internal/query/tracing` (even though
-`querycontract`'s pre-existing `internal/storage/cypher` import still pulls
-OpenTelemetry into the transitive build closure).
+span creation and span marking in `internal/query/tracing` (even though `querycontract`'s pre-existing `internal/storage/cypher` import still pulls OpenTelemetry into the transitive build closure).
 
 ## Telemetry
 
@@ -47,8 +44,7 @@ match on. The row in
 `docs/internal/observability/telemetry-coverage.md` points at `handler.go`.
 
 `StartHybridRerankSpan` starts the `query.hybrid_rerank` stage span as a child
-of the request span. It carries `search.rerank.tool` (a closed set:
-`find_code`, `search_entity_content`, `search_file_content`),
+of the request span. It carries `search.rerank.tool` (a closed set: `find_code`, `search_entity_content`, `search_file_content`),
 `search.rerank.rows` (at most one 200-row page), and `search.rerank.applied`,
 set when the caller finishes the span. The code and content rankers call it;
 its row in `docs/internal/observability/telemetry-coverage.md` points at
@@ -58,7 +54,7 @@ its row in `docs/internal/observability/telemetry-coverage.md` points at
 mapping to `querycontract.WriteGraphReadError` and marks the span in the
 request context with `Error` status (plus `RecordError`) when
 `querycontract.IsSnapshotExportRefused` reports a shared-snapshot export
-refusal (#7957, #12136).
+refusal.
 
 `WriteServerFailure` and `ServerFailureEnvelope` mark the span already in the
 request context; they start no span. A server fault adds the standard

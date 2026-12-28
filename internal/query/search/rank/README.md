@@ -1,7 +1,7 @@
 # rank
 
 Stateless relevance walk over a bounded search window for `find_code` and
-`search_entity_content` (#7746). Read `doc.go` for the contract.
+`search_entity_content`. Read `doc.go` for the contract.
 
 ## Where it sits
 
@@ -26,7 +26,7 @@ the page, and mints the next cursor.
 | `rank_walk.lane` | response | `graph` or `content`: the lane page 1 picked. |
 | `rank_walk.order` | response | `graph_name`, `hybrid`, or `lexical`. |
 | `rank_walk.ranked` | response | True only for `hybrid`. |
-| `rank_walk.page_cursor` | response | Cursor this page was served from. |
+| `rank_walk.page_cursor` | response | Cursor this page was served. |
 | `rank_walk.next_cursor` | response | Resumes after this page; absent at the window end. |
 | `rank_walk.position` | response | Rows served by the walk through this page. |
 | `rank_walk.window_rows` | response | Walkable rows in the window (at most 200). |
@@ -48,7 +48,7 @@ scorer reads full stored bodies, so the cost grows with body size:
 about 18.8 ms and 23.7 MB with 3 KB bodies, and 23.7 ms and 31.6 MB with
 4,090-byte bodies, on linux/arm64. The walk work alone, all a `graph_name` or
 `lexical` page pays, is about 0.9 ms and 2.5 MB. Bounding the scoring input
-is a possible follow-up. See (#7746).
+is a possible follow-up..
 
 ## Telemetry
 

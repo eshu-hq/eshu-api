@@ -9,8 +9,8 @@ relationship builder in `internal/query`, the deployment trace in
 `internal/query/impact`, the GitOps helpers in `internal/query/impact/deployment`,
 and the port fake in `internal/query/testutil/content`. Before the move they
 reached one implementation in `querycontract` through a set of unexported
-wrappers on package `query`, added for #6060 compatibility and deleted with
-this move. #6642 retires aliases, so the implementation now has a name callers
+wrappers on package `query`, added for compatibility and deleted with
+this move. retires aliases, so the implementation now has a name callers
 use directly.
 
 Keeping one implementation is the point. Namespace equality gates matching, so
@@ -39,8 +39,7 @@ The console test asserts the string on the wire
 (`expect(selectsEdge?.evidence).toContain("reason: k8s_service_name_namespace")`),
 so changing a value breaks a TypeScript test, not only Go ones.
 `docs/public/languages/kubernetes.md` documents the SELECTS capability and
-states the fallback rule ("a known selector is authoritative and never falls
-back, even on a name/namespace coincidence") but does not quote the strings. So
+states the fallback rule ("a known selector is authoritative and never falls back, even on a name/namespace coincidence") but does not quote the strings. So
 a behaviour change needs that page read; a rename does not.
 
 ## Mixed vintage

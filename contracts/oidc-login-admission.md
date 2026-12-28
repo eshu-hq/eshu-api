@@ -1,8 +1,7 @@
 # OIDC login admission contract
 
 Versioned admission-contract port for OIDC login
-(`GET /api/v0/auth/oidc/login`, `GET /api/v0/auth/oidc/callback`) (Refs
-`eshu-hq/eshu#8872`). The API handler keeps the HTTP shape below and
+(`GET /api/v0/auth/oidc/login`, `GET /api/v0/auth/oidc/callback`). The API handler keeps the HTTP shape below and
 calls this port; the core-owned Service implementation satisfies it.
 `eshu-api` never takes a direct table handle.
 
@@ -16,8 +15,7 @@ type OIDCLoginAdmission = OIDCLoginService
 
 The line is vendored verbatim in
 `contracts/upstream/oidc-login-wire-shapes.txt`, with the surrounding
-contract comment, the `OIDCLoginService` port (2 methods:
-`StartOIDCLogin`, `CompleteOIDCLogin`), the start/complete
+contract comment, the `OIDCLoginService` port (2 methods: `StartOIDCLogin`, `CompleteOIDCLogin`), the start/complete
 request/response shapes, and the route registration. The frozen method
 set is `frozenOIDCLoginAdmission` in
 `contracts/upstream/oidc_login_admission_contract_test.go`.
@@ -40,8 +38,7 @@ verbatim in `contracts/upstream/oidc-login-wire-shapes.txt`:
   context with the provider subject id, hashed group claims, and proof
   timestamp.
 - Failure modes fail closed without leaking provider or claim details:
-  503 when the service is unconfigured (nil service unwraps to a nil
-  port, never a value adapter wrapping nil), 500 with the cause on the
+  503 when the service is unconfigured (nil service unwraps to a nil port, never a value adapter wrapping nil), 500 with the cause on the
   request span only.
 - OIDC login activates from an env config file or explicit enablement
   for DB-only provider registration; a missing database fails the
@@ -53,6 +50,5 @@ verbatim in `contracts/upstream/oidc-login-wire-shapes.txt`:
 frozen method set; the wiring identity test pins the exact injected
 port. A renamed, added, removed, or re-signed method fails the frozen
 test until the list is deliberately updated; bump
-`OIDCLoginAdmissionContractVersion` alongside (manually — the bump is
-convention, the frozen list is the enforcement), and this repository
+`OIDCLoginAdmissionContractVersion` alongside (manually — the bump is convention, the frozen list is the enforcement), and this repository
 records the new pin before consuming it.

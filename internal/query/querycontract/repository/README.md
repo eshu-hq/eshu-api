@@ -21,13 +21,9 @@ and callers that import both spell this leaf `repositorycontract`.
 
 ## Dependencies
 
-Inbound: 51 files spell this leaf's qualifier (25 in the repository handler
-family, 10 in query root, 5 in service, 3 each in testutil/content, entity,
-and deadcode, 2 in readmodel), plus the four query-root aliases
-(`RepositoryRef`, `RepoRef`, `RepositoryReadModelSummary`,
-`RepositoryRelationshipReadModel`) that keep the pre-move `query.X`
-spellings compiling. Outbound: `querycontract` only (`ContentStore`,
-`StringVal`, `BoolVal`, `MapSliceValue`). The parent never imports this
+Inbound: 51 files spell this leaf's qualifier (25 in the repository handler family, 10 in query root, 5 in service, 3 each in testutil/content, entity, and deadcode, 2 in readmodel), plus the four query-root aliases
+(`RepositoryRef`, `RepoRef`, `RepositoryReadModelSummary`, `RepositoryRelationshipReadModel`) that keep the pre-move `query.X`
+spellings compiling. Outbound: `querycontract` only (`ContentStore`, `StringVal`, `BoolVal`, `MapSliceValue`). The parent never imports this
 leaf.
 
 ## Telemetry

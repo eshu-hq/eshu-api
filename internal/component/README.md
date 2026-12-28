@@ -85,11 +85,10 @@ The CLI in `go/cmd/eshu` calls this package for `eshu component inspect`,
 - `ActivationRuntimeFile` and `LoadActivationRuntimeFile` read an activation
   config file once for the coordinator, without exposing the file path in read
   errors: the `host` block, the optional top-level
-  `scan_interval` string (trimmed, uninterpreted; the coordinator validates it,
-  #12470), and the activation's `config` block, which `ConfigJSON` re-encodes as one JSON object the way the worker
+  `scan_interval` string (trimmed, uninterpreted; the coordinator validates it), and the activation's `config` block, which `ConfigJSON` re-encodes as one JSON object the way the worker
   decodes it (a YAML mapping into `map[string]any`). The block stays opaque
   here; a non-mapping block is an error only when `ConfigJSON` is called, so a
-  caller that reads `host` alone behaves as before (#9311).
+  caller that reads `host` alone behaves as before.
 - `Error`, `ErrorCode`, and `ErrorSummary` carry stable operator-facing error
   classes, including installed fact-kind ownership conflicts, without embedding
   private filesystem paths in their messages.
@@ -104,8 +103,7 @@ The CLI in `go/cmd/eshu` calls this package for `eshu component inspect`,
 - Installed does not mean enabled. Enabled does not mean claim-capable.
 - Trust policy fails closed when provenance cannot be verified. Revocation wins
   over otherwise compatible or allowlisted packages.
-- Manifest identifiers (`metadata.id`, `metadata.publisher`, collector kinds,
-  fact kinds) are rejected when padded with whitespace, never trimmed. Policy, registry
+- Manifest identifiers (`metadata.id`, `metadata.publisher`, collector kinds, fact kinds) are rejected when padded with whitespace, never trimmed. Policy, registry
   keys, grants, and signed provenance all compare the stored bytes, so a
   trimmed load would let a revoke entry miss the package it names.
 - `Enable` and `PlanEnable` hold the component ID, `instance_id`, and `mode`
@@ -141,13 +139,10 @@ The CLI in `go/cmd/eshu` calls this package for `eshu component inspect`,
   versions must be disabled before their manifest content can change.
 - Readback derives manifest paths from the component home, ID, and version. It
   does not trust `manifest_path` values stored in `registry.json`.
-- Producer-grant decisions (#6726) are reported through the optional
+- Producer-grant decisions are reported through the optional
   `GrantObserver` (`Registry.WithGrantObserver`) at install, readback, and
-  enable, and by `LoadInstalledManifestForActivation` (the loader a caller
-  that is about to run the component uses; `LoadInstalledManifest` stays
-  silent), once per core-owned fact family, and `ClassifyEmission` names the
-  closed deny reason (`no_matching_grant`, `revoked`, `expired`,
-  `scope_mismatch`, `schema_not_covered`; the host adds `grants_unreadable`).
+  enable, and by `LoadInstalledManifestForActivation` (the loader a caller that is about to run the component uses; `LoadInstalledManifest` stays silent), once per core-owned fact family, and `ClassifyEmission` names the
+  closed deny reason (`no_matching_grant`, `revoked`, `expired`, `scope_mismatch`, `schema_not_covered`; the host adds `grants_unreadable`).
   Only the candidate component is reported at enable, `PlanEnable` reports
   nothing, and observation never changes the fail-closed admission result. The
   package imports no telemetry; the extension host's `GrantTelemetry` adapts

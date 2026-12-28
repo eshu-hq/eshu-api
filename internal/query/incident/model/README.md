@@ -19,8 +19,6 @@ so wiring and callers outside the family are untouched.
 
 ## Move evidence
 
-This package moved here verbatim from the query root (`incident_context_types.go`,
-`incident_context_model.go`, plus the answer-metadata helper from
-`answer_metadata_alias.go` whose only caller is the response assembly);
+This package moved here verbatim from the query root (`incident_context_types.go`, `incident_context_model.go`, plus the answer-metadata helper from `answer_metadata_alias.go` whose only caller is the response assembly);
 only the package clause, the `querycontract` import, and the
 `incident_`→destuttered renames (`Capability`, `MissingEdge`) changed.

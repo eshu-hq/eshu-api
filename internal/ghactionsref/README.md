@@ -4,25 +4,22 @@
 
 `ghactionsref` is the single implementation of GitHub Actions `uses:`
 reference splitting, edge-target slug detection, and full-commit-SHA pin
-classification. Issue #5372 exposes the GitHub Actions action/workflow `@ref`
+classification. exposes the GitHub Actions action/workflow `@ref`
 as a normalized pin signal (`ref_value` + `ref_pinned`) on the
 deployment-evidence artifact surface instead of leaving it unstructured
-inside `matched_value`. Issue #5526 consolidates the shape-specific
+inside `matched_value`. consolidates the shape-specific
 owner/repo (or in-repo path) slug detectors that had independently
 reimplemented `@`-index logic once per package. Two independent call sites
 need to agree on exactly how a ref splits, exactly which owner/repo a `uses:`
 value resolves to, and exactly which refs count as pinned: the
-reducer/graph-projection path (`go/internal/relationships`,
-`go/internal/reducer`, `go/internal/storage/cypher`) and the query/read-model
+reducer/graph-projection path (`go/internal/relationships`, `go/internal/reducer`, `go/internal/storage/cypher`) and the query/read-model
 path (`go/internal/query`). This package is the one place that logic lives so
 the two paths cannot re-diverge.
 
 ## Ownership boundary
 
 Owns `Parse` (ref-string splitting), `ReusableWorkflowRepo`, `ActionRepo`,
-and `LocalReusableWorkflowPath` (edge-target slug detection per `uses:`
-shape), `Pinned` (full-hex classification), and `IsWorkflowPath` (the
-canonical `.github/workflows/<name>.yml`/`.yaml` path gate). Nothing else. It
+and `LocalReusableWorkflowPath` (edge-target slug detection per `uses:` shape), `Pinned` (full-hex classification), and `IsWorkflowPath` (the canonical `.github/workflows/<name>.yml`/`.yaml` path gate). Nothing else. It
 has no knowledge of evidence facts, graph nodes, Postgres rows, or HTTP/MCP
 response shapes -- those stay owned by the packages that call in.
 
@@ -56,7 +53,7 @@ response shapes -- those stay owned by the packages that call in.
   with a non-empty `<name>`. `false` for a nested subdirectory, a path that
   merely contains the `workflows` segment as a substring, a non-YAML suffix,
   or a bare extension with no basename (`.github/workflows/.yml`). Issue
-  #5568's single exact-path gate, shared by `go/internal/content/shape`'s
+   single exact-path gate, shared by `go/internal/content/shape`'s
   content-entity identity gate and `go/internal/query`'s content-relationship
   classifier so the two packages' workflow-path contracts cannot drift.
 
@@ -81,23 +78,21 @@ response fields own their own telemetry.
 ## Gotchas / invariants
 
 - `Pinned` deliberately does not classify branch vs. tag. Both are ref strings
-  that Eshu's static extraction cannot statically distinguish (resolving which
-  one a name refers to requires calling GitHub), and a tag is mutable
+  that Eshu's static extraction cannot statically distinguish (resolving which one a name refers to requires calling GitHub), and a tag is mutable
   regardless of which one it is. Full-commit-SHA immutability is the only
   claim this package makes. Do not add a `ref_kind` classification without
-  re-reading issue #5372's rationale first.
+  re-reading rationale first.
 - An abbreviated/short SHA (fewer than 40 hex characters) is conservatively
-  `Pinned() == false`, not `true`. A short SHA is not guaranteed unique and
+  `Pinned == false`, not `true`. A short SHA is not guaranteed unique and
   can be reassigned across a mirror or fork; treating it as pinned would
   fabricate a safety guarantee the string does not prove.
 - `Parse` on a value with no `@` segment returns an empty `refValue`, not a
   fabricated one. Local `./` reusable workflows and Docker actions have no
   ref at all -- callers must omit `ref_value`/`ref_pinned` entirely for those,
   never default them.
-- `ActionRepo` keeps a preserved-on-purpose quirk from issue #5526's
+- `ActionRepo` keeps a preserved-on-purpose quirk
   consolidation: for a plain two-segment `owner/repo@ref` action reference it
-  does NOT strip `@ref` from its return value (`go/internal/relationships`'s
-  pre-#5526 behavior, unchanged so the refactor stays behavior-preserving).
+  does NOT strip `@ref` from its return value (`go/internal/relationships`'s earlier behavior, unchanged so the refactor stays behavior-preserving).
   `go/internal/query`'s caller re-splits the result through `Parse` to get a
   clean slug; `go/internal/relationships`'s caller relies on downstream
   catalog matching being tolerant of the suffix. Do not "fix" this without

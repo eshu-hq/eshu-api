@@ -9,33 +9,26 @@ rows -- no graph access, no store reads, no network.
 
 - `code_dead_code_candidate_schedule.go` -- `DeadCodeCandidateSchedule`
   round-robins candidate labels under one shared row ceiling
-  (`DeadCodeCandidateQueryLimit` fans the display limit out to the
-  per-label page budget, `DeadCodeCandidateScanLimit` scales it to the
-  multi-label ceiling). Sparse labels retire after their first short
+  (`DeadCodeCandidateQueryLimit` fans the display limit out to the per-label page budget, `DeadCodeCandidateScanLimit` scales it to the multi-label ceiling). Sparse labels retire after their first short
   page; saturated labels keep taking turns, so later labels stay fair
   without multiplying downstream hydration and reachability work.
 - `code_relationship_story_centrality.go` -- `RelationshipStoryRankByCentrality`
-  stamps each row with its bounded centrality (the neighbor's degree
-  within the resolved result set) and stably reorders rows by it, so the
+  stamps each row with its bounded centrality (the neighbor's degree within the resolved result set) and stably reorders rows by it, so the
   most-connected neighbors survive a small limit or token budget.
 - `code_relationship_story_budget.go` -- `RelationshipStoryApplyTokenBudget`
   trims rows in place to the request's `token_budget`, returning an
-  accounting map (`limit`, `estimated_tokens`, `truncated`, `dropped`,
-  plus narrowing `guidance` when rows were cut).
+  accounting map (`limit`, `estimated_tokens`, `truncated`, `dropped`, plus narrowing `guidance` when rows were cut).
 
 ## Ownership boundary
 
 This package owns the schedule type and its methods, the scan-bound
-constants (`DeadCodeDefaultLimit`, `DeadCodeCandidateQuery{Min,Max}`, plus
-the leaf-private multiplier and scan-multiple only the limit shapers
-read), the candidate page query value and its content-store port
+constants (`DeadCodeDefaultLimit`, `DeadCodeCandidateQuery{Min,Max}`, plus the leaf-private multiplier and scan-multiple only the limit shapers read), the candidate page query value and its content-store port
 (`DeadCodeCandidateQuery`, `DeadCodeCandidateContentStore`), the page
 value dealt by the schedule (`DeadCodeCandidatePage`), and the story
 shapers listed above.
 
 Root package `query` keeps the dead-code handlers and readers
-(`code_dead_code.go`, `code_dead_code_scan.go`,
-`code_dead_code_investigation.go`, `code_dead_code_cross_repo.go`), the
+(`code_dead_code.go`, `code_dead_code_scan.go`, `code_dead_code_investigation.go`, `code_dead_code_cross_repo.go`), the
 relationship-story handler (`code_relationship_story.go`), the lane-B
 content reader (`content_reader_dead_code_candidates.go`), and the
 compatibility aliases (`family_code_shim_shaping.go`). Root owns the
@@ -54,17 +47,11 @@ widen a scan across tenants.
 
 ## Exported surface
 
-Every export names a staying root caller. In brief: the schedule (`DeadCodeCandidateSchedule`
-plus `NewDeadCodeCandidateSchedule`, `NextPage`, `Record`,
-`CandidateScanTruncated`, and the `DeadCodeCandidatePage` value the
-staying readers deal and settle opaquely); the candidate page contract
-(`DeadCodeCandidateQuery`, `DeadCodeCandidateContentStore`,
-`DeadCodeCandidateQueryLimit`, `DeadCodeCandidateScanLimit`, and the
-three scan-bound constants staying code still names); and the story
-shapers (`RelationshipStoryApplyTokenBudget`,
-`RelationshipStoryRankByCentrality`, `RelationshipStoryRankBasis`). The
+Every export names a staying root caller. In brief: the schedule (`DeadCodeCandidateSchedule` plus `NewDeadCodeCandidateSchedule`, `NextPage`, `Record`, `CandidateScanTruncated`, and the `DeadCodeCandidatePage` value the staying readers deal and settle opaquely); the candidate page contract
+(`DeadCodeCandidateQuery`, `DeadCodeCandidateContentStore`, `DeadCodeCandidateQueryLimit`, `DeadCodeCandidateScanLimit`, and the three scan-bound constants staying code still names); and the story
+shapers (`RelationshipStoryApplyTokenBudget`, `RelationshipStoryRankByCentrality`, `RelationshipStoryRankBasis`). The
 multiplier, the scan-multiple, and the guidance/neighbor/centrality
-readers stay leaf-private -- only the exported shapers call them. See
+readers stay leaf-private -- only the exported shapers call them.
 `doc.go` for the godoc-rendered contract.
 
 ## Dependencies
@@ -85,7 +72,7 @@ emit no spans, metrics, or logs. Operators keep using the existing
 dead-code and relationship-story truth envelopes, HTTP request metrics,
 and graph query spans -- all unchanged by the move.
 
-## Move evidence (#6060 lane A L3)
+## Move evidence (lane A L3)
 
 This package was created by moving three files out of root package
 `query` (`git mv`, no logic changes) plus the five dead-code scan

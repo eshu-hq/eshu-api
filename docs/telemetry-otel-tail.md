@@ -15,7 +15,7 @@ storeless local compute lanes `ESHU_API_SURFACE_INVENTORY_COMPUTE` /
 a non-empty `ESHU_API_KEY`) — the
 boot builds an OpenTelemetry SDK
 meter provider over a private Prometheus registry
-(`internal/otelsdk`, `eshu-hq/eshu-api#513`) and `GET /metrics` writes
+(`internal/otelsdk`) and `GET /metrics` writes
 that registry after every hand-rolled series in
 [Destination telemetry](telemetry.md#signals). The hand-rolled bytes do not
 change: with every compute flag off there is no tail and the body matches
@@ -32,7 +32,7 @@ collectors.
 | `target_info` | `service_name`, `service_namespace` | Always `1` while the providers run. A scrape with the flag on and no `target_info` means the tail is missing. |
 | `eshu_dp_*` | defined in `internal/telemetry`, scope `eshu/go/data-plane` (`telemetrycontract.DefaultSignalName`) | The in-repo query and store telemetry series registered by `internal/telemetry.NewInstruments`. At zero traffic, `RecordGOMEMLIMIT` registers `eshu_dp_gomemlimit_bytes` so Prometheus scrapes always declare an `eshu_dp_*` family. Store calls add `eshu_dp_postgres_query_duration_seconds` with `operation` and `store`. |
 | `eshu_api_metrics_gather_errors_total` | none beyond the constant labels | Tail families a scrape could not gather. It starts at `0`. When it rises, the healthy families are still served and one ERROR line, `eshu-api metrics scrape dropped OTEL families that failed to gather`, names the failing family (`error_count`, `error`, capped at 2048 bytes). |
-| `eshu_api_db_pool_max_open_connections`, `eshu_api_db_pool_open_connections`, `eshu_api_db_pool_in_use_connections`, `eshu_api_db_pool_idle_connections` | `pool` | Gauges read from `sql.DBStats` at scrape time for each pool registered through `otelsdk.Providers.RegisterDBStats`. Since `#889` the `pool` label is one of the four cohesive labels `pg_read`, `pg_auth_write`, `pg_admin_write`, `pg_audit_write`, one series per configured role. `in_use` at `max_open` means callers are queueing. |
+| `eshu_api_db_pool_max_open_connections`, `eshu_api_db_pool_open_connections`, `eshu_api_db_pool_in_use_connections`, `eshu_api_db_pool_idle_connections` | `pool` | Gauges read from `sql.DBStats` at scrape time for each pool registered through `otelsdk.Providers.RegisterDBStats`. The `pool` label is one of the four cohesive labels `pg_read`, `pg_auth_write`, `pg_admin_write`, `pg_audit_write`, one series per configured role. `in_use` at `max_open` means callers are queueing. |
 | `eshu_api_db_pool_waits_total`, `eshu_api_db_pool_wait_duration_seconds_total` | `pool` | Cumulative waits for a free connection and the seconds spent waiting. A rising `rate()` is pool starvation. |
 | `eshu_api_db_pool_connect_failures_total` | `pool`, `reason` (`canceled`, `timeout`, `superuser`, `not_primary`, `read_only`, `auth`, `refused`, `dns`, `unavailable`) | Failed pool connects, counted once per dial at the pool's connector, the background opener's dials included. Registered with a `0` row for every configured pool and `reason` (nine series per pool, up to 36 with all four cohesive pools), so the first failure is an `increase()`. `refused` is a typed `ECONNREFUSED` (nothing listens at the address), `dns` a typed lookup failure, `auth` SQLSTATE class 28, and `superuser`, `not_primary`, `read_only` the primary-pin refusals; `unavailable` is every other failure, a TLS refusal included. Query-time errors, such as a revoked grant (`42501`), are not connect failures and do not move it. Present for each cohesive pool whose DSN is configured (`pg_read`, `pg_auth_write`, `pg_admin_write`, and `pg_audit_write` when the optional audit pool is set). |
 | `eshu_api_auth_audit_events_total` | `result` (`ok`, `error`) | Governance audit events the auth-G2, auth-G3, auth-G4, auth-G5a, auth-G5b, auth-G6a, auth-G6b, auth-G6d and auth-G7a libraries appended through the audit pool (one counter: every mux shares the counted appender, and the auth-G4 wiring's token lifecycle rows the auth-G5a wiring's credential rows, the auth-G5b wiring's identity rows, the auth-G6a wiring's admin identity and sign-in-policy rows, the auth-G6b wiring's provider-config rows and the auth-G6d wiring's enable and test-connection rows count on it through the one audit decorator). Both results start at `0`. The library drops append errors, so a rising `error` rate is lost audit rows; each failed batch also logs `eshu-api auth audit append failed; the library dropped the events` at WARN with `events` and `reason` (`canceled`, `deadline`, `other`), never the driver text. Present only when the G2 reads are mounted. |
@@ -40,7 +40,7 @@ collectors.
 ## Cohesive Postgres pools and connection budget
 
 `pool` is a code constant matching `^[a-z][a-z0-9_]*$`, registered once
-per pool. Since `#889` every Postgres pool registers under one of the
+per pool. Every Postgres pool registers under one of the
 four cohesive labels: the read pool as `pg_read`, the auth library's
 one writer (sessions, identity, providers, SAML/OAuth login) as
 `pg_auth_write`, every admin mutation lane's shared writer as
@@ -54,17 +54,17 @@ requests per operation on
 `pg_admin_write` pool.
 
 The lanes' core series are unchanged by the pool consolidation:
-`collector_failures_acknowledge` (`#320`) emits
+`collector_failures_acknowledge` emits
 `eshu_dp_collector_terminal_failure_acknowledgements_total`
-(`outcome` `acknowledged`, `duplicate`, `refused`); replay (`#331`)
-and reopen (`#330`) emit `eshu_dp_reducer_requeue_total` with
+(`outcome` `acknowledged`, `duplicate`, `refused`); replay
+and reopen emit `eshu_dp_reducer_requeue_total` with
 `reason="admin_replay"` / `reason="admin_reopen"` (replay also
-`eshu_dp_superseded_generation_fence_total`); refinalize (`#328`)
-and recover-generations (`#327`) emit
+`eshu_dp_superseded_generation_fence_total`); refinalize
+and recover-generations emit
 `eshu_dp_recovery_scopes_skipped_total`; repository-retirements
-(`#333`) emits `eshu_dp_repository_retirements_total` (by trigger
+emits `eshu_dp_repository_retirements_total` (by trigger
 outcome) and `eshu_dp_repository_retirements_purged_total`; reindex
-(`#329`) emits no `eshu_dp_*` series on the lane instruments.
+emits no `eshu_dp_*` series on the lane instruments.
 
 Every read lane that used to open its own reader pool now resolves
 the one cohesive read pool: `pg_read` over `ESHU_API_READ_DSN`,
@@ -112,7 +112,7 @@ the drain keeps reporting its final counts.
 
 ## Admin mutation lane boot events
 
-An admin mutation lane turned ON (`eshu-hq/eshu-api#336`) logs two boot
+An active admin mutation lane logs two boot
 events, both from closed vocabularies and integers (no DSN, role login,
 or error text). `admin mutation pools configured` (info) carries
 `configured` (whether the cohesive `pg_admin_write` pool is

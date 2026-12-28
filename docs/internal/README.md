@@ -1,11 +1,10 @@
 # Internal engineering records
 
 These pages are archived internal engineering records from building
-`eshu-api`: per-lane census and design decisions (`decisions/`), latency
-and benchmark evidence (`*-latency.md`, `transport-131-benchmark.md`),
-the extraction parity and provenance records (`parity.md`,
-`provenance.md`), the scope statements (`skeleton.md`,
-`satellite-scope.md`), and the auth-G2 L2 rollout preflight.
+`eshu-api`: per-lane census and design decisions (`decisions/`),
+extraction parity and provenance records (`parity.md`, `provenance.md`),
+scope statements (`skeleton.md`, `satellite-scope.md`), and the auth-G2 L2
+rollout preflight.
 
 They are not part of the public developer navigation. For running,
 configuring, or contributing to `eshu-api`, start at the

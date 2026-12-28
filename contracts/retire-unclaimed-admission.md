@@ -2,14 +2,13 @@
 
 Versioned admission-contract port for the never-claimed workflow
 retirement mutation at `POST /api/v0/admin/workflow-retire-unclaimed`
-(Refs `eshu-hq/eshu#9669`, `eshu-hq/eshu-api#103`). The API handler keeps
+. The API handler keeps
 the HTTP shape below and calls this port; the core-owned Postgres
 workflow control store satisfies it. `eshu-api` never takes a direct
 table handle.
 
-The core pin merged first as `eshu-hq/eshu#10583`: the satellite records
-that pin byte-identically (a satellite PR consuming an unminted pin is
-invalid) and terminates this route ahead of the relay. No traffic flip,
+The core pin merged first as: the satellite records
+that pin byte-identically (a satellite PR consuming an unminted pin is invalid) and terminates this route ahead of the relay. No traffic flip,
 no deploy, no in-tree removal in this lane.
 
 ## Version
@@ -35,9 +34,7 @@ and the fixed 400/response rows. The frozen method set is
 The operator-facing POST body and the retirement result, vendored
 verbatim in `contracts/upstream/retire-unclaimed-wire-shapes.txt`:
 
-- Request: `collector_kind` and `collector_instance_id` (required,
-  trimmed, 400 when either is empty) plus `operator_note` (optional,
-  trimmed; truncated to 500 runes in storage, never split mid-rune).
+- Request: `collector_kind` and `collector_instance_id` (required, trimmed, 400 when either is empty) plus `operator_note` (optional, trimmed; truncated to 500 runes in storage, never split mid-rune).
 - Response: HTTP 200 `{count, items[{work_item_id, scope_id}]}` in
   `work_item_id` order, counting only rows this call transitioned; an
   empty result is a safe no-op.
@@ -64,8 +61,7 @@ the frozen method set; the core-owned `Store` satisfies the port at
 compile time (`var _ RetireUnclaimedAdmission = Store(nil)`). A
 breaking change to the mutation shape fails the frozen test until the
 list is deliberately updated; bump
-`RetireUnclaimedAdmissionContractVersion` alongside (manually — the bump
-is convention, the frozen list is the enforcement), and this repository
+`RetireUnclaimedAdmissionContractVersion` alongside (manually — the bump is convention, the frozen list is the enforcement), and this repository
 records the new pin before consuming it.
 
 ## Native dispatch (HTTP write-through)
@@ -118,20 +114,15 @@ overriding the `docs/internal/parity.md` deferral for this family). The fragment
 moved row-for-row from the pinned core commit `bc150cc0c6` —
 `go/internal/query/openapi/paths/status/workflow_retire_unclaimed.go`
 into dest `openapi/paths/status/workflow_retire_unclaimed.go`,
-byte-identical (no operationIds on this fragment;
-`scripts/check-parity.sh` gates the identity). The dest assembly
-(`openapi/spec.go`, no new components: the fragment references only
-`ErrorResponse` plus the existing
-`BadRequest`/`NotFound`/`Conflict`/`InternalError`/`ServiceUnavailable`
-responses) serves `GET /api/v0/openapi.json` from compiled constants
+byte-identical (no operationIds on this fragment; `scripts/check-parity.sh` gates the identity). The dest assembly
+(`openapi/spec.go`, no new components: the fragment references only `ErrorResponse` plus the existing `BadRequest`/`NotFound`/`Conflict`/`InternalError`/`ServiceUnavailable` responses) serves `GET /api/v0/openapi.json` from compiled constants
 ahead of the generic proxy — no core import, no core fetch, served even
 with no core origin configured — inside `RequireAuth` like every dest
 `/api/*` route. `TestSpec_*` pin the family section, lossless assembly,
 and local-$ref resolution; `TestOpenAPINative_*` pin the served route,
 the v1 alias landing, and the key gate.
 
-Rollback: additive. Revert this lane's dest commit (or re-pin the prior
-digest) and the POST falls back to the generic byte-relay with the
+Rollback: additive. Revert this lane's dest commit (or re-pin the prior digest) and the POST falls back to the generic byte-relay with the
 same wire contract — no core change, no migration, no flag. The
 revert-to-relay rehearsal test proves the relay path serves this route
 with identical bytes when the native registration is absent.

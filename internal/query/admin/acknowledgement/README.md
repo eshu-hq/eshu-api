@@ -1,6 +1,6 @@
 # Collector terminal failure acknowledgement
 
-The operator acknowledgement of a collector terminal failure (issue #8830):
+The operator acknowledgement of a collector terminal failure:
 `POST /api/v0/admin/collector-failures/acknowledge` marks one failure on one
 collector instance and scope as known and expected, and
 `POST /api/v0/admin/collector-failures/acknowledgements/query` is the admin-only
@@ -16,8 +16,7 @@ This leaf owns the request contract only:
   200/400/403/404/409/422/500/503 answers, the outcome counter, and the
   governance audit events. The two read routes
   (`acknowledgements/query`, `collector-failures/query`) delegate to
-  `apilib/admin` (`ServeAcknowledgementsQueryGated`,
-  `ServeCollectorFailuresQueryGated`) so the external api serves the same
+  `apilib/admin` (`ServeAcknowledgementsQueryGated`, `ServeCollectorFailuresQueryGated`) so the external api serves the same
   bytes; the handler supplies the all-scopes gate and the span record of a
   store fault (`markStoreFault`, via `tracing.ServerFailureEnvelope`).
 - `refusals.go` - the 404, 422, and 500 answers for a store refusal, including
@@ -27,7 +26,7 @@ This leaf owns the request contract only:
 - `admission.go` - the versioned `TerminalFailureAdmission` port,
   `TerminalFailureAdmissionContractVersion`, and the core-store
   compile-time assertion.
-- `terminal_failure_read_admission.go` - the versioned #9669 D1
+- `terminal_failure_read_admission.go` - the versioned D1
   `TerminalFailureReadAdmission` read port (D3 consumer),
   `TerminalFailureReadAdmissionContractVersion`, and the core-store
   compile-time assertion. The same two methods are the apilib
@@ -54,16 +53,14 @@ unguarded for core; never mount both on one mux.
 The caller names `collector_kind`, `instance_id`, `scope_id`, a `reason` of at
 most 512 characters, and an `idempotency_key`. Every expected refusal happens before the ledger claim, so it leaves the
 key unconsumed: an unknown, mismatched, or inactive instance (404), a scope with no
-unresolved failure inside the instance's window (422
-`ack_refused_no_terminal_failure`). The exceptions are concurrent changes that
+unresolved failure inside the instance's window (422 `ack_refused_no_terminal_failure`). The exceptions are concurrent changes that
 land between the pre-claim resolve and the acknowledgement transaction: the
-re-resolve inside the transaction can then refuse with the same 422 (a
-resolution landed) or with a 404 (the instance was disabled or deactivated).
+re-resolve inside the transaction can then refuse with the same 422 (a resolution landed) or with a 404 (the instance was disabled or deactivated).
 Either way the key is consumed (the ledger row stays in progress), and a retry
 with the same key answers 409 until either a fresh key is used or the 1h
 claim-time CAS expiry (`admin.DefaultInProgressExpiry`) elapses and a
 same-fingerprint retry atomically reclaims the stale `in_progress` row
-(#11765), as in the reopen and replay ledger contract. The 422 `detail` says
+, as in the reopen and replay ledger contract. The 422 `detail` says
 which case applied; the post-claim
 404 body keeps its `error` and `detail` and adds `key_consumed` and `key_detail`.
 The same key and
@@ -81,11 +78,10 @@ gate. It returns bounded tokens only (never a failure message or the reason) and
 writes no audit event.
 
 An acknowledged instance reads promotion `partial`, never healthy or failed,
-and health at least `partial` (a stale source or another scope's degraded
-failure keeps the higher health), with the
+and health at least `partial` (a stale source or another scope's degraded failure keeps the higher health), with the
 failure kept as a separate `acknowledged_failure` object. A completed work item
 on the scope, or a failure of another raw class, reports the failure again with
-no further write. See
+no further write.
 `docs/public/reference/http-api/collector-terminal-failure.md`.
 
 ## Telemetry and audit
@@ -97,19 +93,16 @@ no further write. See
   `ack_failed`.
 - Shared counter `eshu_dp_admin_replay_ledger_outcomes_total{operation="acknowledge",outcome}`:
   `claimed`, `duplicate`, `in_progress`, `key_reuse`, `expired_reclaimed`
-  (#11779, #11765).
+  .
 - Shared gauge `eshu_dp_admin_replay_ledger_stranded_in_progress`: updated
   opportunistically on claim to report stale `in_progress` ledger rows older
-  than the 1h claim-time expiry (#11765).
+  than the 1h claim-time expiry.
 - INFO log `collector terminal failure acknowledged` with the bounded kind,
   instance, and class.
 - WARN log `admin_recovery.idempotency_claim_reclaimed` when a same-fingerprint
-  retry atomically reclaims a stale `in_progress` claim (carries only bounded
-  operation, route, correlation id, and `expiry_seconds`; #11765).
+  retry atomically reclaims a stale `in_progress` claim (carries only bounded operation, route, correlation id, and `expiry_seconds`).
 - One `admin_recovery_action` governance audit event per decision with a bounded
-  reason code (`ack_recorded`, `ack_idempotent_replay`,
-  `ack_idempotency_claim_reclaimed`, `ack_refused_*`,
-  `ack_idempotency_key_reused`, `ack_failed`) and the hashed actor. The
+  reason code (`ack_recorded`, `ack_idempotent_replay`, `ack_idempotency_claim_reclaimed`, `ack_refused_*`, `ack_idempotency_key_reused`, `ack_failed`) and the hashed actor. The
   operator's reason text is never put in the audit event.
 - Gauge `eshu_runtime_coordinator_collector_terminal_failure_acknowledged_instances`
   counts instances with an acknowledged failure by kind and class on the status

@@ -3,7 +3,7 @@
 ## Purpose
 
 Serves `POST /api/v0/terraform/config-state-drift/findings`: reducer-owned
-Terraform config-vs-state drift findings for one state-snapshot scope. See
+Terraform config-vs-state drift findings for one state-snapshot scope.
 `doc.go` for the contract.
 
 ## Ownership boundary
@@ -27,8 +27,7 @@ itself (`internal/storage/postgres`), and the MCP tool
 
 ## Dependencies
 
-`internal/query/querycontract`, `internal/query/iac` (the shared
-`ManagementTruncated`/`ManagementNextOffset` paging helpers),
+`internal/query/querycontract`, `internal/query/iac` (the shared `ManagementTruncated`/`ManagementNextOffset` paging helpers),
 `internal/query/tracing`, `internal/storage/postgres`, `internal/telemetry`.
 `iac` does not import this package, so there is no cycle.
 
@@ -44,7 +43,7 @@ Span `telemetry.SpanQueryTerraformConfigStateDriftFindings` per request, with
 `http.route` and `eshu.capability` attributes, from the shared handler tracer.
 The legacy Postgres store uses `postgres.InstrumentedDB`; the query-only
 reader uses `postgres.InstrumentedQueryer`. Both retain store name
-`terraform_config_state_drift` and the same query span. The #6642 move did
+`terraform_config_state_drift` and the same query span. The move did
 not change this signal.
 
 ## Gotchas / invariants
@@ -58,25 +57,23 @@ not change this signal.
   `TerraformConfigStateDriftHandler` (the reducer write side). Root's
   `query.TerraformConfigStateDriftHandler` alias is this package's `Handler`.
 
-## Move evidence (#6642)
+## Move evidence
 
 `terraform_config_state_drift.go`,
 `terraform_config_state_drift_evidence_access.go` and their three tests moved
 here as `handler.go`, `config_state_evidence_access.go`, `handler_test.go`,
 `access_test.go` and `unresolved_test.go` (`git mv`). Exported names dropped
 the `TerraformConfigStateDrift` prefix the path now carries. Root forwarders
-(`WriteError`, `StringVal`, `ReadJSON`, ...) became direct `querycontract`
+(`WriteError`, `StringVal`, `ReadJSON`,...) became direct `querycontract`
 calls, and the root `iacManagementTruncated`/`iacManagementNextOffset`
 forwarders, left with no caller, were deleted in favor of direct `iac` calls.
 
-## Failed reads (#7674)
+## Failed reads
 
 A failed store read on `POST /api/v0/terraform/config-state-drift/findings`
-answers a fixed message per step (`count Terraform config-vs-state drift
-findings failed`, `list Terraform config-vs-state drift findings failed`),
+answers a fixed message per step (`count Terraform config-vs-state drift findings failed`, `list Terraform config-vs-state drift findings failed`),
 never the backend error text. `writeDriftReadFailure` runs
-`querycontract.WriteGraphReadError` first (a stale or timed-out reader
-answers the retryable 503 with `Retry-After`), then
+`querycontract.WriteGraphReadError` first (a stale or timed-out reader answers the retryable 503 with `Retry-After`), then
 `tracing.WriteServerFailure`: `500` with the error on the handler span, or
 `499` when the caller canceled the request.
 

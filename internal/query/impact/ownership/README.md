@@ -2,11 +2,11 @@
 
 ## Purpose
 
-Scoped-grant ownership checks for the #5167 impact path routes:
+Scoped-grant ownership checks for the impact path routes:
 `POST /api/v0/impact/trace-resource-to-code`,
 `POST /api/v0/impact/explain-dependency-path`, and
 `POST /api/v0/impact/trace-exposure-path`. Those walks cross nodes with no
-`repo_id` (CloudResource, TerraformStateResource, Platform, ...), so a scoped
+`repo_id` (CloudResource, TerraformStateResource, Platform,...), so a scoped
 caller's grant is applied per node over the bounded page, in Go, with at most
 three small owner statements.
 
@@ -22,8 +22,7 @@ three small owner statements.
 | anything else | never (deny by default) |
 
 A path is kept only when every node on it is owned. A scoped caller's anchor
-identifier resolves to its candidates (every node carrying the id or name, up
-to `deployment.ImpactAnchorCandidateLimit`, in id order); one `Check` judges
+identifier resolves to its candidates (every node carrying the id or name, up to `deployment.ImpactAnchorCandidateLimit`, in id order); one `Check` judges
 them and the first owned candidate is the anchor, so a name another tenant
 shares cannot shadow the caller's node. When no candidate is owned the anchor
 renders as unknown. An empty grant issues no graph call.
@@ -48,7 +47,7 @@ per request, and `RowLimit` (800) caps one chunk's owner rows; the cap is at
 least the largest page a route builds, so an ordinary page is never capped. Keys past it
 are ungranted and the response reports `truncated`. The measurements, and the
 grant-anchored shapes they ruled out, are in
-(#5167).
+.
 
 ## Dependencies
 

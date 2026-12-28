@@ -197,15 +197,15 @@ func TestLoadProviderSchemaSupportsGzip(t *testing.T) {
 	}
 }
 
-func TestLoadProviderSchemaReturnsNilForMalformedJSON(t *testing.T) {
+func TestLoadProviderSchemaReturnsErrorForMalformedJSON(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "broken.json")
 	if err := os.WriteFile(path, []byte("{not-json"), 0o644); err != nil {
 		t.Fatalf("WriteFile(%q) error = %v", path, err)
 	}
 
 	schema, err := LoadProviderSchema(path)
-	if err != nil {
-		t.Fatalf("LoadProviderSchema() error = %v", err)
+	if err == nil {
+		t.Fatal("LoadProviderSchema() error = nil, want decode error")
 	}
 	if schema != nil {
 		t.Fatalf("LoadProviderSchema() = %#v, want nil", schema)

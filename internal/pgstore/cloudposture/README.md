@@ -3,7 +3,7 @@
 ## Purpose
 
 Persists and queries six indexed Postgres read models introduced by migration
-`482_cloud_vulnerability_posture_read_models.sql` (`#12454`, Refs `#12453`):
+`482_cloud_vulnerability_posture_read_models.sql`:
 
 - `cloud_vulnerability_posture_current` — per-resource vulnerability scan
   coverage and severity/remediation counts
@@ -28,12 +28,11 @@ packages.
 ## Exported surface
 
 - `PostureStore`, `NewPostureStore`, `NewPostureReader` — transactional
-  upsert/prune, bounded list reads (`Environment`, `EOLOnly`,
-  `HasPublicExploit`, `FixAvailable`), `Count`, and `Rollup`
+  upsert/prune, bounded list reads (`Environment`, `EOLOnly`, `HasPublicExploit`, `FixAvailable`), `Count`, and `Rollup`
   (`platform|account_id|env|resource_type|exposure_tier|eol_status`) for
   `cloud_vulnerability_posture_current`
 - `PostureStore.ReconcileExposure`, `ExposureResolver`, `ExposureResourceKey`,
-  `ResourceExposure`, `ExposureReconcileResult` — the #12549 exposure
+  `ResourceExposure`, `ExposureReconcileResult` — the exposure
   projection into `exposure_tier` / `open_internet_ports` for one
   `(account_id, region)`
 - `SnapshotStore`, `NewSnapshotStore`, `NewSnapshotReader` — immutable
@@ -68,7 +67,7 @@ structured completion logs from `WriteResult`.
 ## Gotchas / invariants
 
 - Uses `pg_advisory_xact_lock(hashtextextended('<table_key>|' || $1, 0))`
-  (never `md5()`) so concurrent writers for one scope serialize without
+  (never `md5`) so concurrent writers for one scope serialize without
   deadlock.
 - Current-state upserts and complete-generation prunes enforce monotonic
   `(fencing_token, observed_at)` ordering so late retries never regress newer
@@ -81,22 +80,19 @@ structured completion logs from `WriteResult`.
   deduplicates the names and drops blank ones, without turning either form into
   the other. It trims and lower-cases each row's `source_service` the same way,
   because the prune compares them case-sensitively. The reducer uses it to keep the prune in step with graph
-  retraction (eshu-hq/eshu#12543).
+  retraction.
 - `exposure_tier` and `open_internet_ports` are owned by
   `ReconcileExposure`, not the posture writer: the posture upsert seeds them on
-  INSERT and never rewrites them `ON CONFLICT`, so a posture generation (which
-  carries no exposure evidence) cannot clobber a projected tier.
+  INSERT and never rewrites them `ON CONFLICT`, so a posture generation (which carries no exposure evidence) cannot clobber a projected tier.
   `ReconcileExposure` takes
   `pg_advisory_xact_lock(hashtextextended('cloud_vulnerability_posture_exposure|<account>|<region>', 0))`,
   calls its resolver (the graph read) inside that lock so concurrent
-  reconciles land in read order, updates only changed rows (`IS DISTINCT
-  FROM`) after `FOR UPDATE` in primary-key order, and never inserts, deletes,
+  reconciles land in read order, updates only changed rows (`IS DISTINCT FROM`) after `FOR UPDATE` in primary-key order, and never inserts, deletes,
   or touches fencing columns. `ReplaceScopeGeneration` takes the same
   exposure lock for every `(account_id, region)` of its incoming rows and of
   the scope's existing rows, sorted, right after its scope lock; without it the
   posture conflict-update/prune row-lock order and the reconcile's primary-key
-  order deadlocked (`40P01`, reproduced 3/3 by
-  `TestPostureExposureReconcileLiveNoDeadlockAgainstPostureWrites`).
+  order deadlocked (`40P01`, reproduced 3/3 by `TestPostureExposureReconcileLiveNoDeadlockAgainstPostureWrites`).
   Unresolved keys project as `""` (unclassified),
   never a default private tier. Both statements use
   `cloud_vulnerability_posture_current_account_browse_idx`

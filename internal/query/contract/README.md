@@ -1,13 +1,13 @@
 # query/contract
 
-Declares the capability support rows the query surface answers under: per
+Declares the capability support rows the query surface answers: per
 capability, the maximum truth level reachable on each runtime profile, and the
 profile the route requires at all.
 
 ## What lives here
 
 One file per family, named for the family — `supply_chain.go`, `kubernetes.go`,
-`freshness.go` — each an `init()` that registers its rows. `capability_matrix.go`
+`freshness.go` — each an `init` that registers its rows. `capability_matrix.go`
 carries the base matrix literal and `capability_matrix_ext.go` its overflow, the
 two split only because the first sits at the repo's 500-line cap.
 
@@ -17,11 +17,11 @@ constants.
 
 ## How a row reaches production
 
-Each `init()` calls `register`, which calls
+Each `init` calls `register`, which calls
 `querycontract.RegisterCapabilities`. Package `query/capability` blank-imports
 this package (`capability/lookup.go`), and root imports `capability`, so those
-`init()`s link into every binary that serves the query surface. Root reads the assembled registry through
-`querycontract.CompatibilityCapabilityMatrix()`; it no longer writes it.
+`init`s link into every binary that serves the query surface. Root reads the assembled registry through
+`querycontract.CompatibilityCapabilityMatrix`; it no longer writes it.
 
 That indirection is why this package can exist at all. It does not import
 `query`, so there is no cycle — it writes the same registry root reads.

@@ -1,7 +1,6 @@
 # Code-relationships relay-leg termination
 
-G-b 2, terminated (Refs `eshu-hq/eshu#9669`, satellite
-`eshu-hq/eshu-api#122`). `POST /api/v0/code/relationships` and `POST
+G-b 2, terminated. `POST /api/v0/code/relationships` and `POST
 /api/v0/code/relationships/story` terminate dest-side inside the G-b
 wave gate, ahead of the generic proxy.
 
@@ -9,7 +8,7 @@ wave gate, ahead of the generic proxy.
 
 `CodeRelationshipReadAdmission v0`, recorded in
 `contracts/code-relationships-read-admission.md` at the G-b mint
-(`8ee32698`, the verified core merge of `eshu-hq/eshu#10669`). The
+(`8ee32698`, the verified core merge of). The
 lane consumes only this narrow pin: the bounded graph traversals
 (`Run`, `RunSingle`), the twelve ContentStore reads, and the three
 grant-scoped reads — the exact 17 re-declared methods. The lane cites
@@ -24,8 +23,7 @@ no other pin, and no other family may cite this pin as coverage.
 | Three grant-scoped reads | scoped callers (two fail-closed; language differs by fallback) | scoped story callers (same) |
 
 Reachability notes, recorded not silently assumed: the fallback leg
-runs only when the graph row is nil (builder closure answers through
-its four narrowed reads); the transitive walk runs only for
+runs only when the graph row is nil (builder closure answers through its four narrowed reads); the transitive walk runs only for
 `relationship_type=CALLS` with a direction (otherwise 400); the story
 `class_hierarchy` enrichment runs only for that query type on a class
 target (otherwise 400); the repo-scoped overrides story answers
@@ -43,12 +41,10 @@ without entity resolution; scoped grant-blocked targets answer
   negotiated shapes, both routes, and every driven body shape.
 - Credential classes dest cannot resolve fail closed locally at the
   wave gate with 401, zero core contact, and nil relay dispatches
-  (post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1`
-  they resolve locally):
+  (post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1` they resolve locally):
   - scoped API tokens (`Bearer [REDACTED]`, any non-key bearer),
   - OIDC bearers (`Bearer eyJ...` carrying an OIDC `iss`),
-  - browser sessions (`eshu_session` / `__Host-eshu_session`
-    cookies)
+  - browser sessions (`eshu_session` / `__Host-eshu_session` cookies)
   (`TestRelationshipWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
@@ -58,8 +54,7 @@ without entity resolution; scoped grant-blocked targets answer
 - Decision 2: NOT OWED in this lane. There is no tier-C mutation on
   the G-b surface — both wave entries are read-only POSTs, and the
   parity corpus carries no mutation outcome
-  (`TestRelationshipDecision2NotOwed` pins the read-only wave and the
-  read-outcome status set).
+  (`TestRelationshipDecision2NotOwed` pins the read-only wave and the read-outcome status set).
 
 ## D0 / wiring evidence
 
@@ -67,8 +62,7 @@ without entity resolution; scoped grant-blocked targets answer
   G-b POSTs; nothing else may enter it silently. The table is a NEW
   wave, never an extension of `codeGraphWave`, `deadCodeWave`, or
   `codeDivergenceWave`: those pins cover their own rows only.
-  Consuming this pin for any other route is a NO-GO (arbiter
-  SUFFICIENT ruling).
+  Consuming this pin for any other route is a NO-GO (reviewer SUFFICIENT ruling).
 - `TestRelationshipWaveRegisteredNative` (+ slash spellings):
   shared-key calls file their dispatch on the native lane
   (`viaNative`, `local_503` when unconfigured) ahead of the `/api/`
@@ -76,11 +70,9 @@ without entity resolution; scoped grant-blocked targets answer
 - `TestRelationshipAuthorizerCountersPinned`: one allow judgment
   on the `code_relationships` family per terminated call; the deny
   branch stays observable
-  (`TestRelationshipDenyBranchShapePinned` pins its 403 shape with
-  zero core contact).
+  (`TestRelationshipDenyBranchShapePinned` pins its 403 shape with zero core contact).
 - Resilience: dead-core single-attempt 503, pre-cancel and
-  mid-flight cancellation inherit the shared dispatch floor (the lane
-  adds no retry), and each leg forwards exactly once per caller.
+  mid-flight cancellation inherit the shared dispatch floor (the lane adds no retry), and each leg forwards exactly once per caller.
 - Spec scope: the routes mount natively, but their Decision 5(c)
   fragments stay core-side for this lane; mounted 219 -> 221,
   disclosed absences 45 -> 47.
@@ -89,11 +81,10 @@ without entity resolution; scoped grant-blocked targets answer
 
 Both G-b POSTs mount natively, but their Decision 5(c) fragments stay
 core-side for this lane. The entries live in one core file —
-`go/internal/query/openapi/paths/code/routes.go` (the
-`/code/relationships` and `/code/relationships/story` entries).
+`go/internal/query/openapi/paths/code/routes.go` (the `/code/relationships` and `/code/relationships/story` entries).
 Porting an entry without its referenced schemas would break the
 verbatim-port rule `scripts/check-parity.sh` gates — so, like the
-gap-04 Compare, W6a Code-flow, W4 search, G-a Code-graph, Wave-4
+gap-04 Compare, W6a Code-flow, W4 search, G-a Code-graph,
 Drift, dead-code, and divergence relay-leg lanes, the routes are
 disclosed spec absences, not a port. A follow-up spec-port lane claims
 the two keys when it ports the entries entry-shaped with their
@@ -103,8 +94,6 @@ is unchanged by this lane.
 ## Rollback
 
 Revert-to-relay: remove the `s.registerRelationshipWave(mux)`
-call in `routes()` (or the wave/gate/terminate/test files with this
-contract), and the two G-b POSTs return to the generic relay behind
-RequireAuth. The spec absences stay disclosed either way (the routes
-leave the mounted set with the lane); no data migrates, and no other
+call in `routes` (or the wave/gate/terminate/test files with this contract), and the two G-b POSTs return to the generic relay behind
+RequireAuth. The spec absences stay disclosed either way (the routes leave the mounted set with the lane); no data migrates, and no other
 family moves.

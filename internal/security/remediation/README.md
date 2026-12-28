@@ -2,8 +2,7 @@
 
 ## Purpose
 
-Implements the Wave 2C remediation progress engine (`eshu-hq/eshu#12457`, Refs
-`#12453`) over the `cloudposture` read models introduced in `#12454`:
+Implements the remediation progress engine over the `cloudposture` read models:
 
 1. **Scan-lapse-safe longitudinal vulnerability diffing** comparing daily
    `cloud_vulnerability_snapshots` baselines against current active findings
@@ -18,13 +17,12 @@ Implements the Wave 2C remediation progress engine (`eshu-hq/eshu#12457`, Refs
 ## Ownership boundary
 
 Owns domain evaluation, diff classification, scan-lapse guarding, deterministic
-Jira target correlation, verification verdict computation, and Wave-3-ready
+Jira target correlation, verification verdict computation, and -ready
 report assembly (`ProgressService.Evaluate`).
 
 - Postgres DDL and SQL stores belong to
   `go/internal/storage/postgres/cloudposture`.
-- HTTP API handlers and MCP tool schemas (`get_security_remediation_progress`,
-  `#12458`) belong to `go/internal/query` and `go/internal/mcp`.
+- HTTP API handlers and MCP tool schemas (`get_security_remediation_progress`) belong to `go/internal/query` and `go/internal/mcp`.
 
 ## Exported surface
 
@@ -32,10 +30,7 @@ report assembly (`ProgressService.Evaluate`).
   `ProgressReport`
 - Narrow reader ports: `SnapshotReader`, `PostureReader`, `FindingReader`,
   `AccountMetadataReader`, `TrustedAdvisorReader`, `WorkItemReader`,
-  `RegressionReader` (concrete `*cloudposture.SnapshotStore`,
-  `*cloudposture.PostureStore`, `*cloudposture.FindingStore`,
-  `*cloudposture.AccountMetadataStore`, and `*cloudposture.TrustedAdvisorStore`
-  satisfy their respective ports directly)
+  `RegressionReader` (concrete `*cloudposture.SnapshotStore`, `*cloudposture.PostureStore`, `*cloudposture.FindingStore`, `*cloudposture.AccountMetadataStore`, and `*cloudposture.TrustedAdvisorStore` satisfy their respective ports directly)
 - Diff types & enums: `FindingIdentity`, `FindingDelta`, `DeltaClassification`,
   `DiffCounts`, `AccountRollup`, `ResourceTypeRollup`, `SeverityRollup`,
   `ScanLapseWarning`, `ComputeVulnerabilityDiff`
@@ -90,8 +85,7 @@ truncation state.
 
 ## Gotchas / invariants
 
-- `VerifiedRemediationRate` uses `BaselineCount` as its denominator (never
-  subtracting lapsed findings), so scan lapses can never inflate percentages.
+- `VerifiedRemediationRate` uses `BaselineCount` as its denominator (never subtracting lapsed findings), so scan lapses can never inflate percentages.
 - Redacted Jira `work_item.record` facts preserve `assignee_present: true` with
   an empty `assignee` string; `WorkItem` honors `AssigneePresent` so redacted
   assigned tickets are never misclassified as `UNASSIGNED`.
@@ -100,19 +94,14 @@ truncation state.
   `Labels`, `Components`, `Description`, or `StatusCategory`. Passing them to
   `WorkItemFromFactRecord` yields `MatchUnlinked` until joined with
   `work_item.status_metadata` and `work_item.external_link` via
-  `WorkItemFromFactEvidence` (which populates `StatusCategory` and durable
-  `LinkedRepositoryIDs` for deterministic repository correlation) or populated
-  work-item metadata from `#12458`'s `WorkItemReader`.
+  `WorkItemFromFactEvidence` (which populates `StatusCategory` and durable `LinkedRepositoryIDs` for deterministic repository correlation) or populated
+  work-item metadata from `WorkItemReader`.
 - Unknown custom workflow statuses without a `StatusCategory` fail closed in
   `isWorkItemDone` (never treated as Done from a stale `ResolvedAt`); fallback
   to `ResolvedAt` applies only when both `Status` and `StatusCategory` are
   blank.
-- All result slices (`Deltas`, `ByAccount`, `ByResourceType`, `BySeverity`,
-  `ScanLapseWarnings`, `TicketVerdicts`, `UnticketedExposures`) are sorted
-  deterministically and bounded by configurable limits (`MaxDeltas`,
-  `MaxTickets`, `MaxScanLapseWarnings`, `MaxAccounts`, defaulting to
-  `DefaultMaxDeltas`, `DefaultMaxTickets`, `DefaultMaxScanLapseWarnings`,
-  `DefaultMaxAccounts`, plus optional `Section` slice targeting) with explicit
+- All result slices (`Deltas`, `ByAccount`, `ByResourceType`, `BySeverity`, `ScanLapseWarnings`, `TicketVerdicts`, `UnticketedExposures`) are sorted
+  deterministically and bounded by configurable limits (`MaxDeltas`, `MaxTickets`, `MaxScanLapseWarnings`, `MaxAccounts`, defaulting to `DefaultMaxDeltas`, `DefaultMaxTickets`, `DefaultMaxScanLapseWarnings`, `DefaultMaxAccounts`, plus optional `Section` slice targeting) with explicit
   `Truncated`, `TotalScanLapseWarnings`, `ScanLapseWarningsTruncated`, and
   `Truth.TruncationReasons` reporting.
 

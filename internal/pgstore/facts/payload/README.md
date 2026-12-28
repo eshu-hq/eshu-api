@@ -12,8 +12,7 @@ call it without importing each other or the parent `postgres` package.
 
 This package owns payload JSON encoding/decoding and the empty-to-nil and
 empty-to-default string helpers. It does not own any table, DDL, or SQL
-statement text — those stay with the family that issues the query (facts,
-queues, relationships, collector). It never imports the parent `postgres`
+statement text — those stay with the family that issues the query (facts, queues, relationships, collector). It never imports the parent `postgres`
 package or any other `storage/postgres` family package.
 
 ## Exported surface
@@ -26,11 +25,9 @@ package or any other `storage/postgres` family package.
   semantics (`float64`) for queue intent and scope metadata contracts; empty
   input or an empty decoded object returns a nil map with no error.
 - `UnmarshalFactPayload(raw []byte) (map[string]any, error)` decodes a fact
-  JSONB payload column with `json.Decoder.UseNumber()` and recursively
+  JSONB payload column with `json.Decoder.UseNumber` and recursively
   normalizes numbers across maps and slices:
-  - Integral JSON numbers without `.` that fit in signed `int64` (including
-    values above `2^53`, `math.MaxInt64`, `math.MinInt64`, `-0`, and
-    exponent-integral forms like `7e0`, `1e18`, `1000e-3`) normalize to
+  - Integral JSON numbers without `.` that fit in signed `int64` (including values above `2^53`, `math.MaxInt64`, `math.MinInt64`, `-0`, and exponent-integral forms like `7e0`, `1e18`, `1000e-3`) normalize to
     `int64`.
   - Any literal containing `.` (such as `1.0`, `0.85`, `1.5e2`), any
     fractional value (such as `1e-2`), and any integral value outside signed
@@ -89,6 +86,6 @@ that write or read through it own request-scoped telemetry.
 
 ## Verification
 
-From `go/`, run `go test ./internal/storage/postgres/... -count=1` and
-`go vet ./internal/storage/postgres/...`. From the repository root, run
+From `go/`, run `go test./internal/storage/postgres/... -count=1` and
+`go vet./internal/storage/postgres/...`. From the repository root, run
 `scripts/verify-package-docs.sh`.

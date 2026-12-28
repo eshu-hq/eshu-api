@@ -24,7 +24,7 @@ port types, the snapshot and scope-resolver types, and their constructors, so
 capability registration (`contract_capability_matrix.go`), deliberately: root
 owns the router and always links into the production binary. This package's own
 tests register it themselves from `main_test.go`'s `TestMain`, because they
-cannot link root (see Gotchas). Both sides register the same `Support()` value from
+cannot link root (see Gotchas). Both sides register the same `Support` value
 `capability.go` — the row itself is declared here, once, and its values are
 pinned by a root test.
 
@@ -95,15 +95,15 @@ and `WithPackageMetricReader`.
   span with `missing`, `present`, `not_signaled`, or `error` outcome. Neither records query
   text, repository identity, or vector identity.
 
-## Failure answers (#7674)
+## Failure answers
 
 `failure.go` holds the fixed messages and `writeSemanticSearchFailure`. A
-failed scope resolution or retrieval takes the shared reader verdict from
+failed scope resolution or retrieval takes the shared reader verdict
 `querycontract.GraphReadErrorEnvelope` first, so a stale or timed-out guarded
 reader answers the retryable 503 with `Retry-After` under `Capability`. It is
 written in the route's own shape: `querycontract.WriteErrorEnvelope` for an
 envelope caller (its details carry `retry_after_seconds` for MCP), else the
-plain `{error_code, message, capability}` body, with the header set from
+plain `{error_code, message, capability}` body, with the header set
 `ErrorEnvelope.Retryable`. Anything else goes through
 `tracing.ServerFailureEnvelope`: 500 `internal_error` with the error recorded
 on the `query.semantic_search` span, or 499 with only the client-cancel event,
@@ -113,10 +113,10 @@ mode with no embedder are configuration 503s with fixed text and no
 local hybrid read on a stale reader (once 500) now answers the retryable 503;
 a scope-resolver fault that is not a reader verdict (once 503) and a stored
 result that fails normalization (once 400) now answer 500. `server_failure_test.go` proves it with the shared
-`testutil/failure` harness. See
+`testutil/failure` harness.
 [Compare And Semantic Search Failures](../../../../docs/public/reference/http-api/compare-and-semantic-search-failures.md).
 
-## Move evidence (#6060)
+## Move evidence
 
 This package was created by moving files out of root package `query`. No
 behavior changed, and the two assertions below are structural rather than
@@ -135,8 +135,7 @@ promissory — each names what a reader can check.
   whole-file moves. They are extractions out of root `_test.go` files
   (`metric_reader_test.go` and `admin_replay_idempotency_test.go`), so they
   differ by the `package` clause, by the export renames the promotion needs
-  (`withPackageMetricReader` to `WithPackageMetricReader`; `scriptedRows` to
-  `ScriptedRows` with its `data` field exported to `Data`), and by added doc
+  (`withPackageMetricReader` to `WithPackageMetricReader`; `scriptedRows` to `ScriptedRows` with its `data` field exported to `Data`), and by added doc
   comments. No statement changed in either.
 
 The
@@ -149,12 +148,12 @@ this note.
 
 ## Gotchas / invariants
 
-- `go test ./internal/query/semanticsearch` does not link root package `query`,
-  so root's `init()` capability registrations never run in this test binary.
+- `go test./internal/query/semanticsearch` does not link root package `query`,
+  so root's `init` capability registrations never run in this test binary.
   `main_test.go`'s `TestMain` registers the capability instead. Without it every
   handler test fails with an `unsupported_capability` 501 that has nothing to do
   with the handler.
-- `Support()` (`capability.go`) is the single declaration of the support row, read
+- `Support` (`capability.go`) is the single declaration of the support row, read
   by both registrations. Do not re-inline its fields anywhere. Its values are
   pinned independently by root's
   `semantic_search_capability_support_test.go`; this package's own suite cannot
@@ -169,7 +168,7 @@ this note.
   must never be downgraded by a pending search-vector build
   (`searchVectorBackedMode`).
 - `startQueryHandlerSpan` must forward through the package-local
-  `semanticSearchTracer` var. Calling `tracing.HandlerTracer()` inline at a
+  `semanticSearchTracer` var. Calling `tracing.HandlerTracer` inline at a
   call site compiles clean and silently emits zero spans to a test's recorder.
 - Do not import root package `query`. Root's `semantic_search_alias.go` already
   imports this package, so the reverse import cycles.

@@ -2,23 +2,20 @@
 
 ## Purpose
 
-#5347 shipped the Crossplane Claim -> XRD `SATISFIED_BY` correlation ungated
+ shipped the Crossplane Claim -> XRD `SATISFIED_BY` correlation ungated
 within a repo, but left a cross-scope false-negative window open: if the XRD
 platform repo is ingested for the first time AFTER a Claim repo's latest
 generation, the Claim's own materialization pass runs with zero XRD facts
 visible and produces no edge — a false negative that, for a Claim repo that
 stops changing, never self-heals. This package closes that window with a
 durable, bounded, paged sweep — deliberately NOT an inline fan-out inside
-`ProjectorQueue.Ack`'s transaction (a rejected earlier design: unbounded
-target discovery inside a fixed six-statement generation-activation
-transaction risks stale-lease commits and unbounded lock hold time).
+`ProjectorQueue.Ack`'s transaction (a rejected earlier design: unbounded target discovery inside a fixed six-statement generation-activation transaction risks stale-lease commits and unbounded lock hold time).
 
-Since #12641 an XRD contributes one discovery key per non-empty kind: its
+Since an XRD contributes one discovery key per non-empty kind: its
 `(group, claim_kind)` for Claims and its `(group, kind)` (`spec.names.kind`)
 for direct Composite Resources. A cluster-scoped-only XRD (no `claimNames`)
 still yields its composite key. Both keys bind the same discovery text at
-`$2` and the same ledger column (`xrd_claim_kind` holds the matched
-K8sResource kind), so the query, index, and ledger fence are unchanged.
+`$2` and the same ledger column (`xrd_claim_kind` holds the matched K8sResource kind), so the query, index, and ledger fence are unchanged.
 
 ## Ownership boundary
 
@@ -42,8 +39,7 @@ handler. `internal/reducer/crossplane` owns the
   `CrossplaneRedriveSweepResult`, and `CrossplaneRedriveIntentReplayer`.
 - The discovery text `ListCrossplaneRedriveTargetScopesQuery`, its free
   placeholder `CrossplaneRedriveDeltaBaseGenerationParam`, and the delta-base leg
-  contract (#10094): `CrossplaneRedriveDeltaBaseTargetLister` (the sweeper's
-  `DeltaBase` field, implemented by `postgres.FactStore`),
+  contract: `CrossplaneRedriveDeltaBaseTargetLister` (the sweeper's `DeltaBase` field, implemented by `postgres.FactStore`),
   `CrossplaneRedriveTargetPage`, `CrossplaneRedriveTargetScope`, and
   `QueryCrossplaneRedriveTargetScopes`.
 - `CrossplaneRedriveStateStore` with `NewCrossplaneRedriveStateStore`,
@@ -61,12 +57,10 @@ See `doc.go` for the godoc contract.
   `LIMIT`-bounded. Exported so the parent package derives the delta-base leg
   from it.
 - `state.go` — `CrossplaneRedriveStateStore`: `EnsureQueued`,
-  `ClaimExact`/`ClaimBatch` (`FOR UPDATE SKIP LOCKED`, returning a bumped
-  `claim_fencing_token`), `MarkCompleted` (fenced by that token, not
-  `claimed_by`).
+  `ClaimExact`/`ClaimBatch` (`FOR UPDATE SKIP LOCKED`, returning a bumped `claim_fencing_token`), `MarkCompleted` (fenced by that token, not `claimed_by`).
 - `ledger.go` — `CrossplaneRedriveTargetLedgerStore.RecordRedriven`: durably
   marks a target scope already re-driven against one (group, claim_kind)
-  identity. Called ONLY from
+  identity. Called ONLY
   `crossplane.CrossplaneSatisfiedByMaterializationHandler`, strictly after it
   commits a SATISFIED_BY edge — NEVER from the sweep. See the fence (3) entry
   below for why.
@@ -75,7 +69,7 @@ See `doc.go` for the godoc contract.
   and `.SweepBatch` (the startup/periodic catch-up recovery path); both share
   `runClaimedFanOut`.
 - `sweep_delta_base.go` — the delta-base leg contract, the leg order
-  (`runLegs`), and the per-leg telemetry (#10094).
+  (`runLegs`), and the per-leg telemetry.
 
 ## Dependencies
 
@@ -97,16 +91,14 @@ same-scope activation that lands before the reducer runs it:
    `scope.active_generation_id = fact.generation_id`, and `sweepJoinKey`
    re-checks `isCrossplaneXRDGenerationStillActiveQuery` before every page —
    if the XRD's OWN generation is superseded mid-sweep, the sweep stops
-   without resurrecting stale intents (the new generation's own activation
-   enqueues its own fresh sweep).
+   without resurrecting stale intents (the new generation's own activation enqueues its own fresh sweep).
 2. **Active-claim fence**: the same join restricts every Claim candidate to
    the TARGET scope's current active generation.
 3. **Already-satisfied-for-this-identity fence**: a `NOT EXISTS` subquery
    against `crossplane_satisfied_by_redrive_target_ledger` skips a target
    scope already recorded for this EXACT (group, claim_kind) identity.
    **This fence was originally shipped keyed on a timestamp**
-   (`fact_work_items.updated_at > xrd_fact.observed_at`, "already ran with
-   this exact XRD visible") **and was found ineffective in review**: an XRD
+   (`fact_work_items.updated_at > xrd_fact.observed_at`, "already ran with this exact XRD visible") **and was found ineffective in review**: an XRD
    fact's own `observed_at` is threaded per-generation at ingestion time
    (`git_content_fact_envelopes.go`/`git_source_processing.go`) and therefore
    strictly advances on every resync of the platform repo even when the
@@ -122,11 +114,10 @@ same-scope activation that lands before the reducer runs it:
    completion. Because
    reducer auto-retry-on-dead-letter is disabled by default
    (`cmd/reducer/poison_liveness_wiring.go`), an intent that enqueued
-   successfully but later dead-lettered (a handler bug, or an infra outage
-   exceeding the retry budget) would leave the ledger PERMANENTLY and
+   successfully but later dead-lettered (a handler bug, or an infra outage exceeding the retry budget) would leave the ledger PERMANENTLY and
    SILENTLY marking that (target scope, XRD identity) satisfied — the
    ledger's primary key is not generation-scoped and never expires — reopening
-   the exact false-negative window #5476 exists to close, worse than the
+   the exact false-negative window exists to close, worse than the
    original bug because it is silent and permanent.
 
    **The shipped design instead has
@@ -145,18 +136,16 @@ same-scope activation that lands before the reducer runs it:
    returns false and the sweep remains claimed for catch-up or operator repair.
    Once a target scope has an
    actual edge committed for a (group, claim_kind) identity, re-running its
-   materialization again for the SAME identity is a deterministic no-op (a
-   pure function of that target's own unchanged facts plus the same
-   active-XRD set), so skipping it forever is correct. A LATER, genuinely new
+   materialization again for the SAME identity is a deterministic no-op (a pure function of that target's own unchanged facts plus the same active-XRD set), so skipping it forever is correct. A LATER, genuinely new
    Claim generation in the target scope needs no ledger check at all: its own
    projector-triggered SATISFIED_BY intent resolves directly against the
    already-active XRD.
 
-4. **Delta-base leg (#10094)**: a claim that lives only in the base full
+4. **Delta-base leg **: a claim that lives only in the base full
    generation of a delta-active scope (the delta did not touch its file) is
    invisible to fences 1 and 2, and a quiet repository gets no new
    generation to re-run its own intent. `postgres.FactStore` implements
-   `CrossplaneRedriveDeltaBaseTargetLister` by deriving the base text from
+   `CrossplaneRedriveDeltaBaseTargetLister` by deriving the base text
    `ListCrossplaneRedriveTargetScopesQuery` with
    `deriveDeltaOverlayBaseQuery`, bound at `$6` to the candidate base
    generation ids of the delta-active scopes with a baseline
@@ -178,8 +167,7 @@ same-scope activation that lands before the reducer runs it:
      that generation. If the delta activates before the reducer runs the
      intent, fence 5 below re-runs the intent against the delta's active
      snapshot even though a delta that touches no K8s file derives none of
-     its own (#10106, closing the scheduling-to-execution window the
-     first version of this list recorded).
+     its own (closing the scheduling-to-execution window the first version of this list recorded).
    - A scope that turns full-active after the lookup is dropped at
      execution by the base text's `is_delta` and `status = 'active'`
      predicates. Its new full generation's own claims derive its own intent.
@@ -188,15 +176,15 @@ same-scope activation that lands before the reducer runs it:
    delta that touches no K8s file derives no SATISFIED_BY intent of its own,
    because the projector builds intents only from a generation's own facts
    (`generationOwnedFacts` in `internal/projector/runtime/projection.go`).
-   This amends the arbiter's first race wording; see the evidence note.
+   This amends the reviewer's first race wording; see the evidence note.
    `TestRunLegsReadsDeltaGenerationsOnceAfterEveryActivePage` pins the order.
 
-5. **Execution rebind (#10106)**: a SATISFIED_BY intent is keyed per scope,
+5. **Execution rebind **: a SATISFIED_BY intent is keyed per scope,
    not per generation — its `EntityKey` names only the scope, and the
    handler materializes the scope's active snapshot. Two mechanisms keep
    such an intent runnable when its scheduling generation is superseded
    before execution. The claim-time inactive-generation sweep spares the
-   domain conditionally (#10269): a stale row is terminalized only when a
+   domain conditionally: a stale row is terminalized only when a
    newer pending/retrying sibling for the same scope is locked in the same
    claim and carries the debt forward, so a sole still-pending replay
    stays claimable instead of being terminalized, while a backlog of
@@ -211,11 +199,8 @@ same-scope activation that lands before the reducer runs it:
    returns the retryable, non-counting `GenerationRebindExhaustedError`
    instead of dropping the intent. The same-scope conflict key still
    fences two generations' items from executing concurrently, and a
-   successor that derived its own intent converges idempotently (retract,
-   then the same MERGE rows). Pinned by the `quiet_delta_replay` subtest
-   of `TestCrossplaneSatisfiedByRedriveClosesXRDLagWindowLive` (pending
-   and claimed interleavings plus concurrent claimers over the real
-   queue) and the `TestRuntimeExecuteRebind*` unit tests.
+   successor that derived its own intent converges idempotently (retract, then the same MERGE rows). Pinned by the `quiet_delta_replay` subtest
+   of `TestCrossplaneSatisfiedByRedriveClosesXRDLagWindowLive` (pending and claimed interleavings plus concurrent claimers over the real queue) and the `TestRuntimeExecuteRebind*` unit tests.
 
 Trigger: `ProjectorQueue.Ack` calls `runCrossplaneRedriveHook` AFTER its own
 transaction commits (never inside it), which calls `Sweep`. The hook is a
@@ -223,23 +208,21 @@ no-op unless `CrossplaneRedrive` is wired; a hook failure is logged and never
 fails Ack — the generation is already correctly activated by that point.
 
 **Crash/error recovery requires the catch-up loop, not just the live hook.**
-A `Sweep` call that errors partway through the paged fan-out (a transient DB
-blip) or whose process crashes mid-sweep leaves
+A `Sweep` call that errors partway through the paged fan-out (a transient DB blip) or whose process crashes mid-sweep leaves
 `crossplane_satisfied_by_redrive_state` `'claimed'` with an expiring lease
 that nothing else ever rechecks on its own — the remaining un-swept target
 scopes would otherwise be stuck forever, reproducing the exact unbounded
-false-negative window #5476 exists to close, now triggered by crash/error
+false-negative window exists to close, now triggered by crash/error
 instead of ingestion order. `cmd/projector` runs
 `runCrossplaneRedriveCatchUpLoop` as a background goroutine alongside the
-main projector `Service.Run` loop (started in `main.go`, sharing its
-shutdown context): every `crossplaneRedriveCatchUpInterval` tick it calls
+main projector `Service.Run` loop (started in `main.go`, sharing its shutdown context): every `crossplaneRedriveCatchUpInterval` tick it calls
 `SweepBatch`, which reclaims up to `crossplaneRedriveDefaultCatchUpBatchSize`
 `'queued'` or lease-expired rows via `ClaimBatch` and re-runs the fan-out for
 each. A per-tick error is logged and the loop continues — an auxiliary
 recovery pass must never take down the primary projector service. `main.go`
 joins the catch-up goroutine via a `sync.WaitGroup` before it returns (and
-therefore before its deferred `db.Close()` fires): defers run LIFO, so the
-`wg.Wait()` defer, registered after `db.Close()`'s, runs first, ensuring a
+therefore before its deferred `db.Close` fires): defers run LIFO, so the
+`wg.Wait` defer, registered after `db.Close`'s, runs first, ensuring a
 tick that is mid-`SweepBatch` at shutdown finishes against a still-open `db`
 instead of racing a closed one. `cmd/projector/crossplane_redrive_catchup_test.go`
 proves the tick calls `SweepBatch`, swallows its error, and that the loop
@@ -257,18 +240,16 @@ returns promptly on context cancellation, all against a fake
   through `export_test.go`, never hand-copied. The discovery text is
   exported.
 - `ListCrossplaneRedriveTargetScopesQuery` must keep its two active
-  fragments written exactly once (`AND scope.active_generation_id =
-  fact.generation_id` and `AND generation.status = 'active'`), leave `$6`
+  fragments written exactly once (`AND scope.active_generation_id = fact.generation_id` and `AND generation.status = 'active'`), leave `$6`
   unused, and keep its DISTINCT `(scope_id, generation_id)` branch: the
   delta-base leg is derived from this text, and
   `TestCrossplaneRedriveDiscoveryReshapeDifferentialLive` (root package)
-  compares it with its per-claim and pre-#10094 forms.
-- `RecordRedriven` MUST be called ONLY from
+  compares it with its per-claim and earlier forms.
+- `RecordRedriven` MUST be called ONLY
   `crossplane.CrossplaneSatisfiedByMaterializationHandler`, strictly after it
   commits a SATISFIED_BY edge — NEVER from the sweep's enqueue path.
 - `ReplayCrossplaneSatisfiedByMaterialization` MUST reuse the exact same
-  per-scope `EntityKey` (`"crossplane_satisfied_by_materialization:" +
-  scopeID`) the projector's own trigger uses. A divergent per-XRD-generation
+  per-scope `EntityKey` (`"crossplane_satisfied_by_materialization:" + scopeID`) the projector's own trigger uses. A divergent per-XRD-generation
   identity would break the queue's natural dedupe and could double-process a
   target scope.
 - A replay of a claimed or running target must set
@@ -288,12 +269,10 @@ returns promptly on context cancellation, all against a fake
 ## Telemetry
 
 Low-cardinality only, no per-scope/per-XRD label:
-`eshu_dp_crossplane_redrive_sweeps_total` (by `outcome`:
-`no_active_xrd`/`already_in_progress`/`completed`/`reclaimed_mid_sweep`/
-`sweep_error`), `eshu_dp_crossplane_redrive_targets_enqueued_total` and
+`eshu_dp_crossplane_redrive_sweeps_total` (by `outcome`: `no_active_xrd`/`already_in_progress`/`completed`/`reclaimed_mid_sweep`/ `sweep_error`), `eshu_dp_crossplane_redrive_targets_enqueued_total` and
 `eshu_dp_crossplane_redrive_pages_processed_total`, both by `read`: `active`
 or `delta_base`, the discovery leg that found the target or ran the page
-(#10094). A target both legs reach counts once, for `active`. A rising
+. A target both legs reach counts once, for `active`. A rising
 `delta_base` count means delta-active scopes are being re-driven from their
 base. No `delta_base` series at all, while scopes are delta-active, means the
 leg is not wired.
@@ -305,6 +284,6 @@ leg is not wired.
 
 ## Verification
 
-From `go/`, run `go test ./internal/storage/postgres/crossplane/... -count=1`
-and `go vet ./internal/storage/postgres/crossplane/...`. From the repository
+From `go/`, run `go test./internal/storage/postgres/crossplane/... -count=1`
+and `go vet./internal/storage/postgres/crossplane/...`. From the repository
 root, run `scripts/verify-package-docs.sh`.

@@ -34,8 +34,7 @@ Middleware placement is owned by callers:
   disconnect, full backend cancel when waiters reach zero, and panic recovery.
 - `middleware.go` — HTTP middleware, fail-closed response buffering,
   singleflight dispatch, and `POST` suppression purge.
-- `http_headers.go` — header allowlist (`Content-Type`, non-hop-by-hop
-  `X-Eshu-*`), `Cache-Control` / `Pragma` parsing, `Vary`, weak `ETag` /
+- `http_headers.go` — header allowlist (`Content-Type`, non-hop-by-hop `X-Eshu-*`), `Cache-Control` / `Pragma` parsing, `Vary`, weak `ETag` /
   `If-None-Match` `304`, and response writer wrappers.
 
 ## Dependencies
@@ -57,10 +56,8 @@ Middleware placement is owned by callers:
 
 ## Telemetry
 
-- `eshu_dp_query_read_cache_requests_total` (`family`, `outcome` in `hit`,
-  `not_modified`, `miss`, `coalesced`, `bypass`, `canceled`, `error`).
-- `eshu_dp_query_read_cache_evictions_total` (`family`, `reason` in `expired`,
-  `capacity`, `purge`).
+- `eshu_dp_query_read_cache_requests_total` (`family`, `outcome` in `hit`, `not_modified`, `miss`, `coalesced`, `bypass`, `canceled`, `error`).
+- `eshu_dp_query_read_cache_evictions_total` (`family`, `reason` in `expired`, `capacity`, `purge`).
 - `eshu_dp_query_read_cache_entries` and `eshu_dp_query_read_cache_bytes`
   gauges updated on store mutations outside the LRU mutex.
 - Span `query.read_cache` with bounded `eshu.read_cache.family` and

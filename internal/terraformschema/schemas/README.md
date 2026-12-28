@@ -14,7 +14,7 @@ packaging step removes older versions when it rewrites a file.
 
 ## How it is loaded
 
-`terraformschema.DefaultSchemaDir()` resolves to this directory by default
+`terraformschema.DefaultSchemaDir` resolves to this directory by default
 (or honors `ESHU_TERRAFORM_SCHEMA_DIR`). `LoadProviderSchema` accepts both
 `.json` and `.json.gz`; the runtime always uses the gzipped form.
 
@@ -28,4 +28,4 @@ packaging step removes older versions when it rewrites a file.
    writes `<provider>-<version>.json.gz` here, removing prior versions.
 
 After regenerating, run
-`cd go && go test ./internal/terraformschema ./internal/relationships -count=1`.
+`cd go && go test./internal/terraformschema./internal/relationships -count=1`.

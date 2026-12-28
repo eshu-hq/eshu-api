@@ -1,7 +1,6 @@
 # Semantic-search read admission contract
 
-Versioned admission-contract port for the semantic-search read (`POST
-/api/v0/search/semantic`) (Refs `eshu-hq/eshu#9669`, O6 pin 4).
+Versioned admission-contract port for the semantic-search read (`POST /api/v0/search/semantic`) (O6 pin 4).
 Canonical reads persist through explicit core-owned admission
 contracts: `eshu-api` keeps the HTTP shape and calls this versioned
 port, which the core-owned index, hybrid, scope, and watermark readers
@@ -29,13 +28,11 @@ type SemanticSearchReadAdmission interface {
 ```
 
 The version line, the interface, the one-directional compile-time
-mirror, and the surrounding contract comment (narrow by construction,
-explicitly OUT, rollback) are vendored verbatim in
+mirror, and the surrounding contract comment (narrow by construction, explicitly OUT, rollback) are vendored verbatim in
 `contracts/upstream/semantic-search-read-wire-shapes.txt`. The frozen
 method set is `frozenSemanticSearchReadAdmission` in
 `contracts/upstream/semantic_search_read_admission_contract_test.go`
-(5 methods: `IndexSearch`, `HybridSearch`, `ResolveScope`,
-`ResolveRepositoryForScope`, `VectorReadyWatermark`).
+(5 methods: `IndexSearch`, `HybridSearch`, `ResolveScope`, `ResolveRepositoryForScope`, `VectorReadyWatermark`).
 
 ## Read surface
 
@@ -47,14 +44,11 @@ acquire a write it did not bargain for through it.
 ## In scope
 
 - `POST /api/v0/search/semantic` admits its persisted-index search
-  through `IndexSearch` (mirroring
-  `SemanticSearchIndexStore.Search`), its local hybrid search through
+  through `IndexSearch` (mirroring `SemanticSearchIndexStore.Search`), its local hybrid search through
   `HybridSearch` (mirroring `SemanticSearchHybridStore.Search`), its
   scope resolution through `ResolveScope` and
-  `ResolveRepositoryForScope` (mirroring
-  `SemanticSearchScopeResolver`), and its search-vector build sweep
-  watermark probe through `VectorReadyWatermark` (mirroring
-  `SemanticSearchVectorReadyReader.SearchVectorReadyWatermark`).
+  `ResolveRepositoryForScope` (mirroring `SemanticSearchScopeResolver`), and its search-vector build sweep
+  watermark probe through `VectorReadyWatermark` (mirroring `SemanticSearchVectorReadyReader.SearchVectorReadyWatermark`).
 
 Explicitly OUT of this pin: grant checks and fixed failure messages
 are handler behavior, not port shape; the rerank, telemetry, and
@@ -76,6 +70,5 @@ and the frozen method set, with the seeded GREEN proof
 RED proof (`TestSemanticSearchReadAdmissionSurfacesSeededFailures`).
 A renamed, added, removed, or re-signed method fails the frozen test
 until the list is deliberately updated; bump
-`SemanticSearchReadAdmissionContractVersion` alongside (manually —
-the bump is convention, the frozen list is the enforcement), and
+`SemanticSearchReadAdmissionContractVersion` alongside (manually — the bump is convention, the frozen list is the enforcement), and
 this repository records the new pin before consuming it.

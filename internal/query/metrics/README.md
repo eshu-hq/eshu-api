@@ -10,8 +10,7 @@ errors for every API and MCP route. See `doc.go` for the contract.
 
 Owns the time-series route, its metric allow-list, the Prometheus/Mimir
 `query_range` client, and the request-metrics middleware. Where the source
-comes from (`internal/metrics/env`, consumed by `go/coreserve` and the
-`eshu-api` satellite) and which muxes the middleware wraps are decided outside
+comes from (`internal/metrics/env`, consumed by `go/coreserve` and the `eshu-api` satellite) and which muxes the middleware wraps are decided outside
 this package.
 
 ## Layout
@@ -35,20 +34,17 @@ metric API.
 `eshu_dp_api_request_errors_total`, labeled by `route` and `status_class`. The
 instruments resolve inside a `sync.Once` on first use, not in a package var,
 so a test that installs its own meter provider first still records to it.
-Unchanged by the #6642 move. The middleware also announces and sets a
+Unchanged by the move. The middleware also announces and sets a
 `Server-Timing: total;dur=<ms>, pg;dur=<ms>, graph;dur=<ms>` trailer per
-request (a trailer, not a header, because headers flush on the handler's
-first Write); see `request.go` and `request_timing_test.go` (#7733). The
+request (a trailer, not a header, because headers flush on the handler's first Write); see `request.go` and `request_timing_test.go`. The
 announcement is gated: 1xx/204/304, HEAD, and handlers that return without
 writing never announce, because a `Trailer` header on a bodyless response
-crashes Node-based proxies (`ERR_HTTP_TRAILER_INVALID`, seen on a 204 in
-the SSO E2E gate). The `total` stage is the handler wall time; `pg` and
+crashes Node-based proxies (`ERR_HTTP_TRAILER_INVALID`, seen on a 204 in the SSO E2E gate). The `total` stage is the handler wall time; `pg` and
 `graph` are the request's accumulated content-store and graph store-call
 time, recorded through the context-carried stage clock
 (`querycontract.RequestStages`, installed by the middleware) by the search
 seams on `POST /api/v0/code/search` and
-`POST /api/v0/content/entities/search` (including any other route sharing
-a seam, such as `POST /api/v0/code/symbols/search`). Stage semantics: each stage sums
+`POST /api/v0/content/entities/search` (including any other route sharing a seam, such as `POST /api/v0/code/symbols/search`). Stage semantics: each stage sums
 its own calls, so parallel store calls add and `pg`+`graph` may exceed
 `total`; durations never enter metric labels, so no label cardinality grows
 with traffic. Full operator semantics live in
@@ -62,7 +58,7 @@ with traffic. Full operator semantics live in
   the Ask route streams server-sent events through it, and root's
   `ask_sse_metrics_middleware_test.go` fails if streaming breaks.
 
-## Move evidence (#6642)
+## Move evidence
 
 `metrics.go`, `metrics_prometheus.go`, `request_metrics.go` and their three
 tests moved here as `handler.go`, `prometheus.go`, `request.go`,
@@ -70,10 +66,10 @@ tests moved here as `handler.go`, `prometheus.go`, `request.go`,
 Exported names dropped the `Metrics` prefix the path now carries. The Ask SSE
 regression that drives root's `AskHandler` through the middleware stayed in
 root as `ask_sse_metrics_middleware_test.go`. The leaf's capability test pins
-`Support()`; production registration is proven by root's
+`Support`; production registration is proven by root's
 `TestCapabilityMatrixMatchesYAMLContract`.
 
-## Failed reads (#7674)
+## Failed reads
 
 A failed source query on `GET /api/v0/metrics/timeseries` answers the fixed
 `metrics query failed`, never the backend error text. The order is

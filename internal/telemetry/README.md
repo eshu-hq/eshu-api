@@ -2,7 +2,7 @@
 
 Slim telemetry facade for `eshu-api`, backed by
 `github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract` and
-`github.com/eshu-hq/eshu-api/internal/otelsdk` (Refs `eshu-hq/eshu-api#890`).
+`github.com/eshu-hq/eshu-api/internal/otelsdk`.
 
 ## Layout
 

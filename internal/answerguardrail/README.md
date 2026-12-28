@@ -16,16 +16,14 @@ it does not decide whether a route or provider may run.
 
 ## Exported surface
 
-- `Result` — bounded answer fields evaluated by guardrails (including the
-  `Question` used by the answer-substance check).
+- `Result` — bounded answer fields evaluated by guardrails (including the `Question` used by the answer-substance check).
 - `ValidateResult` — evaluates citation coverage, publish safety, and, when a
   `Question` is supplied, answer substance (circular / identity-only rejection).
 - `IsCircularAnswer` — deterministic detector for a tautological, identity-only
   answer that only restates the question's entity; shared by the runtime handler
   and the offline answer-quality scorer.
 - `Verdict`, `Finding`, `Criterion` — stable result types for callers
-  (`CriterionCitationCoverage`, `CriterionPublishSafety`,
-  `CriterionAnswerSubstance`).
+  (`CriterionCitationCoverage`, `CriterionPublishSafety`, `CriterionAnswerSubstance`).
 - `FirstUnsafeString`, `UnsafeString` — deterministic publish-safety scanner
   used by scorecard code that needs the first rejected value.
 
@@ -58,23 +56,22 @@ their own logs, status, responses, or scorecards.
   positives as hard as against coverage: an answer it wrongly withholds is its
   own outage. Each rule's comment in `guardrail.go` names what it deliberately
   does not catch. The limits worth knowing before relying on it:
-  - an all-hex identifier pair such as `abc::def` is shape-identical to a
-    compressed IPv6 address and is rejected. C++'s `a::b::c`, Rust's `a::b(-1)`,
-    and PHP's `DB::$connection` land there for the same reason. A namespace whose
-    first segment is hex but whose second is not (`db::connect`, `ff::Field`,
-    `std::vector`, `crate::mod`, `Data::Dumper`) publishes normally: the rule
+  - an all-hex identifier pair such as `abc:def` is shape-identical to a
+    compressed IPv6 address and is rejected. C++'s `a:b:c`, Rust's `a:b(1)`,
+    and PHP's `DB:$connection` land there for the same reason. A namespace whose
+    first segment is hex but whose second is not (`db:connect`, `ff:Field`, `std:vector`, `crate:mod`, `Data:Dumper`) publishes normally: the rule
     requires the whole token to be an address, not to start like one;
   - the compressed-address rule needs a hex digit on at least one side of the
-    `::`, so a bare `::` between punctuation publishes: `(::)`, `-::-`, `]::[`,
-    and Python's reverse slice `a[::-1]`, whose `-` cannot appear in an address
+    `:`, so a bare `:` between punctuation publishes: ``, `-:-`, `]:[`,
+    and Python's reverse slice `a[:-1]`, whose `-` cannot appear in an address
     at all;
   - a bracketed subscript whose contents are themselves a valid compressed
-    address is still rejected, and that is the same gap as `abc::def` rather
-    than a separate one. `x[::2]`, `x[::]`, `arr[::3]`, and `path[1::2]` are
-    Python slices; `[::2]` is also the address `0:0:0:0:0:0:0:2`. Reading a
+    address is still rejected, and that is the same gap as `abc:def` rather
+    than a separate one. `x[:2]`, `x[:]`, `arr[:3]`, and `path[1:2]` are
+    Python slices; `[:2]` is also the address `0:0:0:0:0:0:0:2`. Reading a
     letter before the `[` as a subscript marker was tried and reverted, because
-    it publishes every address that follows a word — `client[fd00::1]`,
-    `sshd[::1]`, `conn[fd00::1]:7687`, Go's `map[fd00::1:true]` — and
+    it publishes every address that follows a word — `client[fd00:1]`,
+    `sshd[:1]`, `conn[fd00:1]:7687`, Go's `map[fd00:1:true]` — and
     `AnswerSummary` is model-written narration, so no list of the spellings this
     product emits can be closed;
   - only `password` gets a colon-spelled rule. `token`, `secret`, and `api_key`
@@ -88,7 +85,7 @@ their own logs, status, responses, or scorecards.
     count or a placeholder and is not screened. `evidencebundle`'s
     `credentialPattern` documents the same gap for the same reason;
   - because the value decides, the rule classifies every `password:` assignment
-    it can see, not just the first. One honest assignment says nothing about the
+    it can, not just the first. One honest assignment says nothing about the
     next, so `password: string, password: hunter2` is withheld, as is the
     run-together `password:string;password:hunter2` with no space, quote, or
     comma between the two. Swapping the two makes no difference. The limit is

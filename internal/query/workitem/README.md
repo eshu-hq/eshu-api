@@ -27,14 +27,13 @@ envelope helpers (`querycontract`), the classified decode-error type
   and the URL-fingerprinting/sanitization helpers.
 - `handler.go` -- `Handler`, `Mount`, `listWorkItemEvidence` and its request
   validation.
-- `handler_tracing.go` -- the route's own span seam (`workitemHandlerTracer`,
-  `startQueryHandlerSpan`), the same shape the other leaves keep in their
+- `handler_tracing.go` -- the route's own span seam (`workitemHandlerTracer`, `startQueryHandlerSpan`), the same shape the other leaves keep in their
   `handler_tracing.go`.
 - `scope.go` -- the empty-grant bounded zero-evidence page writer.
 - `store.go` -- `PostgresEvidenceStore`, `NewPostgresEvidenceStore and NewPostgresEvidenceStoreWithReadStore`, and the
   Postgres row-scan/pagination loop.
 - `sql.go` -- `listWorkItemEvidenceQuery`, the scoped-token grant-bound SQL.
-- `page.go` -- `EvidencePage` and `buildWorkItemEvidencePage`, the #4733
+- `page.go` -- `EvidencePage` and `buildWorkItemEvidencePage`, the
   truncation-from-fetched-not-decoded-count pagination contract.
 - `read_kinds.go` -- `EvidenceFactKinds`, the fact-kind registry bound.
 - `state.go` -- the evidence-state classification, summary, and span-attribute
@@ -48,48 +47,34 @@ envelope helpers (`querycontract`), the classified decode-error type
   `work_items_current`.
 - The nine `work_item.*` typed decode wrappers, the decode input, the
   schema envelope, the `*bool` deref, and the drop-log helper live in the
-  shared `internal/query/decode/workitem` leaf (#6623), imported here as
+  shared `internal/query/decode/workitem` leaf, imported here as
   `workitemdecode`; `evidence.go` keeps the decode dispatch.
-- Test files -- this package's own tests, moved in verbatim from root (see
-  Move evidence).
+- Test files -- this package's own tests, moved in verbatim from root (see Move evidence).
 
 ## Move evidence
 
 The family moved here from the query root (`work_item_evidence*.go` and
-`factschema_decode_workitem.go`'s work-item decoders, #6642, split off the
-#6060 lane A restructure); the non-test files are destuttered
+`factschema_decode_workitem.go`'s work-item decoders, split off the
+ lane A restructure); the non-test files are destuttered
 (`work_item_evidence.go` -> `evidence.go`, etc.) and every exported identifier
 leading with `WorkItem` drops that word at its declaration
-(`WorkItemHandler` -> `Handler`, `WorkItemEvidenceFilter` -> `EvidenceFilter`,
-`WorkItemEvidencePage` -> `EvidencePage`, `WorkItemEvidenceRow` -> `EvidenceRow`,
-`WorkItemEvidenceStore` -> `EvidenceStore`,
-`PostgresWorkItemEvidenceStore` -> `PostgresEvidenceStore`,
-`NewPostgresWorkItemEvidenceStore` -> `NewPostgresEvidenceStore`); every
+(`WorkItemHandler` -> `Handler`, `WorkItemEvidenceFilter` -> `EvidenceFilter`, `WorkItemEvidencePage` -> `EvidencePage`, `WorkItemEvidenceRow` -> `EvidenceRow`, `WorkItemEvidenceStore` -> `EvidenceStore`, `PostgresWorkItemEvidenceStore` -> `PostgresEvidenceStore`, `NewPostgresWorkItemEvidenceStore` -> `NewPostgresEvidenceStore`); every
 method and unexported helper name is otherwise unchanged, except the two
-deref helpers (`workItemDerefString`/`workItemDerefBool` -> local
-`derefString`/`derefBool`, since this package's own decode wrappers use
-`decode.Error`/`decode.New` directly instead of root's
-`newQueryDecodeError` wrapper) and the internal page-size bound
+deref helpers (`workItemDerefString`/`workItemDerefBool` -> local `derefString`/`derefBool`, since this package's own decode wrappers use `decode.Error`/`decode.New` directly instead of root's `newQueryDecodeError` wrapper) and the internal page-size bound
 (`workItemEvidenceMaxLimit` -> `evidenceMaxLimit`). Root keeps every pre-move exported spelling
 through a stanza in the new `work_item_alias.go`: the `WorkItemHandler`,
 `WorkItemEvidenceFilter`, `WorkItemEvidencePage`, `WorkItemEvidenceRow`,
 `WorkItemEvidenceStore`, and `PostgresWorkItemEvidenceStore` type aliases, the
 `NewPostgresWorkItemEvidenceStore` forwarder, and the
 `workItemEvidenceCapability`/`workItemEvidenceFactKinds` unexported forwards
-(`contract_work_item.go`'s capability-matrix registration and
-`service_story_target_support.go` are the callers that need those two
-unexported root spellings).
+(`contract_work_item.go`'s capability-matrix registration and `service_story_target_support.go` are the callers that need those two unexported root spellings).
 
 `factschema_decode_workitem.go` itself stayed in root as
 `factschema_decode_shared.go` (`git mv`): it kept the pieces
-`factschema_decode_supplychain.go` still needs (`queryDecodeError`,
-`newQueryDecodeError`, `queryDefaultSchemaMajorVersion`, and the renamed
-`derefString`; the `derefBool` twin was dropped, since no root caller needed
-it any more) and shed the nine `work_item.*` decode wrappers,
+`factschema_decode_supplychain.go` still needs (`queryDecodeError`, `newQueryDecodeError`, `queryDefaultSchemaMajorVersion`, and the renamed `derefString`; the `derefBool` twin was dropped, since no root caller needed it any more) and shed the nine `work_item.*` decode wrappers,
 which moved into this package's `factschema_decode.go` using `decode.Error`/
 `decode.New` directly and this package's own `defaultSchemaMajorVersion`
-literal (duplicated rather than imported, since this package must not import
-root). Row 7 of the #6642 move sequence later moved that root file to
+literal (duplicated rather than imported, since this package must not import root). Row 7 of the move sequence later moved that root file to
 `decode/factschema_shared.go`; this package now calls `decode.DerefString`
 and `decode.DefaultSchemaMajorVersion` and keeps only `derefBool`.
 
@@ -101,7 +86,7 @@ here as `scope_test.go` using `auth.AuthContext`/
 `auth.ContextWithAuthContext`/`auth.AuthModeScoped` and
 `querycontract.ProfileProduction` directly.
 
-#6623 then moved `factschema_decode.go`'s nine wrappers, the decode input,
+ then moved `factschema_decode.go`'s nine wrappers, the decode input,
 the schema envelope, and `derefBool` -- plus `logWorkItemEvidenceDecodeDrop`
 from `evidence.go` -- into the shared `internal/query/decode/workitem` leaf
 (`git mv` plus export), absorbing the incident store's verbatim fork; both
@@ -109,12 +94,11 @@ read paths call the leaf as `workitemdecode` with no logic change. The
 payload-usage-manifest gate attributes the moved seams through the new
 `workitemdecode` qualifier.
 
-## Failed reads (#7674)
+## Failed reads
 
 A failed store read on `GET /api/v0/work-items/evidence` answers the fixed
 `list work-item evidence failed`, never the backend error text.
-`querycontract.WriteGraphReadError` runs first (a stale or timed-out reader
-answers the retryable 503 with `Retry-After`), then
+`querycontract.WriteGraphReadError` runs first (a stale or timed-out reader answers the retryable 503 with `Retry-After`), then
 `tracing.WriteServerFailure`: `500` with the error on the handler span, or
 `499` when the caller canceled the request.
 

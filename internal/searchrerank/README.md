@@ -49,8 +49,7 @@ Signals are derived from the graph handle kinds curated documents already carry:
 | `package` | `container_image`, `package`, `image` | — |
 | `owner` | `owner`, `team`, `ownership` | — |
 
-A handle whose id matches the request scope anchor (e.g. a `service` handle equal
-to the requested `service_id`) earns an anchor-match bonus so an in-scope anchor
+A handle whose id matches the request scope anchor (e.g. a `service` handle equal to the requested `service_id`) earns an anchor-match bonus so an in-scope anchor
 outranks a merely present one. A handle of an anchored kind that points at a
 *different* id is skipped rather than rewarded.
 

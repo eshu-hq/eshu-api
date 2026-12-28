@@ -100,11 +100,7 @@ Go-only PR does not run it.
 Tags `v0.1.0` through `v0.5.0` exist and prove the image path
 (provenance verification and the Trivy gate have both been observed
 green), but every one of them is SBOM-only: no tag carries a compiled
-binary asset, so no release yet satisfies the cutover bar
-(`eshu-hq/eshu#9669` step 1: binary asset plus image digest plus
-SBOM/provenance attestations). The first tag cut after the
-`build-binary` lane lands is the first binary-carrying release; verify
-its binary boot and `/health` checks above before deploying it
-anywhere; QA deploy and cutover remain tracked under
-`eshu-hq/eshu#8872` (standalone zero-relay serving landed in ADR-0002
-Phase P8).
+binary asset. Subsequent releases attach compiled Linux binaries
+alongside the image digest and SBOM/provenance attestations; verify
+binary boot and `/health` checks above before deploying. Standalone
+zero-relay serving landed in ADR-0002 Phase P8.

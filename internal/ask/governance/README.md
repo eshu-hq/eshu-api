@@ -17,13 +17,13 @@ ResolvePosture(PostureInputs{}) → State=unavailable, Reason=disabled_by_defaul
 
 All five gates must be `true` for narration to be permitted:
 
-| Gate                   | Closed reason           |
+| Gate | Closed reason |
 |------------------------|-------------------------|
-| ProviderConfigured     | provider_unavailable    |
-| ProviderTrafficEnabled | provider_unavailable    |
-| PolicyAllowed          | policy_denied           |
-| BudgetAvailable        | budget_exhausted        |
-| PublishSafetyEnabled   | disabled_by_default     |
+| ProviderConfigured | provider_unavailable |
+| ProviderTrafficEnabled | provider_unavailable |
+| PolicyAllowed | policy_denied |
+| BudgetAvailable | budget_exhausted |
+| PublishSafetyEnabled | disabled_by_default |
 
 Priority: provider gates check first, then policy, then budget, then safety.
 
@@ -51,14 +51,14 @@ posture := func() status.AnswerNarrationStatus {
 engine.SetNarrationPosture(posture)
 ```
 
-`buildInputs()` reads live configuration and returns a `PostureInputs`. It is
+`buildInputs` reads live configuration and returns a `PostureInputs`. It is
 the caller's responsibility; this package does not read configuration directly.
 
 ## Security references
 
-- **ADR #2462** — governed narration design. This package is the enable-gate
+- **ADR ** — governed narration design. This package is the enable-gate
   implementation referenced by that ADR.
-- **Issues #1755 / #1900 / #1902** — Tier-2 security review. Any change to
+- **** — Tier-2 security review. Any change to
   `PostureInputs` or `ResolvePosture` logic is in Tier-2 scope and MUST be
   included in the security review.
 

@@ -5,15 +5,13 @@
 `internal/storage/postgres/security/cloudtrail` reads active-generation
 `aws_cloudtrail_activity_summary` facts and `LookupEvents`
 `permission_denied` `aws_warning` probes from PostgreSQL for
-`GET /api/v0/security/cloudtrail/activity` (Arbiter Ruling 4,
-`eshu-hq/eshu#12858`).
+`GET /api/v0/security/cloudtrail/activity` (Review 4).
 
 ## Ownership boundary
 
 This package owns only bounded, read-only PostgreSQL queries over
 `ingestion_scopes` and `fact_records` anchored on existing indexes
-(`ingestion_scopes_pkey`, `ingestion_scopes_aws_account_region_idx`,
-`ingestion_scopes_source_idx`, `fact_records_scope_generation_idx`). It does
+(`ingestion_scopes_pkey`, `ingestion_scopes_aws_account_region_idx`, `ingestion_scopes_source_idx`, `fact_records_scope_generation_idx`). It does
 not own HTTP routing, authz middleware, or `factschema` payload decoding —
 the query handler package `internal/query/security/cloudtrail` decodes raw
 payload rows through `factschema.DecodeAWSCloudTrailActivitySummary`.

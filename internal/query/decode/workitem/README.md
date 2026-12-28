@@ -3,7 +3,7 @@
 ## Purpose
 
 One home for the work-item decode wrappers every query read path shares.
-Before #6623 the incident store carried verbatim forks of the work-item
+Before the incident store carried verbatim forks of the work-item
 family's decoders because it could not import them; a behavior change in one
 copy silently invalidated the other. Both paths now execute this code.
 
@@ -39,7 +39,7 @@ qualifier.
 
 ## Move evidence
 
-#6623 moved the work-item seam file here by rename plus export, folded in
+ moved the work-item seam file here by rename plus export, folded in
 `logWorkItemEvidenceDecodeDrop` from `internal/query/workitem/evidence.go`,
 deleted the incident store's `decode_workitem.go` fork, and repointed all
 consumers with no logic change.

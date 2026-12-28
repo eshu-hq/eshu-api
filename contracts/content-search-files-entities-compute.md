@@ -1,7 +1,7 @@
 # Content files and entities search local compute (dark)
 
-Proof section for `eshu-hq/eshu-api#405` (`POST /api/v0/content/files/search`) and `#402`
-(`POST /api/v0/content/entities/search`), epic `#69`. Design record and proof checklist:
+Proof section for (`POST /api/v0/content/files/search`) and
+(`POST /api/v0/content/entities/search`),. Design record and proof checklist:
 `docs/internal/decisions/content-census.md`. Relay contract: `contracts/content-search-termination.md`.
 
 Status: merged dark with proof; live enablement blocked.
@@ -11,13 +11,13 @@ No log-only carve-out: a request integer past `int4`, cursor `start_line` includ
 
 ## Live enablement
 
-Ruled condition for all four content search flags, verbatim from
+Ruled condition for all four content search flags, verbatim
 <https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7403888736>:
 
-> No content search flag (`ESHU_API_CONTENT_FILES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_DOCKERFILE_INSTALLS_SEARCH_COMPUTE`, `ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE`) is turned on in any environment until eshu-api `main` pins a `go/coreserve` tag whose parent contains the eshu-hq/eshu#12063 fix, the log carve-out section and its test are removed in that bump, and the deployed build's boot probe answers compatible against the target database's migration ledger. Until then a shared-key caller can write `ERROR` records that quote a cursor integer.
+> No content search flag (`ESHU_API_CONTENT_FILES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_DOCKERFILE_INSTALLS_SEARCH_COMPUTE`, `ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE`) is turned on in any environment until eshu-api `main` pins a `go/coreserve` tag whose parent contains the fix, the log carve-out section and its test are removed in that bump, and the deployed build's boot probe answers compatible against the target database's migration ledger. Until then a shared-key caller can write `ERROR` records that quote a cursor integer.
 
 Status at coreserve v0.8.2: the pin and removal parts of that ruling are met. `go.mod` pins the
-`go/coreserve/v0.8.2` tag, whose parent `96d23482bb2d` contains the eshu-hq/eshu#12063 fix, and
+`go/coreserve/v0.8.2` tag, whose parent `96d23482bb2d` contains the fix, and
 this bump removes the log carve-out section and its test. Once the bump is on eshu-api `main`,
 only the deployed build's boot probe answering compatible against the target database's migration
 ledger remains. The conditions below are separate and still apply.
@@ -27,14 +27,14 @@ routes emit no such record at the current pin; the condition applies to their fl
 
 Enablement also requires: `ESHU_QUERY_PROFILE` is unset or `production` on core-api; otherwise every enveloped content answer differs from core's in `truth.profile`.
 
-Latency and pool condition: before any content flag goes on live, record on #69 the chosen
+Latency and pool condition: before any content flag goes on live, record on the chosen
 `ESHU_API_CONTENT_READ_MAX_CONNS` with pool-budget arithmetic showing it fits after the read-only
 re-census, and a harness run at that ceiling, at expected peak concurrent content callers per
 replica, on a representative corpus, giving local and relay p50/p95 and reader
 `WaitCount`/`WaitDuration` per operation
-([ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563)). Do not enable
+. Do not enable
 `ESHU_API_CONTENT_FILES_SEARCH_COMPUTE` or `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE` at a ceiling
-where that run shows local p95 above the relay's unless the owner accepts that on #69.
+where that run shows local p95 above the relay's unless the owner accepts that on.
 
 ## What changes
 
@@ -42,7 +42,7 @@ With `ESHU_API_CONTENT_FILES_SEARCH_COMPUTE` or `ESHU_API_CONTENT_ENTITIES_SEARC
 the shared-key leg of that route is answered by the pinned coreserve library mux over the content
 reader pool (`api/content_search_terminate.go`, `api/content_local.go`). It makes zero core calls,
 and a missing piece answers the local 503, never a forward. Off, the default, runs the same
-terminate handler, which since ADR-0002 Phase P8 (`#818`) writes the local 503 with zero core
+terminate handler, which since ADR-0002 Phase P8 writes the local 503 with zero core
 contact (there is no core forward). Scoped tokens, OIDC bearers and session cookies answer the local 401 at
 `contentSearchReadGate` with zero core contact (post-P8 there is no relay leg); no credential and a
 junk cookie keep the dest 401. Subtree spellings (`<route>/x`) answer the reference
@@ -56,14 +56,13 @@ mux is built only after the boot probe reports the role compatible. With a conte
 invalid embedder value or an `ESHU_QUERY_PROFILE` in eshu-api's environment that is neither blank
 nor `production` refuses boot. With no shared key every content route answers 401. With a non-empty
 `ESHU_SEMANTIC_PROVIDER_PROFILES_JSON` and the embedder unset or blank, a flipped ON route here
-answers the local 503. The pool is the fourteenth of twenty-two primary-line terms (14-term prefix 55; 15-term prefix 57 with semantic search; 16-term prefix 59 with work-item evidence; 17-term prefix 61 with service-catalog; 18-term prefix 63 with Wave 2's manifest reader; 19-term prefix 65 with Wave 2's correlations reader; 20-term prefix 67 with Wave 2's incident reader; 21-term prefix 69 with the codeowners reader; full 22-term demand 71 with the compare reader against
-`poolbudget.PrimaryPerReplicaShare()`, 124 under the 2026-12-05 ops-qa re-census, 53 spare, 894 of 1000 on 1+1 replicas, 965 of 1000 on 2+1 replicas).
+answers the local 503. The pool is the fourteenth of twenty-two primary-line terms (14-term prefix 55; 15-term prefix 57 with semantic search; 16-term prefix 59 with work-item evidence; 17-term prefix 61 with service-catalog; 18-term prefix 63 with 's manifest reader; 19-term prefix 65 with 's correlations reader; 20-term prefix 67 with 's incident reader; 21-term prefix 69 with the codeowners reader; full 22-term demand 71 with the compare reader against
+`poolbudget.PrimaryPerReplicaShare`, 124 under the 2026-12-05 ops-qa re-census, 53 spare, 894 of 1000 on 1+1 replicas, 965 of 1000 on 2+1 replicas).
 
 The declared header delta (`Sunset`, `/api/v1/`) and framing delta
 (`Content-Length`/`Transfer-Encoding`) in `contracts/content-point-reads-wave.md` apply to these
-two routes unchanged: since ADR-0002 Phase P8 (`#818`) both the flag-off
-503 leg and the flag-on local leg are local writes with no flush (OFF
-via `writeError` through `writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length`
+two routes unchanged: since ADR-0002 Phase P8 both the flag-off
+503 leg and the flag-on local leg are local writes with no flush (OFF via `writeError` through `writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length`
 with no `Transfer-Encoding` for ordinary requests (it echoes the caller's
 correlation ID — `X-Correlation-ID` or `X-Request-ID`,
 whitespace-trimmed (`api/auth.go` `CorrelationID`) — so a very long one
@@ -97,12 +96,10 @@ origin unreachable.
 | Request integers past `int4`: parity, no store-error record, number absent from logs, metrics, spans | `TestContentSearchCursorOverflowLive` |
 | No governance-audit row | `TestContentMuxDepsCarryNoResolverOrAudit`; the live row counts are observations only |
 
-Burst allowance: an unscoped search runs under a clock (the walk's work budget, and on files the
-snippet re-read's statement timeout), so under load one of those rows may answer a declared budget
+Burst allowance: an unscoped search runs under a clock (the walk's work budget, and on files the snippet re-read's statement timeout), so under load one of those rows may answer a declared budget
 partial, or the same page without snippets. The burst accepts only those two answers, only on
 unscoped 200 rows, logs how many it saw, and still requires each row to match the in-process
-reference lane at least once ("the forward" in the test's pre-P8 language; post-P8 both lanes
-are local). A partial counts only if it says `truncated`, its rows are an ordered prefix of the
+reference lane at least once ("the forward" in the test's pre-P8 language; post-P8 both lanes are local). A partial counts only if it says `truncated`, its rows are an ordered prefix of the
 reference lane's page (a row may lack its snippet; the files route encodes zero rows as `null`)
 and, when enveloped, its truth level is `partial` (`content_flipped_burst_budget_test.go`).
 
@@ -151,8 +148,7 @@ The snippet line's `error` is not driver text in eshu-api: its content reader po
 on the logger eshu-api configures. For a server error outside SQLSTATE class 22, such as a revoked
 column, that record carries the server's severity, message and SQLSTATE. At coreserve v0.8.2 it
 withholds driver text for a class 22 error and for a failure that is neither a server nor a connect
-error (see the store-error record section in
-`contracts/content-search-dockerfile-php-compute.md`).
+error (see the store-error record section in `contracts/content-search-dockerfile-php-compute.md`).
 
 core-api writes the same lines to its default logger, but at this pin it opens its pool with
 `runtime.OpenPostgres`, which does not bound errors, so its snippet line carries the raw driver
@@ -172,8 +168,7 @@ canary scan reads `slog.Default` as well as the dest log, metrics and exported s
 
 ## Latency
 
-`TestContentSearchLatencyTable` (manual, gated on `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane runs
-it). Measured at commit `c710beb02f50ffbc14f9a11232bd849a3a377e93`. Host: 16-vCPU arm64,
+`TestContentSearchLatencyTable` (manual, gated on `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane runs it). Measured at commit `c710beb02f50ffbc14f9a11232bd849a3a377e93`. Host: 16-vCPU arm64,
 go1.26.11, throwaway CI-pinned PostgreSQL 18.7 on loopback, other idle containers up. 1-minute load
 2.0 to 1.9 during run 1 and 1.9 during run 2. Two runs: run 1 local lane first, run 2 relay first
 (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`). Each cell is run 1 / run 2: 50 warm-up calls, then 512 timed
@@ -208,17 +203,14 @@ ESHU_CONTENT_LATENCY_PG_DSN=... go test ./cmd/eshu-api/ \
 | entities/search | `{"repo_id":"repo-alpha","query":"payment refund","rank_cursor":"start"}` | 4 | 16 | 0.878 / 0.928 | 2.940 / 2.977 | 0.663 / 0.688 | 1.616 / 1.647 | 500 / 489 | 437.696ms / 452.849ms | 0 / 0 | 11 / 11 |
 
 Sequential calls: local p50 and p95 are lower than the relay's in all 20 comparisons of each. At 16
-callers local p50 and p95 are each higher than the relay's in 18 of 20 comparisons (10 of 10 on the
-default 2 connections, 8 of 10 on 4); the two exceptions of each are the repository-filtered files
-search on 4 connections. The worst local p95 is 20.8 ms against the relay's 3.4 ms (unscoped
-entities search, 2 connections, run 2; 20.3 ms against 3.7 ms in run 1). At 16 callers every local
+callers local p50 and p95 are each higher than the relay's in 18 of 20 comparisons (10 of 10 on the default 2 connections, 8 of 10 on 4); the two exceptions of each are the repository-filtered files
+search on 4 connections. The worst local p95 is 20.8 ms against the relay's 3.4 ms (unscoped entities search, 2 connections, run 2; 20.3 ms against 3.7 ms in run 1). At 16 callers every local
 cell waited on its reader pool; no sequential cell did, and the reference pool (30 open, 10 idle)
 never waited. Loopback relay, tiny corpus, two runs: this says nothing about production latency.
 
-Unscoped files search that returns hits acquires a reader connection twice per call, in sequence (search,
-then snippet re-read).
+Unscoped files search that returns hits acquires a reader connection twice per call, in sequence (search, then snippet re-read).
 
-Pool sizing: `eshu-hq/eshu-api#720`.
+Pool sizing:.
 
 ## Not proven
 

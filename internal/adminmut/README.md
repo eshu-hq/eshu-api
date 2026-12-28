@@ -8,7 +8,7 @@ exports two things for each operation: a mount that registers core's own
 handler for the route, and a grant manifest that says which PostgreSQL
 privileges the operation's role must hold. A read-only schema probe lets the
 host check at boot, as that role, that the database fits the manifest. The eshu-api satellite is the
-first host (eshu-hq/eshu#11666, eshu-hq/eshu-api#69). Its writer-pool
+first host. Its writer-pool
 scaffold keys each pool by the same operation name this package uses.
 
 ## Ownership boundary
@@ -19,17 +19,13 @@ scaffold keys each pool by the same operation name this package uses.
 - The manifests are data. The package runs no GRANT, no DDL and no write,
   and creates no role. The host's role provisioning renders each row with
   `Grant.Statement` and applies it. The only SQL is the schema probe's
-  small set of fixed read-only statements in `probe_read.go` (the function
-  statement runs once per distinct signature a row names).
+  small set of fixed read-only statements in `probe_read.go` (the function statement runs once per distinct signature a row names).
 - Nothing under `go/internal/query` imports this package.
   `go/coreserve` re-exports the names in the table below as identity aliases
   or one-line forwarders, so a host outside this module reaches them through
   that nested module's tagged surface. `go/coreserve` pins this module at a
   commit that carries every name in the table and re-exports each one. The
-  names added after its v0.3.0 tag (`PrivilegeDelete`, the refinalize,
-  recover-generations, backfill, dead-letter, skip and reindex operations,
-  plus `RepositoryRetirements`, `MountRepositoryRetirements` and
-  `ObjectSequence`), plus `PrivilegeExecute` and `ObjectFunction`, reach
+  names added after its v0.3.0 tag (`PrivilegeDelete`, the refinalize, recover-generations, backfill, dead-letter, skip and reindex operations, plus `RepositoryRetirements`, `MountRepositoryRetirements` and `ObjectSequence`), plus `PrivilegeExecute` and `ObjectFunction`, reach
   a host with its next tag.
 
 ## Exported surface
@@ -39,20 +35,20 @@ scaffold keys each pool by the same operation name this package uses.
 | `Deps` | `DB` (the operation's writer pool), `Audit` (the audit appender), `Instruments` |
 | `Grant`, `Privilege`, `ObjectKind` | One privilege on one object; `Grant.Statement` renders it. `PrivilegeDelete` is the one table-level privilege; `ObjectSequence` rows grant sequence USAGE; `ObjectFunction` rows grant `PrivilegeExecute` on one signature (argument type names in `Columns`) |
 | `Operation`, `OperationID`, `Operations` | The registry of operations with a live least-privilege proof |
-| `WorkflowRetireUnclaimed`, `MountWorkflowRetireUnclaimed` | The never-claimed work item retirement (eshu-hq/eshu-api#336) |
-| `CollectorFailuresAcknowledge`, `MountCollectorFailuresAcknowledge` | The collector terminal-failure acknowledgement (eshu-hq/eshu-api#320) |
-| `NewCollectorFailureReader`, `CollectorFailureReadGrants` | The read-only store of the two collector-failure reads (#321, #322) and its role's manifest |
-| `Replay`, `MountReplay` | The terminal fact work item replay (eshu-hq/eshu-api#331) |
-| `Reopen`, `MountReopen` | The completed reducer and shared-projection work reopen (eshu-hq/eshu-api#330) |
-| `Refinalize`, `MountRefinalize` | The scope projection re-enqueue and rebuild reset (eshu-hq/eshu-api#328) |
-| `RecoverGenerations`, `MountRecoverGenerations` | The wedged-generation recovery over the same transaction, with the shared ledger (eshu-hq/eshu-api#327) |
-| `Backfill`, `MountBackfill` | The operator backfill request (eshu-hq/eshu-api#318) |
-| `DeadLetter`, `MountDeadLetter` | The terminal fact work item dead-letter (eshu-hq/eshu-api#323) |
-| `Skip`, `MountSkip` | The repository work item skip (eshu-hq/eshu-api#334) |
-| `Reindex`, `MountReindex` | The fleet and repository reindex request (eshu-hq/eshu-api#329) |
-| `RepositoryRetirements`, `MountRepositoryRetirements` | The operator repository retirement handoff (eshu-hq/eshu-api#333) |
-| `ScopeRetirements`, `MountScopeRetirements` | The operator standalone non-repository collector scope retirement (eshu-hq/eshu#12770) |
-| `NVDBaselineTripClose`, `MountNVDBaselineTripClose` | The operator close route for the durable NVD baseline trip latch (eshu-hq/eshu#11135) |
+| `WorkflowRetireUnclaimed`, `MountWorkflowRetireUnclaimed` | The never-claimed work item retirement |
+| `CollectorFailuresAcknowledge`, `MountCollectorFailuresAcknowledge` | The collector terminal-failure acknowledgement |
+| `NewCollectorFailureReader`, `CollectorFailureReadGrants` | The read-only store of the two collector-failure reads and its role's manifest |
+| `Replay`, `MountReplay` | The terminal fact work item replay |
+| `Reopen`, `MountReopen` | The completed reducer and shared-projection work reopen |
+| `Refinalize`, `MountRefinalize` | The scope projection re-enqueue and rebuild reset |
+| `RecoverGenerations`, `MountRecoverGenerations` | The wedged-generation recovery over the same transaction, with the shared ledger |
+| `Backfill`, `MountBackfill` | The operator backfill request |
+| `DeadLetter`, `MountDeadLetter` | The terminal fact work item dead-letter |
+| `Skip`, `MountSkip` | The repository work item skip |
+| `Reindex`, `MountReindex` | The fleet and repository reindex request |
+| `RepositoryRetirements`, `MountRepositoryRetirements` | The operator repository retirement handoff |
+| `ScopeRetirements`, `MountScopeRetirements` | The operator standalone non-repository collector scope retirement |
+| `NVDBaselineTripClose`, `MountNVDBaselineTripClose` | The operator close route for the durable NVD baseline trip latch |
 | `AuditAppendGrants` | The manifest of the separate audit role |
 | `ProbeSchema`, `SchemaProbeGrants`, `ErrSchemaProbeInput` | The read-only schema probe and the rows every probed role also holds |
 | `SchemaReport`, `SchemaFinding`, `SchemaVerdict`, `SchemaFindingKind` | The probe's result, as data |
@@ -71,10 +67,9 @@ Table rows are column-level, with one exception. PostgreSQL has no
 column-level DELETE, so a DELETE row names the table and no columns and
 renders as `GRANT DELETE ON TABLE "public"."t" TO "role"`. Refinalize and
 recover_generations hold one on the three tables core's refinalize
-transaction deletes from; repository_retirements on the one its fence needs.
+transaction deletes; repository_retirements on the one its fence needs.
 
-`workflow_retire_unclaimed` (POST `/api/v0/admin/workflow-retire-unclaimed`,
-audits):
+`workflow_retire_unclaimed` (POST `/api/v0/admin/workflow-retire-unclaimed`, audits):
 
 | Object | Privilege | Columns | Needed by |
 | --- | --- | --- | --- |
@@ -89,7 +84,7 @@ audits):
 The role can write `last_failure_message` but cannot read it, and it cannot
 read `configuration` or `last_failure_status_code`.
 
-The `scanner_advisory_public_registrations` row is kept until eshu#11800's
+The `scanner_advisory_public_registrations` row is kept until 's
 migration 372 (which scopes the completion guard trigger with a WHEN clause)
 is applied in every target environment. The row carries
 `RetiredBy: "372_scanner_public_advisory_completion_guard_when.sql"`.
@@ -98,8 +93,7 @@ row. On a database whose `eshu_schema_migrations` ledger records 372, the
 live proof requires the retire to succeed without the row. A last subtest
 puts back 260's unscoped trigger and requires the row again.
 
-`collector_failures_acknowledge` (POST
-`/api/v0/admin/collector-failures/acknowledge`, audits):
+`collector_failures_acknowledge` (POST `/api/v0/admin/collector-failures/acknowledge`, audits):
 
 | Object | Privilege | Columns | Needed by |
 | --- | --- | --- | --- |
@@ -111,7 +105,7 @@ puts back 260's unscoped trigger and requires the row again.
 | `collector_terminal_failure_acknowledgements` | UPDATE | `acknowledged_at`, `actor_class`, `actor_id_hash`, `correlation_id`, `failure_at`, `failure_class`, `reason`, `work_item_id` | the upsert's `DO UPDATE` |
 | `admin_replay_requests` | INSERT | `created_at`, `idempotency_key`, `request_fingerprint`, `status` | the ledger claim |
 | `admin_replay_requests` | SELECT | `created_at`, `idempotency_key`, `replayed_count`, `request_fingerprint`, `status`, `work_item_ids` | the claim's RETURNING `created_at`, the duplicate load, the CAS reclaim and stranded-count predicates, the fenced finalize predicate |
-| `admin_replay_requests` | UPDATE | `completed_at`, `created_at`, `reason_code`, `replayed_count`, `status`, `work_item_ids` | the CAS reclaim of stale `in_progress` rows (#11765) and the finalize |
+| `admin_replay_requests` | UPDATE | `completed_at`, `created_at`, `reason_code`, `replayed_count`, `status`, `work_item_ids` | the CAS reclaim of stale `in_progress` rows and the finalize |
 
 The store is `storage/postgres.NewProjectedTerminalFailureAckStore`: core's
 acknowledgement store and transaction, with each instance's window and hosted
@@ -119,15 +113,13 @@ flag read from the migration 367 projection, so the role never reads
 `configuration`. The ledger is core's admin store; one role and one pool serve
 both. No trigger fires on either written table. The upsert's `ON CONFLICT DO
 UPDATE` reads every `EXCLUDED` column, so the role can read the `reason` and
-`actor_id_hash` it writes (measured: removing any of the 11 SELECT columns
-fails the upsert with 42501 under a generic plan). It cannot read
+`actor_id_hash` it writes (measured: removing any of the 11 SELECT columns fails the upsert with 42501 under a generic plan). It cannot read
 `configuration`, the projection digest or version, `last_failure_message`,
 `last_failure_status_code`, or the ledger's `reason_code` (SELECT) and
 `completed_at` (SELECT), and it can delete nothing. The body's `idempotency_key` stays
 mandatory.
 
-Collector-failure reader (`CollectorFailureReadGrants`, not an operation; the
-store is `NewCollectorFailureReader`):
+Collector-failure reader (`CollectorFailureReadGrants`, not an operation; the store is `NewCollectorFailureReader`):
 
 | Object | Privilege | Columns | Needed by |
 | --- | --- | --- | --- |
@@ -167,17 +159,16 @@ nil, so apilib's nil-store 503 applies. The host owns any standby check.
 | `admin_replay_requests` | INSERT, SELECT, UPDATE | the [ledger rows](#shared-ledger-rows) | the key claim, duplicate read and finalize |
 
 `refinalize` (POST `/api/v0/admin/refinalize`, no audit) runs core's
-refinalize transaction (core's Postgres recovery store, through
-`query.NewCoreAdminRecovery`):
+refinalize transaction (core's Postgres recovery store, through `query.NewCoreAdminRecovery`):
 
 | Object | Privilege | Columns | Needed by |
 | --- | --- | --- | --- |
 | schema `public` | USAGE | | every statement |
 | `ingestion_scopes` | SELECT | `active_generation_id`, `scope_id`, `status` | the affected-generation read |
 | `scope_generations` | SELECT | `generation_id`, `ingested_at`, `is_delta`, `scope_id`, `status` | the affected-generation read |
-| `fact_work_items` | SELECT | `attempt_count`, `claim_until`, `generation_id`, `reopened_at`, `scope_id`, `stage`, `status`, `updated_at`, `visible_at`, `work_item_id` | the drain count and sample, the upsert's conflict target, `EXCLUDED` reads, the kept `attempt_count` the `DO UPDATE` copies into `replay_attempt_baseline` (#11185), RETURNING, the delete predicate, the retirement guard |
+| `fact_work_items` | SELECT | `attempt_count`, `claim_until`, `generation_id`, `reopened_at`, `scope_id`, `stage`, `status`, `updated_at`, `visible_at`, `work_item_id` | the drain count and sample, the upsert's conflict target, `EXCLUDED` reads, the kept `attempt_count` the `DO UPDATE` copies into `replay_attempt_baseline`, RETURNING, the delete predicate, the retirement guard |
 | `fact_work_items` | INSERT | `admission_wait_attempts`, `attempt_count`, `claim_until`, `created_at`, `domain`, `failure_class`, `failure_details`, `failure_message`, `generation_id`, `last_attempt_at`, `lease_owner`, `next_attempt_at`, `payload`, `scope_id`, `source_paced_waits`, `stage`, `status`, `updated_at`, `visible_at`, `work_item_id` | the projector re-enqueue |
-| `fact_work_items` | UPDATE | `admission_wait_attempts`, `claim_until`, `failure_class`, `failure_details`, `failure_message`, `lease_owner`, `reopened_at`, `replay_attempt_baseline`, `source_paced_waits`, `status`, `updated_at`, `visible_at` | the re-enqueue's `DO UPDATE`, which never writes `attempt_count`, the claim fence (#11185) |
+| `fact_work_items` | UPDATE | `admission_wait_attempts`, `claim_until`, `failure_class`, `failure_details`, `failure_message`, `lease_owner`, `reopened_at`, `replay_attempt_baseline`, `source_paced_waits`, `status`, `updated_at`, `visible_at` | the re-enqueue's `DO UPDATE`, which never writes `attempt_count`, the claim fence |
 | `fact_work_items` | DELETE (table) | | the succeeded-reducer delete |
 | `repository_reindex_requests` | INSERT | `requested_at`, `scope_id` | the reindex watermark for a delta-active git default-branch scope |
 | `repository_reindex_requests` | SELECT | `requested_at`, `scope_id` | the watermark's conflict target, its GREATEST over the stored value, and RETURNING |
@@ -192,11 +183,11 @@ refinalize transaction (core's Postgres recovery store, through
 | `relationship_generations` | UPDATE | `status` | the retirement |
 
 There is no advisory lock on this path. The fence takes ordered per-target-scope
-`FOR NO KEY UPDATE` row locks on `fact_work_items` (#12919), which use the
+`FOR NO KEY UPDATE` row locks on `fact_work_items`, which use the
 existing SELECT and UPDATE grants; table-level DELETE on `fact_work_items`
 authorizes the succeeded-reducer delete. A filtered `DELETE` also needs
-SELECT on its predicate columns. `set_config('lock_timeout', ..., true)`
-needs no grant. 73 units, each measured necessary under
+SELECT on its predicate columns. `set_config('lock_timeout',..., true)`
+needs no grant. 73 units, each measured necessary
 `force_generic_plan`. `all_scopes` drops a predicate and needs nothing more.
 
 `recover_generations` (POST `/api/v0/admin/recover-generations`, audits) is
@@ -230,7 +221,7 @@ Replay, reopen and recover_generations claim the body `idempotency_key` on
 Dead_letter, skip and reindex end with the same rows and use them only when
 a request sends `Idempotency-Key`. Backfill holds the same INSERT and SELECT
 rows, but its UPDATE row omits `created_at` and `reason_code` because
-`RequestBackfillKeyed` never reclaims stale `in_progress` rows (#11765).
+`RequestBackfillKeyed` never reclaims stale `in_progress` rows.
 
 `replayed_count`, `request_fingerprint` and `work_item_ids` are read only
 when a key already exists (the duplicate read). recover_generations stores
@@ -241,7 +232,7 @@ its scope ids in `work_item_ids` and its enqueued count in `replayed_count`.
 No replay, reopen, refinalize or recover_generations row is a trigger row.
 The live proofs list every UPDATE trigger on a table the manifest updates,
 every INSERT trigger on a table it inserts into, and every DELETE trigger
-on a table it deletes from, and require each one to be named by a
+on a table it deletes, and require each one to be named by a
 `Grant.Trigger` row or to carry an exemption the catalog confirms. A
 `columns` exemption never covers a trigger reached through INSERT or
 DELETE. Refinalize and recover_generations share one set (column R):
@@ -257,16 +248,14 @@ DELETE. Refinalize and recover_generations share one set (column R):
 | `ingestion_scopes_winners_dirty_capture` | | columns | | `UPDATE OF active_generation_id` |
 | `scanner_advisory_scope_authority_epoch` | | definer | | SECURITY DEFINER |
 
-`when` pins the exact `pg_get_triggerdef` text (migration `529` dropped the
-retired `088` and `096` rolling-upgrade triggers on `fact_work_items`).
+`when` pins the exact `pg_get_triggerdef` text (migration `529` dropped the retired `088` and `096` rolling-upgrade triggers on `fact_work_items`).
 `admin_replay_requests`, `fact_replay_events`, `shared_projection_intents`,
 `shared_projection_acceptance`, `relationship_generations` and
 `repository_reindex_requests` have no write triggers, and `fact_work_items`
 has no DELETE trigger.
 
 The succeeded-reducer delete cascades into the six `ON DELETE CASCADE`
-children of `fact_work_items` (`fact_replay_events` among them;
-`fact_work_item_leases` was dropped in migration `529`). They need no grant:
+children of `fact_work_items` (`fact_replay_events` among them; `fact_work_item_leases` was dropped in migration `529`). They need no grant:
 the cascade runs as the child table's owner, and none of them has a user
 trigger.
 
@@ -337,16 +326,15 @@ deduplicated per column, and capped at 16 per migration kind;
 uncapped totals.
 
 The probe runs at most four fixed SELECT statements in one read-only,
-repeatable-read transaction that it always rolls back (the sequence statement
-runs only when a row names a sequence). It reads privileges via the OID forms
+repeatable-read transaction that it always rolls back (the sequence statement runs only when a row names a sequence). It reads privileges via the OID forms
 of `has_schema_privilege`, `has_column_privilege`, `has_table_privilege`, and
 `has_sequence_privilege` over `pg_namespace`, `pg_class`, and `pg_attribute`
 so a missing `USAGE` grant yields a finding rather than SQLSTATE 42501, and
 reads the ledger only when the catalog shows the role can. Refused input
-matches `ErrSchemaProbeInput`; driver failures return `schema probe: <stage>: ...`
+matches `ErrSchemaProbeInput`; driver failures return `schema probe: <stage>:...`
 through `boundederr` with the cause wrapped. `has_*_privilege` reads the
 catalog cache rather than the transaction snapshot, so concurrent grants may
-mix instants. `shapes_generated.go` is generated: see
+mix instants. `shapes_generated.go` is generated:
 [regenerating-shapes.md](regenerating-shapes.md).
 
 ## Operational behavior
@@ -379,7 +367,7 @@ mix instants. `shapes_generated.go` is generated: see
   visible as the 500, the `ack_failed` audit row, the span error and the
   coordinator's not-current gauge; no log line names the instance.
 - The guard trigger's privilege need depends on the plan shape. A custom
-  plan folds its registration subquery away; a generic plan keeps it. Under
+  plan folds its registration subquery away; a generic plan keeps it.
   the default `plan_cache_mode=auto` PostgreSQL can move to a generic plan
   once statistics or repeated runs favor it (seen after an ANALYZE), so a
   role missing that row can work on a fresh database and fail later.
@@ -389,9 +377,8 @@ mix instants. `shapes_generated.go` is generated: see
 - Replay, reopen and recover_generations share `admin_replay_requests`. A
   key one of them used answers 409 on the others; completed rows never expire,
   while stale `in_progress` rows may be reclaimed via 1h claim-time CAS by a
-  same-fingerprint retry (#11765). Refinalize claims no key and appends no
-  audit event; a second run over the same scopes converges (zero deletes,
-  reopens and retirements).
+  same-fingerprint retry. Refinalize claims no key and appends no
+  audit event; a second run over the same scopes converges (zero deletes, reopens and retirements).
 - A refinalize missing any grant answers 500 "refinalize failed" and its
   transaction rolls back: nothing changes and nothing is audited. A fence
   that cannot be taken within core's 30 s admission budget answers 409
@@ -415,14 +402,12 @@ mix instants. `shapes_generated.go` is generated: see
   statements need, because the minimum for core's unchanged SQL is
   table-level DELETE on `fact_work_items`, `graph_projection_phase_state`
   and `shared_projection_acceptance`. Such a role can take any lock mode up
-  to ACCESS EXCLUSIVE on those tables, delete any of their rows (cascading
-  into the seven children of `fact_work_items`), insert `fact_work_items`
+  to ACCESS EXCLUSIVE on those tables, delete any of their rows (cascading into the seven children of `fact_work_items`), insert `fact_work_items`
   rows over 20 columns, update 13 columns of any work item, supersede any
   relationship generation and write reindex watermarks. Enabling it is the
   host owner's decision; narrowing it needs a core change.
 - The transaction holds one pooled connection for its whole run, including
-  core's reducer drain (up to 5 minutes while a refinalized generation has a
-  live reducer lease), and holds `fact_work_items` in EXCLUSIVE mode from the
+  core's reducer drain (up to 5 minutes while a refinalized generation has a live reducer lease), and holds `fact_work_items` in EXCLUSIVE mode from the
   fence to commit, which blocks every other writer of that table. Size the
   pool and the route deadline for that.
 - A misprovisioned replay role can fail after the requeue: a missing
@@ -444,7 +429,7 @@ mix instants. `shapes_generated.go` is generated: see
 - No new metric, span, or log key. The retire counter
   `eshu_dp_workflow_unclaimed_retired_total`, the acknowledgement outcome
   counter, the reducer requeue counter `eshu_dp_reducer_requeue_total`
-  (reasons `admin_replay`, `admin_reopen`) and their log lines come from
+  (reasons `admin_replay`, `admin_reopen`) and their log lines come
   core's stores; the replay handler's
   `eshu_dp_superseded_generation_fence_total` comes from the handler. The
   refinalize and recover-generations handler's

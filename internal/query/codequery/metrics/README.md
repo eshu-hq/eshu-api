@@ -6,8 +6,7 @@ The call-graph metrics leaf of the code family (`codequery`).
 
 One hot read: `CallGraphMetricsEdgesCypher` runs a single indexed
 `(source:Function)-[CALLS]->(target:Function)` pass bounded by
-`CallGraphMetricsEdgeScanLimit` (one extra row past it, so callers can
-tell an exact scope from an overflowed one). Three readers share its
+`CallGraphMetricsEdgeScanLimit` (one extra row past it, so callers can tell an exact scope from an overflowed one). Three readers share its
 exact text: the hub-function metrics, the recursive-function metrics,
 and the graph-summary packet's hot-entity ranking.
 

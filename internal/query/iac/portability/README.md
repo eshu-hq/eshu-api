@@ -16,10 +16,8 @@ Pure, deterministic replatforming classifier used by the IaC handler family's
      place for a GCP target,
   4. fallback: `managed_equivalent`, `medium`.
   Resource types are matched case-insensitively after trimming whitespace.
-- `IsEphemeral(resourceType)` / `EphemeralTypes()` — runtime or
-  parent-owned sub-resources (ENIs, ECS tasks, security group rules, ELBv2
-  listener rules, ECR images and lifecycle policies, CloudWatch log groups,
-  EBS volumes and snapshots, and similar). `EphemeralTypes` returns a sorted
+- `IsEphemeral(resourceType)` / `EphemeralTypes` — runtime or
+  parent-owned sub-resources (ENIs, ECS tasks, security group rules, ELBv2 listener rules, ECR images and lifecycle policies, CloudWatch log groups, EBS volumes and snapshots, and similar). `EphemeralTypes` returns a sorted
   copy suitable for a Cypher `NOT r.resource_type IN $ephemeral_types` filter.
 
 ## Files

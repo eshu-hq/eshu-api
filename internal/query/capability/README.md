@@ -17,7 +17,7 @@ each one reaches at a given profile.
 
 Capability **registration**. The `register` function, the per-capability rows,
 and the support matrix live in `go/internal/query/contract`. Those rows add
-themselves to the registry from their own `init()`s, so `lookup.go` imports
+themselves to the registry from their own `init`s, so `lookup.go` imports
 that package blank -- for the linkage, not for any symbol -- and then reads
 the assembled registry back through
 `querycontract.CompatibilityCapabilityMatrix`. Nothing under `contract/` or
@@ -32,7 +32,7 @@ Three imports, all one-way: `query/querycontract` for HTTP, profile,
 pagination, and truth-envelope primitives; `capabilitycatalog` for the `Entry`,
 `Maturity`, and `Surface` shapes the full view serializes; and a blank
 `query/contract` for registration linkage. Verify with
-`go list -f '{{range .Imports}}{{.}}\n{{end}}' ./internal/query/capability/`.
+`go list -f '{{range.Imports}}{{.}}\n{{end}}'./internal/query/capability/`.
 
 It adds no span, metric, or log of its own; its reads are served from an
 in-memory registry with no backend call, so there is nothing to time.

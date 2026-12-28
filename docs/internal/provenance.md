@@ -1,15 +1,9 @@
 # Source provenance
 
-> **Wave 4 detachment (`eshu-hq/eshu-api#890`):** `eshu-api` is now detached
-> from `github.com/eshu-hq/eshu/go` (`coreserve` / `apilib`). The
-> `contracts/upstream/` byte-copy directory and the upstream network parity
-> fetch loop in `scripts/check-parity.sh` have been retired and replaced by
-> an offline Zero-Core / Zero-Parser / Pure-Go depguard. The version pin
-> table below is retained as the historical provenance record and
-> contract-version cross-check (`api/version_test.go`,
-> `api/d7_pins_upstream_test.go`).
-
-Seed for `eshu-hq/eshu#8872` (part of `eshu-hq/eshu#6707`).
+`eshu-api` is detached from `github.com/eshu-hq/eshu/go` (`coreserve` /
+`apilib`); `scripts/check-parity.sh` runs an offline pure-Go depguard. The
+version pin table below is retained as the contract-version cross-check for
+`api/version_test.go` and `api/d7_pins_upstream_test.go`.
 
 ## Pins
 
@@ -487,20 +481,5 @@ lines moved).
 | `go/internal/authbrand/brand_test.go` at `40e6120c7afb` | `internal/authbrand/brand_test.go` | `587edc231327793c46f3959fa98c29b97ca18119f708ea0e598fe9f216062a83` | verbatim |
 | `go/internal/authbrand/doc.go` at `40e6120c7afb` | `internal/authbrand/doc.go` | `2edff8ec1acea1fead758b59571caccad8e2af774f52191c2347acc5af403554` | verbatim |
 
-Prior to retirement in Wave 4, the `contracts/upstream/` copies carried their
-original `SPDX-MIT` and copyright headers unchanged. They served as parity
-evidence rather than build inputs: nothing in this repository compiled them,
-and no core import path was redirected.
-
-## Historical reproduction (pre-Wave 4)
-
-Before `contracts/upstream/` was retired in `eshu-hq/eshu-api#890`, parity
-against a pinned source checkout was checked by comparing `git show` output
-with the copied files and running the upstream network parity loop. Today,
-`scripts/check-parity.sh` runs offline as the Zero-Core / Zero-Parser /
-Pure-Go depguard and asserts that `contracts/upstream/` stays absent:
-
-```bash
-bash scripts/check-parity.sh
-bash scripts/check-parity-selftest.sh
-```
+Run `bash scripts/check-parity.sh && bash scripts/check-parity-selftest.sh`
+to verify the offline pure-Go depguard.

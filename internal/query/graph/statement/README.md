@@ -8,8 +8,7 @@ float, single-quoted string, and double-quoted string becomes `<REDACTED>`
 comments are dropped, and whitespace runs collapse to one space. The
 graph-read policy in `internal/query` hashes that text into the statement
 fingerprint and truncates it into the `graph_read.statement_head` log field
-(#7035), so a value typed into ad-hoc Cypher (the `/api/v0/code/cypher` route
-runs a caller's query with every value inline) never reaches a log, span, or
+, so a value typed into ad-hoc Cypher (the `/api/v0/code/cypher` route runs a caller's query with every value inline) never reaches a log, span, or
 hash.
 
 ## Ownership boundary
@@ -38,8 +37,7 @@ The Go standard library only.
 
 The token classes are a superset of NornicDB's `RedactLiterals`
 (`pkg/cypher/redaction.go`) and of the Neo4j 5 lexer's literal forms
-(`Cypher5Lexer.g4`: `INTEGER_PART` digit separators, trailing `PART_LETTER`
-characters on a number token, and the `SPACE` whitespace set). NornicDB leaves
+(`Cypher5Lexer.g4`: `INTEGER_PART` digit separators, trailing `PART_LETTER` characters on a number token, and the `SPACE` whitespace set). NornicDB leaves
 single-quoted strings, hex/octal numbers, and comments in its slow-query
 `query` field; this package redacts them. The operator recipe for lining the two up is in
 [Graph-read safety](../../../../../docs/public/reference/telemetry/graph-read-safety.md).

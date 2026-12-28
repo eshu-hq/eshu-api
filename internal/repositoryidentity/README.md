@@ -42,7 +42,7 @@ and `internal/projector`. This package imports only `internal/invariant`
   key for git remote URLs. Handles the same input classes as
   `NormalizeRemoteURL` plus the `git+` prefix (npm-style) and SCP syntax
   with any `user@` prefix. Returns `""` for empty, unparseable, bare-host,
-  and garbage-host inputs. (#5421)
+  and garbage-host inputs.
 - `RepoSlugFromRemoteURL(remoteURL string) string` — returns the `org/repo`
   path from the normalized HTTPS form. Returns empty string when the URL is
   empty or cannot be parsed.
@@ -54,8 +54,7 @@ See `doc.go` for the godoc contract.
 
 ## Dependencies
 
-Standard library (`crypto/sha1`, `encoding/hex`, `fmt`, `net/url`,
-`path/filepath`, `strings`) plus `go/internal/invariant` for the
+Standard library (`crypto/sha1`, `encoding/hex`, `fmt`, `net/url`, `path/filepath`, `strings`) plus `go/internal/invariant` for the
 canonical-remote-key assertion in `CanonicalRepositoryID`.
 
 ## Telemetry
@@ -71,8 +70,7 @@ fact payloads.
   (matched case-insensitively, so an uppercase `HTTPS://` scheme counts)
   must be a valid host/path remote key (`isValidRemoteKey`); bare-host or
   empty-host remotes that `NormalizeRemoteURL` passes through trip the
-  `repositoryidentity.canonical_remote_key_valid` invariant (panic in tests,
-  log plus `eshu_dp_runtime_invariant_violations_total` in production).
+  `repositoryidentity.canonical_remote_key_valid` invariant (panic in tests, log plus `eshu_dp_runtime_invariant_violations_total` in production).
 - `NormalizeRemoteURL` (`identity.go:54`) lowercases the host and path, strips
   `.git` suffix, and drops trailing slashes. SSH `git@github.com:org/repo.git`
   and HTTPS `https://github.com/org/repo.git` produce the same canonical URL.

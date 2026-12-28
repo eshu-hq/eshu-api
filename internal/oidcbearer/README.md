@@ -1,25 +1,22 @@
 # internal/oidcbearer
 
-IdP bearer-token resolver (issue #5162, epic #5161): validates an
+IdP bearer-token resolver: validates an
 IdP-issued OAuth2 access token presented as `Authorization: Bearer <token>`
 and maps it to a `query.AuthContext`, reusing the same grant machinery as
 interactive OIDC login.
 
 ## Why this exists
 
-Before this package, an access token minted by an external IdP (Okta, or any
-generic OIDC issuer) was worthless against the Eshu API/MCP surface: the
+Before this package, an access token minted by an external IdP (Okta, or any generic OIDC issuer) was worthless against the Eshu API/MCP surface: the
 bearer path only understood Eshu's own opaque scoped tokens and the shared
-API key. The OIDC building blocks already existed (`internal/oidclogin`
-builds a go-oidc verifier during interactive login), but nothing verified an
+API key. The OIDC building blocks already existed (`internal/oidclogin` builds a go-oidc verifier during interactive login), but nothing verified an
 *inbound* bearer token against them.
 
 ## Algorithm
 
 `Resolver.ResolveScopedToken` (see `resolver.go`):
 
-1. Trim the credential. If it is not JWT-shaped (exactly three non-empty,
-   dot-separated segments — see `isJWTShaped` in `claims.go`), return
+1. Trim the credential. If it is not JWT-shaped (exactly three non-empty, dot-separated segments — see `isJWTShaped` in `claims.go`), return
    `(zero, false, nil)`: Eshu's own tokens are opaque and never look like
    this, so the caller's resolver chain should keep trying the next
    resolver.
@@ -37,24 +34,16 @@ builds a go-oidc verifier during interactive login), but nothing verified an
    provider for. From this point on the resolver **owns the verdict**: every
    further failure returns `(zero, false, err)`, not `(zero, false, nil)`,
    so the composite resolver chain stops here and returns 401 rather than
-   falling through to a resolver (identity tokens, the file registry, the
-   shared key) that could never have understood a JWT anyway.
+   falling through to a resolver (identity tokens, the file registry, the shared key) that could never have understood a JWT anyway.
 5. Call the matched provider's `*oidc.IDTokenVerifier.Verify` — real go-oidc
    JWKS signature verification, issuer check, expiry check, and audience
    check (`ClientID` is set to the configured resource URI). A failure is
-   classified into a bounded outcome (`expired`, `wrong_audience`,
-   `bad_signature`, `jwks_fetch_failure`, or `malformed` — see
-   `classifyVerifyError` in `claims.go`, whose classification is derived
-   from go-oidc v3's actual error text, not guessed).
+   classified into a bounded outcome (`expired`, `wrong_audience`, `bad_signature`, `jwks_fetch_failure`, or `malformed` — see `classifyVerifyError` in `claims.go`, whose classification is derived from go-oidc v3's actual error text, not guessed).
 6. On success, decode the verified claims, hash the external groups, and
    call the injected `oidclogin.GrantResolver.ResolveGroupGrants` — the same
-   composition (`DB-backed resolver falling back to the static env-file
-   resolver`) the interactive login handler builds, so a bearer token
-   produces identical grants to an interactive login for the same user (AC
-   #3). Empty groups or empty resolved roles both deny (`no_grants`).
-7. Build the `AuthContext` with `Mode: AuthModeScoped` (deliberate: this
-   inherits the F-6 scoped-route allowlist enforced in
-   `internal/query/auth.go`; any other mode would bypass it),
+   composition (`DB-backed resolver falling back to the static env-file resolver`) the interactive login handler builds, so a bearer token
+   produces identical grants to an interactive login for the same user (AC #3). Empty groups or empty resolved roles both deny (`no_grants`).
+7. Build the `AuthContext` with `Mode: AuthModeScoped` (deliberate: this inherits the F-6 scoped-route allowlist enforced in `internal/query/auth.go`; any other mode would bypass it),
    `SubjectClass: "external_oidc_user"`, and
    `SubjectIDHash = SHA256("<provider_config_id>:<sub>")`.
 
@@ -65,19 +54,14 @@ builds a go-oidc verifier during interactive login), but nothing verified an
 - A stale snapshot (`now - builtAt > ttl`, default 30s) triggers exactly one
   background rebuild, guarded by a mutex-protected `rebuilding` bool — never
   a second concurrent rebuild, and never a blocked reader.
-- A rebuild reuses a provider's prior verifier when its `(IssuerURL,
-  RevisionID)` is unchanged; otherwise it calls `VerifierFactory`, which
+- A rebuild reuses a provider's prior verifier when its `(IssuerURL, RevisionID)` is unchanged; otherwise it calls `VerifierFactory`, which
   talks to the network in production via `NewProviderVerifierFactory(Config.HTTPClient)`
-  (OIDC discovery + JWKS threaded through `oidc.ClientContext`, failing closed
-  with `ErrHTTPClientRequired` when `HTTPClient` is nil and never falling back
-  to `http.DefaultClient`) or uses a hermetic `oidc.StaticKeySet`-backed factory
+  (OIDC discovery + JWKS threaded through `oidc.ClientContext`, failing closed with `ErrHTTPClientRequired` when `HTTPClient` is nil and never falling back to `http.DefaultClient`) or uses a hermetic `oidc.StaticKeySet`-backed factory
   in tests.
 - The very first snapshot is built **synchronously** inside `NewResolver`,
   not lazily on the first request: this is what makes the zero-provider fast
-  path instant from request one, and it keeps the (possibly slow, network
-  based) initial JWKS discovery off the request path entirely.
-- A provider whose verifier cannot be built (unreachable issuer, JWKS fetch
-  failure) is logged, counted (`outcome=jwks_fetch_failure`), and excluded
+  path instant from request one, and it keeps the (possibly slow, network based) initial JWKS discovery off the request path entirely.
+- A provider whose verifier cannot be built (unreachable issuer, JWKS fetch failure) is logged, counted (`outcome=jwks_fetch_failure`), and excluded
   from that snapshot — one bad IdP never takes every other enabled IdP down
   with it.
 
@@ -92,14 +76,12 @@ window of a write, with no false claim of instant propagation.
 ## Provider sources (`types.go`, `source_env.go`)
 
 `ProviderSource` is the seam between "list of enabled bearer IdPs" and where
-they come from. This package only implements the env-file source
-(`NewEnvProviderSource`, reading `oidclogin.Config.Providers` — the same
-config `ESHU_AUTH_OIDC_CONFIG_FILE` loads for interactive login). The
+they come. This package only implements the env-file source
+(`NewEnvProviderSource`, reading `oidclogin.Config.Providers` — the same config `ESHU_AUTH_OIDC_CONFIG_FILE` loads for interactive login). The
 DB-backed source is intentionally **not** implemented here: it would require
 importing `internal/storage/postgres`, which this package's dependency
 contract (`oidclogin`, `go-oidc/v3`, `internal/query` — nothing else) rules
-out, mirroring how `cmd/api`'s `oidcDBProviderResolver` (not `oidclogin`
-itself) is the one place that bridges `internal/storage/postgres` reads into
+out, mirroring how `cmd/api`'s `oidcDBProviderResolver` (not `oidclogin` itself) is the one place that bridges `internal/storage/postgres` reads into
 an `oidclogin`-shaped interface. `cmd/api` and `the MCP satellite` each build
 their own DB-backed `ProviderSource` and combine it with
 `NewEnvProviderSource`'s output via `ComposeProviderSources`.
@@ -107,9 +89,7 @@ their own DB-backed `ProviderSource` and combine it with
 A DB-backed provider config (`identity_provider_configs`) is tenant-scoped
 only — it has no `workspace_id` column. A `ProviderSource` implementation
 that sources from the DB must resolve a concrete `WorkspaceID` itself
-(mirroring `cmd/api`'s `oidcDBProviderResolver.resolveWorkspace`, which
-defaults to the tenant's one active workspace and fails closed when the
-tenant has more than one) before handing a `BearerProvider` to this package,
+(mirroring `cmd/api`'s `oidcDBProviderResolver.resolveWorkspace`, which defaults to the tenant's one active workspace and fails closed when the tenant has more than one) before handing a `BearerProvider` to this package,
 or must omit that provider entirely when no unambiguous workspace exists.
 This package never guesses a workspace.
 
@@ -135,8 +115,7 @@ provider set would let a DB-backed tenant's tokens fail closed without any
 signal that the DB source was skipped.
 
 Two active providers must not share an issuer URL. Provider-config uniqueness
-is scoped to tenant/kind/key, so a shared issuer (two tenants on one corporate
-IdP) is a valid config, but a token carries no claim that names the Eshu
+is scoped to tenant/kind/key, so a shared issuer (two tenants on one corporate IdP) is a valid config, but a token carries no claim that names the Eshu
 tenant, so its issuer alone cannot pick between the colliding providers. The
 cache drops any issuer claimed by more than one active provider and logs a
 warning; a token for it is denied as an unknown issuer until an operator

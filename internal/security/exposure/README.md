@@ -3,7 +3,7 @@
 ## Purpose
 
 Pure cross-scope security exposure derivation helpers built on the canonical
-6-tier `internetexposure.ExposureTier` taxonomy (issues #12456 and #12458).
+6-tier `internetexposure.ExposureTier` taxonomy.
 
 Real ECR container images live on `:ContainerImage` graph nodes
 (`oci-descriptor://...`), not `:CloudResource` nodes, and their active runtime
@@ -15,8 +15,7 @@ Phase 2 `:CloudResource` indirect-exposure projection.
 
 ## Exported surface
 
-- `ECRRuntimeRefKind` (`ECRRuntimeRefECSTask`, `ECRRuntimeRefLambda`,
-  `ECRRuntimeRefKubernetes`), `ECRRuntimeReference`, `ECRImageExposureInput` —
+- `ECRRuntimeRefKind` (`ECRRuntimeRefECSTask`, `ECRRuntimeRefLambda`, `ECRRuntimeRefKubernetes`), `ECRRuntimeReference`, `ECRImageExposureInput` —
   typed runtime workload references and image inputs keyed by immutable
   `sha256:<64-hex>` digest.
 - `NormalizeSHA256Digest` — strict `sha256:<64-hex>` canonicalizer that rejects
@@ -32,11 +31,9 @@ Phase 2 `:CloudResource` indirect-exposure projection.
 ## Dependencies
 
 Standard library (`strings`) and
-`github.com/eshu-hq/eshu/go/internal/reducer/internetexposure` (for
-`ExposureTier`, `ExposureAssessment`, `ExposureTierRank`, `HigherExposureTier`,
-and `NormalizeOpenInternetPorts`).
+`github.com/eshu-hq/eshu/go/internal/reducer/internetexposure` (for `ExposureTier`, `ExposureAssessment`, `ExposureTierRank`, `HigherExposureTier`, and `NormalizeOpenInternetPorts`).
 
 ## Telemetry
 
 Pure derivation helpers; no runtime I/O, metrics, or logging. Callers wiring
-`:ContainerImage` projection (#12458) own stage metrics and completion logs.
+`:ContainerImage` projection own stage metrics and completion logs.

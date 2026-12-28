@@ -12,8 +12,8 @@ The engine accepts a question, drives LLM completions through an injected
 assembles a structured `Answer` containing canonical `AnswerPackets` and an
 optional governed narration.
 
-Tier 2 (LLM-authored sandboxed Cypher queries) is **not** implemented here; see
-issue #3261.
+Tier 2 (LLM-authored sandboxed Cypher queries) is **not** implemented here;
+.
 
 ## Loop Shape
 
@@ -45,14 +45,12 @@ issue #3261.
 
 1. The engine sends a system instruction and the caller's question to the adapter.
 2. Each completion turn either returns prose (final) or a list of tool calls.
-3. Tool calls are dispatched through the `Runner` (up to `MaxToolCallsPerTurn`
-   per turn). A call whose name is not in the advertised `tools` set is refused
+3. Tool calls are dispatched through the `Runner` (up to `MaxToolCallsPerTurn` per turn). A call whose name is not in the advertised `tools` set is refused
    before the `Runner` sees it (see Invariants).
 4. Each `ResponseEnvelope` is wrapped into an `AnswerPacket` and fed back to the
    model as bounded JSON (capped at `maxToolResultBytes`).
 5. The loop terminates on a tool-call-free completion, on an evidence-sufficiency
-   stop (answer evidence held and a turn added no new distinct supported
-   evidence), on the deterministic count route, or when `MaxIterations` is
+   stop (answer evidence held and a turn added no new distinct supported evidence), on the deterministic count route, or when `MaxIterations` is
    exhausted. Exhaustion marks the answer `Partial`. Every exit records a
    low-cardinality `Answer.TerminationReason`.
 6. If narration posture is `Available`, the final prose is validated by
@@ -60,8 +58,7 @@ issue #3261.
    verdict. Failing validation drops prose and the answer falls back to
    deterministic packet summary.
 
-When the primary packet carries a partial signal (`Partial`, `Truncated`, or
-any limitation / missing-evidence / unsupported-reason entry) the narration
+When the primary packet carries a partial signal (`Partial`, `Truncated`, or any limitation / missing-evidence / unsupported-reason entry) the narration
 system prompt is partial-aware: `buildNarrationSystemPrompt` appends an
 instruction to add one partial-signal sentence so the model can satisfy the
 validator's partial-signal rule. Without this, narration of a partial packet
@@ -75,7 +72,7 @@ the partial state.
 | `adapter` | `provider.Adapter` | LLM completion and tool-call generation |
 | `runner` | `Runner` | In-process dispatch to the Eshu query surface |
 | `tools` | `[]provider.Tool` | Tool definitions visible to the LLM |
-| narration posture | `func() status.AnswerNarrationStatus` | Governs whether LLM narration is attempted |
+| narration posture | `func status.AnswerNarrationStatus` | Governs whether LLM narration is attempted |
 | logger | `*slog.Logger` | Optional operator-facing structured logging (defaults to a discard logger) |
 
 The `adapter`, `runner`, and `tools` seams are injected at construction via
@@ -131,12 +128,11 @@ does not read the environment.
   regardless of narration. `Answer.Narrated` is true only when prose has passed
   the narration validator.
 - **Bounded**: the iteration and tool-call limits are enforced unconditionally.
-- **Advertised-only dispatch** (#11840): `New` snapshots the names in `tools`,
+- **Advertised-only dispatch**: `New` snapshots the names in `tools`,
   and the engine dispatches only those exact names. The runner resolves any
   read-only MCP tool, including `ask` (`POST /api/v0/ask`), so hiding a tool
   from the provider is not enough on its own. A model call naming anything else
-  (the `ask` tool, an unadvertised read tool, an unknown name, a casing or
-  whitespace variant, or an empty name) gets an unsupported `TraceEntry` with
+  (the `ask` tool, an unadvertised read tool, an unknown name, a casing or whitespace variant, or an empty name) gets an unsupported `TraceEntry` with
   `Err` `refused: tool not advertised`, a fixed answer limitation, a
   `WARN` log `ask: refused unadvertised tool call before dispatch`
   (`reason=not_advertised`, tool name capped at 128 bytes), and a bounded
@@ -174,7 +170,7 @@ packet index for this deterministic intent so prose, truth, result, and evidence
 all publish from the inventory packet even when another supported packet came
 first.
 
-### Bounded, useful answers (#5266)
+### Bounded, useful answers
 
 An entity-oriented question can otherwise spend tens of seconds on poorly
 bounded tool calls, exhaust the reasoning budget, and publish a circular
@@ -188,8 +184,7 @@ response budget, or iteration count:
   executable narrowing hint, so the dispatch deadline and the response budget are
   never spent on a runaway list-all. The exact-count route bounds a bare
   inventory call to `limit=1` so it is never refused. Tools already bounded at
-  the dispatch layer (`find_code`'s default limit; `list_relationship_edges`,
-  bounded to 50 rows and forwarding only `verb`/`source_tool`/`limit`) are not
+  the dispatch layer (`find_code`'s default limit; `list_relationship_edges`, bounded to 50 rows and forwarding only `verb`/`source_tool`/`limit`) are not
   pre-refused — a scope argument their route would silently drop is never treated
   as a bound; their runaway form is handled after dispatch by the continuation
   mechanism.
@@ -211,10 +206,8 @@ response budget, or iteration count:
   wins.
 
 Every non-error exit records a low-cardinality `Answer.TerminationReason`
-(`final_turn`, `evidence_sufficient`, `deterministic_route`, or
-`max_iterations`). A circular, identity-only answer is withheld by the runtime
-answer-substance guardrail in the query handler (shared by the JSON, SSE, and
-MCP surfaces); the engine logs the usefulness verdict for operators.
+(`final_turn`, `evidence_sufficient`, `deterministic_route`, or `max_iterations`). A circular, identity-only answer is withheld by the runtime
+answer-substance guardrail in the query handler (shared by the JSON, SSE, and MCP surfaces); the engine logs the usefulness verdict for operators.
 
 New regression tests: `engine.TestAsk_RetainedEntityOverview_BoundedUsefulAnswer`,
 `engine.TestBoundToolCall`, `engine.TestOversizedContinuationPacket`,

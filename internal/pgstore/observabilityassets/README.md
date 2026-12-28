@@ -22,7 +22,7 @@ building allowlisted rows belong to `internal/reducer/obscoverage/assets`.
   delete, and complete-generation stale-row prune
 - `Store.ProbeScope`, `ScopeProbe` — bounded `EXISTS` probe on the `scope_id`
   index prefix plus the scope's active generation; backs the reducer
-  zero-refresh gate (#12436)
+  zero-refresh gate
 - `Asset`, `Deletion`, `GenerationWrite`, `WriteResult` — write/result contracts
 - `ErrTransactionRequired` — sentinel returned when the DB handle cannot open a
   transaction
@@ -44,17 +44,16 @@ from `WriteResult`.
 ## Gotchas / invariants
 
 - Uses `pg_advisory_xact_lock(hashtextextended('observability_assets_current|' || $1, 0))`
-  (never `md5()`) so concurrent writers for one scope serialize without deadlock.
+  (never `md5`) so concurrent writers for one scope serialize without deadlock.
 - Upserts, tombstones, and prunes enforce monotonic `(fencing_token, observed_at)`
   ordering so stale retries never regress newer state.
 - Only complete generations prune absent rows; partial generations stay additive.
 - `scope_id` references `ingestion_scopes(scope_id) ON DELETE CASCADE`
   (retirement census phase 3).
 
-- `ProbeScope` is the #12436 zero-refresh probe: one statement returning
+- `ProbeScope` is the zero-refresh probe: one statement returning
   `EXISTS (SELECT 1 FROM observability_assets_current WHERE scope_id = $1)`
-  and the scope's `ingestion_scopes.active_generation_id` (primary-key
-  lookup). `Superseded` is set when a different generation is active, the
+  and the scope's `ingestion_scopes.active_generation_id` (primary-key lookup). `Superseded` is set when a different generation is active, the
   same rule `ReplaceScopeGeneration` applies, so the reducer refuses a stale
   zero-refresh intent before it touches the graph. It reads outside a transaction and takes no lock; the reducer calls it
   while it holds the scope's reducer conflict lease, the only writer of this
@@ -65,13 +64,13 @@ from `WriteResult`.
   rather than asserting it. A scope that owns
   most of the table may plan an early-exit sequential scan for `EXISTS`;
   that cost is bounded by the table size.
-- Empty generations prune (#12436). A complete, non-first generation of an
+- Empty generations prune. A complete, non-first generation of an
   eligible collector (`git`, `grafana`, `prometheus_mimir`, `tempo`, `loki`)
   with zero `observability.*` facts enqueues a zero-refresh intent. When this
   table holds rows for the scope, the reducer writes an empty complete
   generation and `execPrune` removes them under the commit fence, or by
   watermark when no fence exists. Rows stay in three cases: the generation
-  carries only `observability.source_instance` (the #12235 ruling), the
+  carries only `observability.source_instance`, the
   generation is a delta, or the ingestion successor guard refused a fully
   empty snapshot that had no trusted-deletion attestation.
 

@@ -4,8 +4,7 @@
 
 `internal/ask/catalog` is Ask Eshu's self-knowledge of every implemented API
 route and MCP tool it can call as a retrieval path to answer a question. It bridges
-the canonical surface inventory (generated and drift-gated on every surface
-change) with a curated annotation overlay that records each surface's backend
+the canonical surface inventory (generated and drift-gated on every surface change) with a curated annotation overlay that records each surface's backend
 and cost class, enabling the Ask Eshu planner to prefer the cheapest correct
 retrieval path.
 
@@ -29,12 +28,12 @@ never queries Postgres, the graph backend, or any live runtime state.
 |------|------|
 | `catalog.go` | Core types (`Backend`, `CostClass`, `SurfaceKind`, `Entry`, `Catalog`), `Parse`, `Annotate`, `Unannotated`, `Lookup`, `ByBackend`, `CheapestFirst` |
 | `doc.go` | Package godoc contract |
-| `annotations.go` | `Annotation` type (backend, cost, router `Intents`/`Canonical`) + `annotations()` merger |
+| `annotations.go` | `Annotation` type (backend, cost, router `Intents`/`Canonical`) + `annotations` merger |
 | `annotations_intents.go` | `toolIntent` type, `intents`/`canonicalIntents` helpers, `applyToolIntents` merge onto the overlay |
-| `annotations_intents_families.go` | `toolFamilies()` (the one family list) and `sharedIntentAllowed` |
+| `annotations_intents_families.go` | `toolFamilies` (the one family list) and `sharedIntentAllowed` |
 | `annotations_intents_{code,repo_service,supply,iac_drift,ops}.go` | Curated intent phrases and canonical flags per tool group |
-| `annotations_routes.go` | `askRouteAnnotations()` — implemented retrieval-capable HTTP API routes |
-| `annotations_tools.go` | `askToolAnnotations()` — implemented MCP tools |
+| `annotations_routes.go` | `askRouteAnnotations` — implemented retrieval-capable HTTP API routes |
+| `annotations_tools.go` | `askToolAnnotations` — implemented MCP tools |
 | `planner_exclusions.go` | Curated non-retrieval admin/auth/session control routes excluded from planner entries |
 | `coverage_test.go` | Drift gate: `TestOverlayCoversInventory` — reads the real inventory, fails if any implemented surface is unannotated |
 | `planner_exclusions_test.go` | Planner gate: proves every implemented surface is either cataloged or explicitly excluded |
@@ -67,7 +66,7 @@ for query parameters. The relationship catalog and relationship edge browser
 stay in the planner overlay as NornicDB reads, while admin/recovery `POST`
 routes and auth/session control routes stay out of the planner.
 
-Non-retrieval admin/auth/session control routes are intentionally absent from
+Non-retrieval admin/auth/session control routes are intentionally absent
 the overlay and from parsed catalog entries. They are listed in
 `planner_exclusions.go` so Ask Eshu's planner only sees retrieval paths while
 tests still prove those implemented surfaces are explicitly accounted for.
@@ -81,7 +80,7 @@ versions of one question, they form a family, and exactly one member is
 canonical: the tool to try first. A tool belongs to at most one family; a tool
 with no overlap carries intents and no canonical flag.
 
-The family list lives in one place, `toolFamilies()` in
+The family list lives in one place, `toolFamilies` in
 `annotations_intents_families.go`. The tests read it, and this table must match
 it row for row (`TestReadmeFamilyTableMatchesFamilies`). Intents sit in
 `annotations_intents_<group>.go`, one file per group of families, and are merged
@@ -90,8 +89,7 @@ into the overlay by `applyToolIntents`.
 Canonical choices come from reading the tool descriptions, the owning handlers,
 and the prompt-family guidance in `docs/public/guides/mcp-guide.md` and
 `docs/public/reference/mcp-tool-contract-matrix.md`, not from tool names. For
-example `find_symbol` beats `find_code`: its handler is symbol-aware (entity
-type, language, exact or fuzzy match mode) and indexed, while `find_code` is a
+example `find_symbol` beats `find_code`: its handler is symbol-aware (entity type, language, exact or fuzzy match mode) and indexed, while `find_code` is a
 name-substring lookup with its own ranker and paging window.
 
 Two policies repeat across the table:
@@ -108,8 +106,7 @@ No phrase is shared by two tools of one family (`TestNoIntentSharedInsideFamily`
 this section.
 
 The epic groups drift and replatforming as one family of 11 tools. They answer
-three different questions, so they are three families here (`runtime-drift`,
-`iac-management`, `replatforming`) and `list_terraform_config_state_drift_findings`
+three different questions, so they are three families here (`runtime-drift`, `iac-management`, `replatforming`) and `list_terraform_config_state_drift_findings`
 stands alone.
 
 | Family | Members | Canonical | Why |
@@ -157,7 +154,7 @@ stands alone.
 When the surface inventory gains new implemented API routes or MCP tools, the
 overlay must be updated:
 
-1. Run `go test ./internal/ask/catalog -run TestOverlayCoversInventory -count=1`.
+1. Run `go test./internal/ask/catalog -run TestOverlayCoversInventory -count=1`.
    The failure output lists every missing surface name.
 2. If the new surface mutates runtime, queue, recovery, or admin state, or is an
    auth/session/control surface that cannot help answer a user question, add it

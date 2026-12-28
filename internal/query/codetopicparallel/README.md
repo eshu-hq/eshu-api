@@ -59,7 +59,7 @@ content and queue fingerprint was unchanged. This is a built endpoint result
 on the dedicated instance, not a deployed QA acceptance result. Those
 measurements remain bound to the pre-rebase source commit. The later
 guarded-reader integration has its own [historical pre-permit built endpoint
-comparison](../../../../(#7033)):
+comparison](../../../..):
 on the same dedicated corpus, baseline and candidate medians were 0.765572
 and 0.464944 seconds, with matching full responses. That result is bound to
 candidate `9b96896d595fecd700d8e4bdbc32435dee2cad1b`, before the
@@ -69,7 +69,7 @@ ABBA comparison against baseline `575ef287bfe13785639a8e4548593ccb92cf3c27`:
 16 timed requests per variant yielded medians of 0.797406 and 0.484409
 seconds, with matching complete JSON and unchanged content/index fingerprints.
 Deployed QA readiness and the `<1 s` endpoint budget are also not yet
-validated and are tracked in #7516.
+validated and are.
 
 ## Gotchas / invariants
 
@@ -84,13 +84,12 @@ validated and are tracked in #7516.
   expires with a live request and clean partial release, the caller makes one
   single-statement attempt through that same fenced store. Fencing, snapshot
   setup, probe, assembly, and caller-cancellation errors remain failures.
-- A shared-snapshot refusal (`db.ErrSnapshotExportUnqualified`, #7957: the
-  reader build is not qualified for snapshot export) is permanent and never
+- A shared-snapshot refusal (`db.ErrSnapshotExportUnqualified`,: the reader build is not qualified for snapshot export) is permanent and never
   takes the single statement. `RecordSnapshotExportDenial` marks the caller's
   `postgres.query` span `code_topic.execution_mode=denied` with
   `code_topic.denial_reason=snapshot_export_unqualified` and Error status.
   `IsReaderMemberLoss` is the only error the caller's whole-read retry accepts.
-- Preserve the SQL `ORDER BY` and `string_agg(DISTINCT ...)` rules. Go string
+- Preserve the SQL `ORDER BY` and `string_agg(DISTINCT...)` rules. Go string
   sorting is not a replacement for database collation.
 
 ## Related docs

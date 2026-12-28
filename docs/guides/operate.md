@@ -76,9 +76,7 @@ delay + budget + 10 s + 15 s margin, which is `90` with the defaults
 Kubernetes default of 30 s kills the pod mid-drain.
 
 The [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) chart sets
-this up from chart `0.0.3-pre-release-38`
-([eshu-hq/eshu-deploy#60](https://github.com/eshu-hq/eshu-deploy/pull/60),
-which resolved eshu-hq/eshu-deploy#58), when `extractedApi.enabled` is
+this up from chart `0.0.3-pre-release-38`, when `extractedApi.enabled` is
 true:
 
 - `extractedApi.drain.readinessDelaySeconds` (default `5`) and
@@ -98,10 +96,9 @@ the readiness delay to `0s` and add the sleep to the grace period
 instead. The image is distroless, so an exec `preStop` that runs
 `sleep` is not available.
 
-The drain needs an image built after eshu-hq/eshu-api#507. Every tag
-up to `v0.6.0` predates it: those images do not drain and ignore both
-variables. At chart `0.0.3-pre-release-38` the default
-`extractedApi.image.tag` is `0.2.0`, one of them.
+Graceful drain requires an image newer than `v0.6.0`: earlier images do
+not drain and ignore both variables. At chart `0.0.3-pre-release-38` the
+default `extractedApi.image.tag` is `0.2.0`, one of them.
 
 Every SIGTERM or SIGINT now waits at least the readiness delay before
 the process exits, even when no request is in flight: an idle pod
