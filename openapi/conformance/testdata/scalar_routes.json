@@ -266,11 +266,13 @@
   },
   "GET /api/v0/repositories/{repo_id}/coverage": {
     "arrays": [
-      "languages"
+      "languages",
+      "omissions",
+      "unsupported_files.languages"
     ],
     "bound": "internal/query/repository/stats_limits.go:20",
     "category": "single_item",
-    "reason": "Reads coverage for one repository; languages is capped at StatsItemLimit with languages_truncated."
+    "reason": "Reads coverage for one repository; languages is capped at StatsItemLimit with languages_truncated, omissions has at most 2 fixed coverage-omission entries, and unsupported_files.languages is bounded by distinct unsupported language buckets."
   },
   "GET /api/v0/repositories/{repo_id}/freshness": {
     "arrays": [
