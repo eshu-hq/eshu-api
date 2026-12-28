@@ -48,6 +48,7 @@ type DeadCodeInvestigationScan struct {
 	CandidateScanPages         int
 	CandidateScanRows          int
 	ActiveCandidatesSeen       int
+	ActiveStreamOrder          []string
 	Exactness                  deadCodeScanExactnessObservations
 }
 
@@ -152,6 +153,7 @@ func (a *Analyzer) HandleDeadCodeInvestigation(w http.ResponseWriter, r *http.Re
 		"analysis":                    analysis,
 	}
 	querycontract.AddDocstringClipMarkers(data, clippedDocstrings)
+	boundDeadCodeInvestigationPayload(data, truth, req, scan.ActiveStreamOrder, deadCodeInvestigationByteBudget)
 	a.deps.WriteSuccess(w, r, http.StatusOK, data, truth)
 }
 
@@ -317,21 +319,20 @@ func (scan *DeadCodeInvestigationScan) addActive(results []map[string]any, req D
 			scan.DisplayTruncated = true
 			return true
 		}
-		switch querycontract.StringVal(result, "classification") {
-		case codemodel.DeadCodeClassificationUnused:
-			if deadCodeInvestigationCleanupReadyAllowed(result) {
-				scan.CleanupReady = append(scan.CleanupReady, result)
-				continue
-			}
+		if querycontract.StringVal(result, "classification") == codemodel.DeadCodeClassificationUnused &&
+			deadCodeInvestigationCleanupReadyAllowed(result) {
+			scan.CleanupReady = append(scan.CleanupReady, result)
+			scan.ActiveStreamOrder = append(scan.ActiveStreamOrder, "cleanup_ready")
+			continue
+		}
+		if querycontract.StringVal(result, "classification") == codemodel.DeadCodeClassificationUnused {
 			result["classification"] = codemodel.DeadCodeClassificationAmbiguous
 			result["ambiguity_reasons"] = DeadCodeInvestigationAmbiguityReasons(result)
-			scan.Ambiguous = append(scan.Ambiguous, result)
-		default:
-			if _, ok := result["ambiguity_reasons"]; !ok {
-				result["ambiguity_reasons"] = DeadCodeInvestigationAmbiguityReasons(result)
-			}
-			scan.Ambiguous = append(scan.Ambiguous, result)
+		} else if _, ok := result["ambiguity_reasons"]; !ok {
+			result["ambiguity_reasons"] = DeadCodeInvestigationAmbiguityReasons(result)
 		}
+		scan.Ambiguous = append(scan.Ambiguous, result)
+		scan.ActiveStreamOrder = append(scan.ActiveStreamOrder, "ambiguous")
 	}
 	return false
 }

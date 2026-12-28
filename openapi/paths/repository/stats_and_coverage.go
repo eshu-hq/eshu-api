@@ -101,8 +101,9 @@ const StatsAndCoverage = `
                   "type": "object",
                   "properties": {
                     "repo_id": {"type": "string", "description": "Echo of the caller's repository, emitted by the repository coverage handler from the normalized repo id."},
-                    "completeness_state": {"type": "string", "description": "Coverage completeness verdict emitted by the repository coverage handler from completenessStateForCoverage."},
-                    "graph_available": {"type": "boolean", "description": "Whether graph coverage stats were available, emitted by the repository coverage handler from the graph stats read."},
+                    "completeness_state": {"type": "string", "description": "Coverage completeness verdict emitted by the repository coverage handler: content_only when graph coverage stats were intentionally skipped because content-store coverage is available, complete/graph_partial/content_partial/graph_and_content_partial when both stores were measured, or graph_unavailable/content_unavailable/unknown when a queried store was unavailable."},
+                    "graph_available": {"type": "boolean", "description": "Whether graph coverage stats were read and available, emitted by the repository coverage handler."},
+                    "graph_stats_skipped": {"type": "boolean", "description": "True when expensive graph coverage stats were intentionally skipped because content-store coverage is available, emitted by the repository coverage handler."},
                     "server_content_available": {"type": "boolean", "description": "Whether content-store coverage was available, emitted by the repository coverage handler from the content coverage read."},
                     "graph_gap_count": {"type": "integer", "description": "Graph-side gap count emitted by the repository coverage handler."},
                     "content_gap_count": {"type": "integer", "description": "Content-side gap count emitted by the repository coverage handler."},
@@ -136,9 +137,37 @@ const StatsAndCoverage = `
                         "content_entities_last_indexed_at": {"type": "string", "description": "Content entities index timestamp emitted by the repository coverage handler."},
                         "graph_gap_count": {"type": "integer", "description": "Graph-side gap count repeated in the summary, emitted by the repository coverage handler (present when content coverage is available)."},
                         "content_gap_count": {"type": "integer", "description": "Content-side gap count repeated in the summary, emitted by the repository coverage handler (present when content coverage is available)."},
+                        "graph_stats_skipped": {"type": "boolean", "description": "True when graph coverage stats were skipped because content-store coverage is available, emitted by the repository coverage handler (present when content coverage is available)."},
+                        "unsupported_file_count": {"type": "integer", "description": "Count of indexed files in unsupported or unrecognized language buckets (such as vue or unknown) that lack full AST entity parsing; present when > 0."},
                         "completeness_state": {"type": "string", "description": "Coverage completeness verdict repeated in the summary, emitted by the repository coverage handler (present when content coverage is available)."}
                       },
                       "required": ["graph_file_count", "graph_entity_count", "content_file_count", "content_entity_count"]
+                    },
+                    "unsupported_files": {
+                      "type": "object",
+                      "description": "Present when indexed files belong to unsupported or unrecognized language buckets (such as vue, svelte, astro, or unknown) without full AST entity extraction.",
+                      "properties": {
+                        "file_count": {"type": "integer", "description": "Total indexed files in unsupported or unrecognized language buckets."},
+                        "languages": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "language": {"type": "string"},
+                              "file_count": {"type": "integer"}
+                            },
+                            "required": ["language", "file_count"]
+                          }
+                        }
+                      }
+                    },
+                    "omissions": {
+                      "type": "array",
+                      "description": "Explicit coverage omissions emitted when unsupported/unparsed language files (such as .vue or unknown) are present or indexed files produced zero parsed entities.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
                     }
                   }
                 }

@@ -36,14 +36,26 @@ func TestEntrypointFamiliesStoryHandlesProjectRows(t *testing.T) {
 	for _, omission := range omissions {
 		bySection[omission.Section] = omission
 	}
+	trimmedSections := querycontract.MapValue(handles, "budget_trimmed_sections")
 	for _, family := range families {
 		fullRows := querycontract.MapSliceValue(full, family.key)
 		rows := querycontract.MapSliceValue(handles, family.key)
 		if len(fullRows) != serviceStoryItemLimit {
 			t.Fatalf("full %s = %d rows, want the %d-row cap so the fixture exercises it", family.key, len(fullRows), serviceStoryItemLimit)
 		}
-		if len(rows) != len(fullRows) {
-			t.Fatalf("handles %s = %d rows, want %d (a list keeps its length)", family.key, len(rows), len(fullRows))
+		if len(rows) == 0 || len(rows) > len(fullRows) {
+			t.Fatalf("handles %s = %d rows, want within (0, %d]", family.key, len(rows), len(fullRows))
+		}
+		if len(rows) < len(fullRows) {
+			if !querycontract.BoolVal(handles, "budget_truncated") {
+				t.Fatalf("handles %s trimmed to %d/%d without budget_truncated=true", family.key, len(rows), len(fullRows))
+			}
+			meta := querycontract.MapValue(trimmedSections, family.key)
+			if querycontract.IntVal(meta, "before_budget_trim") != len(fullRows) ||
+				querycontract.IntVal(meta, "shipped") != len(rows) ||
+				querycontract.IntVal(meta, "omitted") != len(fullRows)-len(rows) {
+				t.Fatalf("budget_trimmed_sections.%s = %#v, want before=%d shipped=%d omitted=%d", family.key, meta, len(fullRows), len(rows), len(fullRows)-len(rows))
+			}
 		}
 		for i, row := range rows {
 			for _, key := range family.kept {
@@ -100,6 +112,9 @@ func TestEntrypointFamiliesStoryHandlesMCPSize(t *testing.T) {
 	}
 	t.Logf("all-families story: full data=%d bytes, handles data=%d bytes, MCP dual result=%d bytes, structured copy=%d bytes, escaped text copy=%d bytes, budget=%d",
 		marshalStory(t, full), marshalStory(t, handles), dual, dual-textCopy, textCopy, storyMCPResponseBudget)
+	if got := marshalStory(t, handles); got > querycontract.StoryHandlesByteBudget {
+		t.Fatalf("all-families handles body = %d bytes, want <= the %d-byte handles budget", got, querycontract.StoryHandlesByteBudget)
+	}
 	if textCopy+storyMCPWrapperBytes > storyMCPResponseBudget {
 		t.Fatalf("all-families escaped single copy = %d bytes plus %d wrapper, want <= the %d-byte budget",
 			textCopy, storyMCPWrapperBytes, storyMCPResponseBudget)

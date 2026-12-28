@@ -58,10 +58,13 @@ func TestContentHandlerSearchFilesAcceptsPatternAndRepoIDs(t *testing.T) {
 	if len(recorder.args) != 1 {
 		t.Fatalf("len(recorder.args) = %d, want 1", len(recorder.args))
 	}
-	if got, want := recorder.args[0][0], "repo-1"; got != want {
+	if got, want := numericDriverValue(t, recorder.args[0][0]), int64(pgx.QueryExecModeExec); got != want {
+		t.Fatalf("query mode = %#v, want %#v", got, want)
+	}
+	if got, want := recorder.args[0][1], "repo-1"; got != want {
 		t.Fatalf("query arg repo_id = %#v, want %#v", got, want)
 	}
-	if got, want := recorder.args[0][1], "renderApp"; got != want {
+	if got, want := recorder.args[0][2], "renderApp"; got != want {
 		t.Fatalf("query arg pattern = %#v, want %#v", got, want)
 	}
 
@@ -170,18 +173,21 @@ func TestContentHandlerSearchFilesBoundsExplicitMultiRepoSearch(t *testing.T) {
 	if !strings.Contains(recorder.queries[0], "repo_id = ANY") {
 		t.Fatalf("query = %q, want one multi-repo predicate", recorder.queries[0])
 	}
-	if got, want := recorder.args[0][0], "repo-1\x1frepo-2"; got != want {
+	if got, want := numericDriverValue(t, recorder.args[0][0]), int64(pgx.QueryExecModeExec); got != want {
+		t.Fatalf("query mode = %#v, want %#v", got, want)
+	}
+	if got, want := recorder.args[0][1], "repo-1\x1frepo-2"; got != want {
 		t.Fatalf("query repo scope = %#v, want %#v", got, want)
 	}
-	if got, want := recorder.args[0][1], "renderApp"; got != want {
+	if got, want := recorder.args[0][2], "renderApp"; got != want {
 		t.Fatalf("first query pattern = %#v, want %#v", got, want)
 	}
 	// The snippet position bind rides raw beside the escaped predicate bind
 	// (#10607); "renderApp" has no metacharacters so both binds read the same.
-	if got, want := recorder.args[0][2], "renderApp"; got != want {
+	if got, want := recorder.args[0][3], "renderApp"; got != want {
 		t.Fatalf("raw snippet pattern = %#v, want %#v", got, want)
 	}
-	if got, want := numericDriverValue(t, recorder.args[0][3]), int64(2); got != want {
+	if got, want := numericDriverValue(t, recorder.args[0][4]), int64(2); got != want {
 		t.Fatalf("first query limit = %d, want %d", got, want)
 	}
 
@@ -288,16 +294,19 @@ func TestContentHandlerSearchFilesUsesSinglePagedQueryForExplicitRepoIDs(t *test
 	if !strings.Contains(recorder.queries[0], "repo_id = ANY") {
 		t.Fatalf("query = %q, want one indexed multi-repo predicate", recorder.queries[0])
 	}
-	if got, want := recorder.args[0][1], "renderApp"; got != want {
-		t.Fatalf("pattern arg = %#v, want %#v", got, want)
+	if got, want := numericDriverValue(t, recorder.args[0][0]), int64(pgx.QueryExecModeExec); got != want {
+		t.Fatalf("query mode = %#v, want %#v", got, want)
 	}
 	if got, want := recorder.args[0][2], "renderApp"; got != want {
+		t.Fatalf("pattern arg = %#v, want %#v", got, want)
+	}
+	if got, want := recorder.args[0][3], "renderApp"; got != want {
 		t.Fatalf("raw snippet pattern = %#v, want %#v", got, want)
 	}
-	if got, want := numericDriverValue(t, recorder.args[0][3]), int64(11); got != want {
+	if got, want := numericDriverValue(t, recorder.args[0][4]), int64(11); got != want {
 		t.Fatalf("limit probe arg = %d, want %d", got, want)
 	}
-	if got, want := numericDriverValue(t, recorder.args[0][4]), int64(20); got != want {
+	if got, want := numericDriverValue(t, recorder.args[0][5]), int64(20); got != want {
 		t.Fatalf("offset arg = %d, want %d", got, want)
 	}
 

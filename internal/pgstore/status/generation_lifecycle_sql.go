@@ -76,7 +76,7 @@ WITH paged_generations AS (
       AND ($3 = '' OR scope.collector_kind = $3)
       AND ($4 = '' OR scope.source_system = $4)
       AND ($5 = '' OR generation.generation_id = $5)
-      AND ($6 = '' OR generation.status = $6)
+      AND ($6 = '' OR generation.status = $6 OR ($6 = 'completed' AND generation.status IN ('active', 'superseded')))
       -- Grant binding (#5167). Applied to the ROW, not to a selector, because this
       -- route also filters on generation_id, collector_kind, source_system and
       -- status: a caller that supplies only generation_id would otherwise reach any

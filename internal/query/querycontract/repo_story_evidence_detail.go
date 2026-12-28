@@ -122,11 +122,13 @@ func RepoStoryHandleListFamilies() []string {
 // content-derived deployment artifacts in both overview locations, the
 // delivery path and workflow rows, the target-documentation findings and
 // related facts, the target-support evidence rows, and the framework rows.
-// Every projected list keeps its length, so a count never disagrees with its
-// list. Partition lists that repeat the relationship rows are dropped with a
-// <list>_shipped_at pointer. Scalar overviews, counts, limitations, the
-// narrative, the CI/CD workflow-file identity, and the file-derived
-// documentation path lists ship untouched.
+// Projected lists keep their length while within RepoStoryHandlesByteBudget
+// (64 KiB); when a handles payload exceeds that budget, rows and oversized
+// sections are trimmed to fit while preserving counts and recording
+// budget_trimmed_sections and truth omissions. Partition lists that repeat
+// the relationship rows are dropped with a <list>_shipped_at pointer. Scalar
+// overviews, counts, limitations, and the CI/CD workflow-file identity ship
+// untouched unless budget trimming applies.
 //
 // It returns one truth omission per reduced list with the rows it held, and
 // sets evidence_detail_drilldown to say how to fetch the full rows, naming
@@ -168,20 +170,27 @@ func ApplyRepoStoryEvidenceDetail(data map[string]any, detail string) []TruthOmi
 	reduce(projectRepoStoryTargetDocumentation(data), false)
 	reduce(projectRepoStoryTargetSupport(data), false)
 	reduce(projectRepoStoryFrameworks(data), false)
-	if len(omissions) == 0 {
+	if len(omissions) == 0 && storyJSONSize(data) <= RepoStoryHandlesByteBudget {
 		return nil
 	}
 	drilldown := map[string]any{
 		"full_rows": fmt.Sprintf(
-			"repeat the call with evidence_detail full for every field of every row; " +
-				"under handles each list keeps its length and drops per-row detail; " +
-				"narrow first via the repository context, stats, and coverage paths in drilldowns"),
+			"repeat the call with evidence_detail full for every field of every row; "+
+				"under handles each list drops per-row detail and trims rows when needed to stay within the %d-byte MCP cap; "+
+				"narrow first via the repository context, stats, and coverage paths in drilldowns",
+			RepoStoryHandlesByteBudget,
+		),
 	}
 	if resolvedHint {
 		drilldown["artifact_tool"] = "get_relationship_evidence"
 		drilldown["artifact_key"] = "resolved_id"
 	}
 	data["evidence_detail_drilldown"] = drilldown
+	enforceRepoStoryHandlesByteBudget(data, &omissions, RepoStoryHandlesByteBudget)
+	if len(omissions) == 0 && !BoolVal(data, "budget_truncated") {
+		delete(data, "evidence_detail_drilldown")
+		return nil
+	}
 	return omissions
 }
 

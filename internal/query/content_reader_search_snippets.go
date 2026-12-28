@@ -61,8 +61,15 @@ func (cr *ContentReader) searchFileContentScoped(
 	// rides its own bind (position is literal); the WHERE fragment binds the
 	// escaped LIKE literal (#10604).
 	query := fileContentScopedQuery(where, rawPatternArg, limitArg, offsetArg)
-	args = append(args, pattern, limit, offset)
-	rows, err := cr.db.QueryContext(ctx, query, args...)
+	// Scoped file search varies sharply by repository size and pattern
+	// selectivity; a cached generic plan can fall back to a corpus-wide
+	// trigram scan even when scoped to one repo (#13451). pgx consumes
+	// QueryExecModeExec before SQL binds; placeholders stay $1..$5.
+	execArgs := make([]any, 0, len(args)+4)
+	execArgs = append(execArgs, pgx.QueryExecModeExec)
+	execArgs = append(execArgs, args...)
+	execArgs = append(execArgs, pattern, limit, offset)
+	rows, err := cr.db.QueryContext(ctx, query, execArgs...)
 	if err != nil {
 		err = contentSubstringIndexReadError(err)
 		span.RecordError(err)

@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract/repository"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
+	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -210,11 +211,11 @@ func (cr *ContentReader) SearchFileContent(ctx context.Context, repoID, pattern 
 		       '', content_hash, line_count, coalesce(language, ''),
 		       coalesce(artifact_type, '')
 		FROM content_files
-		WHERE repo_id = $1 AND content ILIKE '%' || $2 || '%'
+		WHERE repo_id = $1 AND content_lower LIKE '%' || lower($2) || '%'
 		ORDER BY relative_path
 		LIMIT $3
 	`
-	rows, err := cr.db.QueryContext(ctx, query, repoID, pattern, limit)
+	rows, err := cr.db.QueryContext(ctx, query, pgx.QueryExecModeExec, repoID, querycontract.EscapeLikeLiteral(pattern), limit)
 	if err != nil {
 		span.RecordError(err)
 		return nil, fmt.Errorf("search file content: %w", err)
