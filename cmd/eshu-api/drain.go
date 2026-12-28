@@ -36,6 +36,7 @@ type readinessFlipper interface{ BeginDrain() }
 // poolCloser is one backing pool the drain closes last. name is the
 // closed pool vocabulary of the timeout log line: otel_providers (the
 // flag-ON OTEL providers, closed first; see (*boot).closers),
+// auth_lifecycle (the OIDC session refresh worker stop, Wave 1B),
 // pg_pools (the one closer for every cohesive Postgres pool, #889:
 // read, auth writer, admin writer, and the optional audit writer),
 // graph_read, status_graph_read (the status lane's own graph pool,

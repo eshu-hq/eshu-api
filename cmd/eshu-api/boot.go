@@ -41,6 +41,14 @@ func (s *server) build() (*boot, error) {
 	if pg.Configured(pgpools.AuthWrite) {
 		b.authPools = &authPools{pg: pg}
 	}
+	// The startup auth lifecycle absorbed from cmd/core-api (Wave 1B):
+	// admin bootstrap seed, declarative IdP reconciliation, and the OIDC
+	// session refresh worker, once, before serving
+	// (cmd/eshu-api/auth_lifecycle_boot.go). With no usable auth writer
+	// pool it skips and the auth lanes stay fail-closed.
+	if err := applyAuthLifecycle(b, os.Getenv, s.log); err != nil {
+		return fail(err)
+	}
 	var authStore *authread.Store
 	if db, miss := pg.Read(); len(miss) == 0 {
 		store := adminread.NewStoreFromSQLDB(db)

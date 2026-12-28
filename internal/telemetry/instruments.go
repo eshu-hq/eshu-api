@@ -18,9 +18,12 @@ type Instruments struct {
 	AdminReplayLedgerOutcomes                     metric.Int64Counter
 	AdminReplayLedgerStrandedInProgress           metric.Int64Gauge
 	AdvisoryCatalogReadRoute                      metric.Int64Counter
+	AuthBootstrapCredentialGeneratedTotal         metric.Int64Counter
+	AuthBootstrapSeedTotal                        metric.Int64Counter
 	AuthIdentityStoreUnavailable                  metric.Int64Counter
 	AuthRequireSSOLoginGateTotal                  metric.Int64Counter
 	AuthSecretOpenTotal                           metric.Int64Counter
+	AuthSecretSealTotal                           metric.Int64Counter
 	AuthSetupWizardTotal                          metric.Int64Counter
 	AuthSignInPolicyGuardrailTotal                metric.Int64Counter
 	CICDRunCorrelations                           metric.Int64Counter
