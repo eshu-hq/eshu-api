@@ -204,11 +204,12 @@ func ApplyStoryEvidenceDetail(data map[string]any, detail string) []TruthOmissio
 	data["evidence_detail_drilldown"] = map[string]any{
 		"full_rows": fmt.Sprintf(
 			"repeat the call with evidence_detail full for every field of every row; "+
-				"under handles each list keeps its length and drops per-row detail, "+
-				"and rows past the %d shipped need full", ContextStoryItemLimit),
+				"under handles each list drops per-row detail and trims rows when needed to stay within the %d-byte MCP cap, "+
+				"and rows past the %d shipped need full", StoryHandlesByteBudget, ContextStoryItemLimit),
 		"artifact_tool": "get_relationship_evidence",
 		"artifact_key":  "resolved_id",
 	}
+	enforceStoryHandlesByteBudget(data, StoryHandlesByteBudget)
 	return omissions
 }
 

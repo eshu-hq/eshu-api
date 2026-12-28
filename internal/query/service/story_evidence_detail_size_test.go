@@ -114,6 +114,9 @@ func TestOversizedServiceStoryHandlesSingleCopyFitsMCPBudget(t *testing.T) {
 		t.Fatalf("full structured copy = %d bytes, want past the %d-byte budget so even the resource fallback fails, as in #8798",
 			fullMCP-fullText, storyMCPResponseBudget)
 	}
+	if handlesBytes > querycontract.StoryHandlesByteBudget {
+		t.Fatalf("handles body = %d bytes, want <= the %d-byte handles budget", handlesBytes, querycontract.StoryHandlesByteBudget)
+	}
 	if handlesText+storyMCPWrapperBytes > storyMCPResponseBudget {
 		t.Fatalf("handles escaped single copy = %d bytes plus %d wrapper, want <= the %d-byte budget",
 			handlesText, storyMCPWrapperBytes, storyMCPResponseBudget)
@@ -206,9 +209,23 @@ func TestOversizedServiceStoryHandlesKeepTruthAndCounts(t *testing.T) {
 		}
 	}
 
+	trimmedSections := querycontract.MapValue(handles, "budget_trimmed_sections")
 	for _, key := range []string{"upstream_dependencies", "dependents", "consumer_repositories", "provisioning_source_chains", "cloud_resources", "hostnames", "entrypoints"} {
-		if got, want := len(querycontract.MapSliceValue(handles, key)), len(querycontract.MapSliceValue(full, key)); got != want {
-			t.Fatalf("len(%s) = %d under handles, want %d (a list keeps its length)", key, got, want)
+		got := len(querycontract.MapSliceValue(handles, key))
+		want := len(querycontract.MapSliceValue(full, key))
+		if got == 0 || got > want {
+			t.Fatalf("len(%s) = %d under handles, want within (0, %d]", key, got, want)
+		}
+		if got < want {
+			if !querycontract.BoolVal(handles, "budget_truncated") {
+				t.Fatalf("len(%s) trimmed to %d/%d without budget_truncated=true", key, got, want)
+			}
+			meta := querycontract.MapValue(trimmedSections, key)
+			if querycontract.IntVal(meta, "before_budget_trim") != want ||
+				querycontract.IntVal(meta, "shipped") != got ||
+				querycontract.IntVal(meta, "omitted") != want-got {
+				t.Fatalf("budget_trimmed_sections.%s = %#v, want before=%d shipped=%d omitted=%d", key, meta, want, got, want-got)
+			}
 		}
 	}
 

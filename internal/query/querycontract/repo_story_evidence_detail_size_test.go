@@ -176,7 +176,7 @@ func repoStoryAtCapBody() map[string]any {
 func TestRepoStoryEvidenceDetailAtCapHandlesFitsBudget(t *testing.T) {
 	t.Parallel()
 
-	const budget = 256 * 1024
+	const budget = RepoStoryHandlesByteBudget
 
 	fullBody := repoStoryAtCapBody()
 	fullBytes, err := json.Marshal(fullBody)

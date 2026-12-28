@@ -207,7 +207,7 @@ func (cr *ContentReader) SearchEntitiesUnscoped(
 // pattern. The content predicate is intentionally identical to the multi-scope
 // fragment so single legs and the multi statement share one selectivity shape.
 func fileContentSingleScopeWhere(argRepo, argPattern int) string {
-	return fmt.Sprintf("repo_id = $%d AND content ILIKE '%%' || $%d || '%%'", argRepo, argPattern)
+	return fmt.Sprintf("repo_id = $%d AND content_lower LIKE '%%' || lower($%d) || '%%'", argRepo, argPattern)
 }
 
 // fileContentMultiScopeWhere returns the shipped repository-set WHERE fragment
@@ -215,7 +215,7 @@ func fileContentSingleScopeWhere(argRepo, argPattern int) string {
 // unit-separator-joined bind value; ANY over an empty array matches no row, so
 // an empty grant reads nothing without a separate short-circuit.
 func fileContentMultiScopeWhere(argIDs, argPattern int) string {
-	return fmt.Sprintf("repo_id = ANY(string_to_array($%d, E'\\x1f')) AND content ILIKE '%%' || $%d || '%%'", argIDs, argPattern)
+	return fmt.Sprintf("repo_id = ANY(string_to_array($%d, E'\\x1f')) AND content_lower LIKE '%%' || lower($%d) || '%%'", argIDs, argPattern)
 }
 
 // snippetMaxMatchLinePrefix bounds the line derivation: a match starting
@@ -224,34 +224,38 @@ func fileContentMultiScopeWhere(argIDs, argPattern int) string {
 const snippetMaxMatchLinePrefix = 1000000
 
 // fileContentScopedQuery assembles the shipped scoped file-content statement
-// (#7930, #10607): the fixed 8-column handle SELECT plus the first-match
-// snippet and line, the caller-chosen WHERE fragment, key-order pagination,
-// and bound LIMIT/OFFSET positions. The snippet anchors on the RAW pattern
-// (rawPatternArg): position() is literal, while the WHERE predicate binds
-// the escaped LIKE literal (#10604) — the two binds must not be shared.
-// pos=0 rows (predicate hit, no literal anchor) omit both fields instead of
-// erroring; matches past snippetMaxMatchLinePrefix omit the line. Probes and
-// oracles derive their SQL from this builder, never from a copied literal, so
-// a drift in the shipped text fails their prefix guards instead of testing a
-// stale statement. The lateral flattens into the targetlist (no plan-shape
-// change, per the 05a shim).
+// (#7930, #10607, #13451): the WHERE predicate runs on content_lower inside a
+// bounded matched CTE (ORDER BY + LIMIT/OFFSET) so PostgreSQL can use the
+// content_lower trigram index without detoasting raw content on misses, and
+// the LATERAL snippet/line derivation executes only on the <= LIMIT rows
+// returned. The snippet anchors on the RAW pattern (rawPatternArg): position()
+// is literal, while the WHERE predicate binds the escaped LIKE literal
+// (#10604) — the two binds must not be shared. pos=0 rows (predicate hit, no
+// literal anchor) omit both fields instead of erroring; matches past
+// snippetMaxMatchLinePrefix omit the line.
 func fileContentScopedQuery(where string, rawPatternArg, limitArg, offsetArg int) string {
 	// #nosec G201 -- `where` is a compile-time fragment from fileContentSingleScopeWhere/fileContentMultiScopeWhere; rawPatternArg/limitArg/offsetArg are integers; no user data concatenated into SQL
 	return fmt.Sprintf(`
-		SELECT repo_id, relative_path, coalesce(commit_sha, ''),
-		       '', content_hash, line_count, coalesce(language, ''),
-		       coalesce(artifact_type, ''),
+		WITH matched AS (
+			SELECT repo_id, relative_path, commit_sha, content_hash, line_count,
+			       language, artifact_type, content, content_lower
+			FROM content_files
+			WHERE %s
+			ORDER BY repo_id, relative_path
+			LIMIT $%d OFFSET $%d
+		)
+		SELECT m.repo_id, m.relative_path, coalesce(m.commit_sha, ''),
+		       '', m.content_hash, m.line_count, coalesce(m.language, ''),
+		       coalesce(m.artifact_type, ''),
 		       CASE WHEN spos.pos = 0 THEN NULL
-		            ELSE substring(content FROM greatest(spos.pos - 40, 1) FOR 120) END AS match_snippet,
+		            ELSE substring(m.content FROM greatest(spos.pos - 40, 1) FOR 120) END AS match_snippet,
 		       CASE WHEN spos.pos = 0 OR spos.pos - 1 > %d THEN NULL
 		            ELSE (1 + (length(shead.head) - length(replace(shead.head, chr(10), '')))) END AS match_line
-		FROM content_files,
-		     LATERAL (SELECT position(lower($%d) IN content_lower) AS pos) AS spos,
-		     LATERAL (SELECT substring(content_lower FROM 1 FOR greatest(spos.pos - 1, 0)) AS head) AS shead
-		WHERE %s
-		ORDER BY repo_id, relative_path
-		LIMIT $%d OFFSET $%d
-	`, snippetMaxMatchLinePrefix, rawPatternArg, where, limitArg, offsetArg)
+		FROM matched AS m,
+		     LATERAL (SELECT position(lower($%d) IN m.content_lower) AS pos) AS spos,
+		     LATERAL (SELECT substring(m.content_lower FROM 1 FOR greatest(spos.pos - 1, 0)) AS head) AS shead
+		ORDER BY m.repo_id, m.relative_path
+	`, where, limitArg, offsetArg, snippetMaxMatchLinePrefix, rawPatternArg)
 }
 
 // searchFileContentPage searches one repository with deterministic pagination.

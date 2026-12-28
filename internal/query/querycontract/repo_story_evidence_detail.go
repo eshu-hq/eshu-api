@@ -182,6 +182,7 @@ func ApplyRepoStoryEvidenceDetail(data map[string]any, detail string) []TruthOmi
 		drilldown["artifact_key"] = "resolved_id"
 	}
 	data["evidence_detail_drilldown"] = drilldown
+	enforceRepoStoryHandlesByteBudget(data, &omissions, RepoStoryHandlesByteBudget)
 	return omissions
 }
 

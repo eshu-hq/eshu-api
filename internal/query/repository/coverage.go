@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
@@ -57,7 +58,7 @@ func (h *Handler) queryContentStoreCoverage(ctx context.Context, repoID string) 
 		if contentCoverage.Available {
 			return repositoryCoverageResponse(
 				repoID,
-				repositoryGraphCoverageStats{},
+				repositoryGraphCoverageStats{Skipped: true},
 				contentCoverage,
 				"graph coverage stats skipped because content store coverage is available",
 			), nil
@@ -87,6 +88,15 @@ func repositoryCoverageResponse(
 			contentCoverage.EntityCount,
 		)
 	}
+	completenessState := completenessStateForCoverage(
+		graphStats.Available,
+		contentCoverage.Available,
+		graphGapCount,
+		contentGapCount,
+	)
+	if graphStats.Skipped && contentCoverage.Available {
+		completenessState = "content_only"
+	}
 	coverage := map[string]any{
 		"repo_id":                  repoID,
 		"file_count":               0,
@@ -94,17 +104,13 @@ func repositoryCoverageResponse(
 		"languages":                []map[string]any{},
 		"languages_truncated":      false,
 		"graph_available":          graphStats.Available,
+		"graph_stats_skipped":      graphStats.Skipped,
 		"server_content_available": contentCoverage.Available,
 		"graph_gap_count":          graphGapCount,
 		"content_gap_count":        contentGapCount,
-		"completeness_state": completenessStateForCoverage(
-			graphStats.Available,
-			contentCoverage.Available,
-			graphGapCount,
-			contentGapCount,
-		),
-		"content_last_indexed_at": "",
-		"last_error":              lastError,
+		"completeness_state":       completenessState,
+		"content_last_indexed_at":  "",
+		"last_error":               lastError,
 		"summary": map[string]any{
 			"graph_file_count":     graphStats.FileCount,
 			"graph_entity_count":   graphStats.EntityCount,
@@ -132,7 +138,20 @@ func repositoryCoverageResponse(
 	summary["content_entities_last_indexed_at"] = formatCoverageTimestamp(contentCoverage.EntityIndexedAt)
 	summary["graph_gap_count"] = graphGapCount
 	summary["content_gap_count"] = contentGapCount
+	summary["graph_stats_skipped"] = graphStats.Skipped
 	summary["completeness_state"] = coverage["completeness_state"]
+
+	unsupportedFileCount, unsupportedLanguages, omissions := buildRepositoryCoverageUnsupportedOmissions(contentCoverage)
+	if unsupportedFileCount > 0 {
+		coverage["unsupported_files"] = map[string]any{
+			"file_count": unsupportedFileCount,
+			"languages":  coverageLanguageMaps(unsupportedLanguages),
+		}
+		summary["unsupported_file_count"] = unsupportedFileCount
+	}
+	if len(omissions) > 0 {
+		coverage["omissions"] = omissions
+	}
 	coverage["summary"] = summary
 	return coverage
 }
@@ -180,6 +199,76 @@ type repositoryGraphCoverageStats struct {
 	FileCount   int
 	EntityCount int
 	Available   bool
+	Skipped     bool
+}
+
+// isUnsupportedCoverageLanguage reports whether a language bucket in
+// content_files lacks full AST entity extraction (unrecognized/unknown
+// language or single-file component templates such as .vue/.svelte/.astro).
+func isUnsupportedCoverageLanguage(language string) bool {
+	switch strings.ToLower(strings.TrimSpace(language)) {
+	case "", "unknown", "vue", "svelte", "astro":
+		return true
+	default:
+		return false
+	}
+}
+
+func buildRepositoryCoverageUnsupportedOmissions(
+	contentCoverage querycontract.RepositoryContentCoverage,
+) (int, []querycontract.RepositoryLanguageCount, []map[string]any) {
+	unsupportedTotal := 0
+	unsupportedLangs := make([]querycontract.RepositoryLanguageCount, 0)
+	langNames := make([]string, 0)
+	for _, entry := range contentCoverage.Languages {
+		if entry.FileCount <= 0 || !isUnsupportedCoverageLanguage(entry.Language) {
+			continue
+		}
+		lang := strings.ToLower(strings.TrimSpace(entry.Language))
+		unsupportedTotal += entry.FileCount
+		unsupportedLangs = append(unsupportedLangs, querycontract.RepositoryLanguageCount{
+			Language:  lang,
+			FileCount: entry.FileCount,
+		})
+		label := lang
+		if label == "" {
+			label = "(unclassified)"
+		}
+		langNames = append(langNames, label)
+	}
+	sort.SliceStable(unsupportedLangs, func(i, j int) bool {
+		if unsupportedLangs[i].FileCount != unsupportedLangs[j].FileCount {
+			return unsupportedLangs[i].FileCount > unsupportedLangs[j].FileCount
+		}
+		return unsupportedLangs[i].Language < unsupportedLangs[j].Language
+	})
+	sort.Strings(langNames)
+
+	var omissions []map[string]any
+	if unsupportedTotal > 0 {
+		omissions = append(omissions, map[string]any{
+			"section":    "entities",
+			"reason":     "unsupported_or_unparsed_languages",
+			"file_count": unsupportedTotal,
+			"languages":  langNames,
+			"detail": fmt.Sprintf(
+				"%d indexed file(s) in unsupported or unrecognized language buckets (%s) do not produce full AST entities; file content remains searchable",
+				unsupportedTotal,
+				strings.Join(langNames, ", "),
+			),
+		})
+	} else if contentCoverage.FileCount > 0 && contentCoverage.EntityCount == 0 {
+		omissions = append(omissions, map[string]any{
+			"section":    "entities",
+			"reason":     "no_parsed_entities",
+			"file_count": contentCoverage.FileCount,
+			"detail": fmt.Sprintf(
+				"%d indexed file(s) produced 0 parsed entities in content_entities",
+				contentCoverage.FileCount,
+			),
+		})
+	}
+	return unsupportedTotal, unsupportedLangs, omissions
 }
 
 func (h *Handler) queryRepositoryGraphCoverageStats(

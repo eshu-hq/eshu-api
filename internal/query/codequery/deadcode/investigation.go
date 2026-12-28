@@ -152,6 +152,7 @@ func (a *Analyzer) HandleDeadCodeInvestigation(w http.ResponseWriter, r *http.Re
 		"analysis":                    analysis,
 	}
 	querycontract.AddDocstringClipMarkers(data, clippedDocstrings)
+	boundDeadCodeInvestigationPayload(data, truth, req, deadCodeInvestigationByteBudget)
 	a.deps.WriteSuccess(w, r, http.StatusOK, data, truth)
 }
 

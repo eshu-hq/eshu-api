@@ -75,7 +75,10 @@ func TestQueryContentStoreCoverageIncludesCompletenessAndGapFields(t *testing.T)
 	if got, want := got["graph_gap_count"], 0; got != want {
 		t.Fatalf("graph_gap_count = %#v, want %#v", got, want)
 	}
-	if got, want := got["completeness_state"], "graph_unavailable"; got != want {
+	if got, want := got["graph_stats_skipped"], true; got != want {
+		t.Fatalf("graph_stats_skipped = %#v, want %#v", got, want)
+	}
+	if got, want := got["completeness_state"], "content_only"; got != want {
 		t.Fatalf("completeness_state = %#v, want %#v", got, want)
 	}
 	if got, want := got["content_last_indexed_at"], entityIndexedAt.Format(time.RFC3339Nano); got != want {
@@ -184,7 +187,10 @@ func TestQueryContentStoreCoverageSkipsGraphWhenContentCoverageAvailable(t *test
 	if got, want := got["graph_available"], false; got != want {
 		t.Fatalf("graph_available = %#v, want %#v", got, want)
 	}
-	if got, want := got["completeness_state"], "graph_unavailable"; got != want {
+	if got, want := got["graph_stats_skipped"], true; got != want {
+		t.Fatalf("graph_stats_skipped = %#v, want %#v", got, want)
+	}
+	if got, want := got["completeness_state"], "content_only"; got != want {
 		t.Fatalf("completeness_state = %#v, want %#v", got, want)
 	}
 	if got["last_error"] == "" {
