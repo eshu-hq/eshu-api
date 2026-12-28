@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/query/package/registry"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
+	"github.com/jackc/pgx/v5"
 )
 
 // newContentRecorder returns the production content store wired to a SQL
@@ -48,7 +49,7 @@ func TestContentRecorderAuditsAProductionContentStore(t *testing.T) {
 	if len(statements) != 1 {
 		t.Fatalf("recorded %d statements, want the one file-search read", len(statements))
 	}
-	if got := statements[0].Args; len(got) != 3 || got[0] != "repository:r" || got[1] != "needle" {
+	if got := statements[0].Args; len(got) != 4 || got[0] != pgx.QueryExecModeExec || got[1] != "repository:r" || got[2] != "needle" {
 		t.Fatalf("recorded args %v are not the store's binds", got)
 	}
 	used := audit.Classify(statements...)
