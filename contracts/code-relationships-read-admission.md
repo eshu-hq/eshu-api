@@ -1,8 +1,8 @@
 # CodeRelationshipReadAdmission v0 (core pin record)
 
-Refs eshu-hq/eshu#9669. G-b 2 core pin, per the arbiter SUFFICIENT
-ruling on eshu-hq/eshu-api#122 (grant reads IN). Minted core-side at
-`8ee32698` (merge of `eshu-hq/eshu#10669`); the satellite records this
+. G-b 2 core pin, per the reviewer SUFFICIENT
+ruling on (grant reads IN). Minted core-side at
+`8ee32698`; the satellite records this
 pin here. A satellite PR consuming an unminted pin is invalid. The
 mint-diff CONFIRM precedes satellite termination of the G-b legs.
 
@@ -42,14 +42,11 @@ never runs. The satellite keeps building both backends the way
 `cmd/api` wiring builds them today; the pin freezes only the read
 shape the handlers may call through.
 
-Enforcement (all in go/internal/query/codequery, plus the query-level
-mirror):
+Enforcement (all in go/internal/query/codequery, plus the query-level mirror):
 
 - `code_relationships_read_admission_contract_test.go` — frozen
   method-set test plus version pin
-  (`TestCodeRelationshipReadAdmissionContractIsVersioned` — exactly 17
-  methods), with the satisfiability witness (minimal shape must
-  implement the pin), the seeded re-signed rejection
+  (`TestCodeRelationshipReadAdmissionContractIsVersioned` — exactly 17 methods), with the satisfiability witness (minimal shape must implement the pin), the seeded re-signed rejection
   (`TestCodeRelationshipReadAdmissionRejectsResignedMethod`), and the
   widening-is-caught proof.
 - `code_relationships_read_admission_wire_shapes_test.go` — the
@@ -59,13 +56,9 @@ mirror):
   end and the fail-closed nil-entity `null` wire shape.
 - `go/internal/query/code_relationships_read_admission_mirror.go` —
   compile-time proof that `*Neo4jReader` plus `*ContentReader` jointly
-  serve the pin (the grant three live on `*ContentReader`, not on the
-  `ContentStore` interface, so a GraphQuery+ContentStore mirror alone
-  is insufficient), plus the assertion that
+  serve the pin (the grant three live on `*ContentReader`, not on the `ContentStore` interface, so a GraphQuery+ContentStore mirror alone is insufficient), plus the assertion that
   `querycontract.ContentRelationshipReader`'s four signatures match
-  the pin's (the builder leg is covered through those four reads;
-  `BuildContentRelationships` itself is core logic, not a pin
-  method).
+  the pin's (the builder leg is covered through those four reads; `BuildContentRelationships` itself is core logic, not a pin method).
 
 ## Census (per route per method)
 
@@ -79,7 +72,7 @@ mirror):
 | `SearchEntitiesByExactName` | exact name resolution | story exact resolution |
 | `SearchEntitiesByExactNameAnyRepo` | exact any-repo resolution | story exact any-repo |
 | `SearchEntitiesByLanguageAndType` | language resolution | language story resolution |
-| `SearchEntitiesReferencingComponent` | builder closure; back-refs | story back-refs; builder closure |
+| `SearchEntitiesReferencingComponent` | builder closure; back-refs | story back-; builder closure |
 | `ListRepoFiles` | builder closure | builder closure |
 | `ListRepoEntitiesByType` | builder closure | builder closure |
 | `ListRepoEntitiesByIDs` | hydration | story hydration |
@@ -92,8 +85,7 @@ mirror):
 The grant three are IN, not OUT (per the ruling): two fail closed,
 so a pin satisfier missing them turns granted scoped reads into
 silent not-founds, and the third changes scoped language-story
-answers by fallback. Grant *checks* stay handler behavior OUT (G-a
-precedent); grant *reads* are store shape and belong here.
+answers by fallback. Grant *checks* stay handler behavior OUT (G-a precedent); grant *reads* are store shape and belong here.
 
 `BuildContentRelationships` is NOT a pin method. It is core logic;
 the pin freezes the four reads its narrowed port
@@ -114,10 +106,7 @@ the pin freezes the four reads its narrowed port
   `CountRepositoriesByLanguage`, `ListRepositoriesByLanguage`,
   `ReadRepositoriesByLanguage`, `RepositoryLanguageInventory`,
   `MatchRepositoriesByIDs`, `ResolveRepository`).
-- Sibling families and their contracts (G-a graph, divergence,
-  code-flow, content point/search, complexity/quality, bundles,
-  cypher/visualize, structure/inventory, language-query,
-  graph/entities).
+- Sibling families and their contracts (G-a graph, divergence, code-flow, content point/search, complexity/quality, bundles, cypher/visualize, structure/inventory, language-query, graph/entities).
 - Grant checks, the unsupported-language short-circuit, fixed failure
   messages, `QueryProfile` (handler behavior, not port shape).
 - No constructor, selector, or ReadStore surface.
@@ -128,4 +117,4 @@ Depend on the shape, not a constructor: serve both routes' reads
 through the existing graph reader plus the guarded Postgres content
 reader, the same pair `cmd/api` wiring builds today. A satellite PR
 consuming this pin for any other backend pair is invalid without
-arbiter review.
+review.

@@ -9,7 +9,7 @@ Reads active-generation multi-cloud DNS records materialized into `dns_records_c
 ## Exported surface
 
 - `Capability`: `"cloud_dns.records.list"`
-- `Support() querycontract.CapabilitySupport`: declares `local_lightweight` unsupported (`nil`), and `derived` truth ceiling on `local_authoritative`, `local_full_stack`, and `production`.
+- `Support querycontract.CapabilitySupport`: declares `local_lightweight` unsupported (`nil`), and `derived` truth ceiling on `local_authoritative`, `local_full_stack`, and `production`.
 - `DNSRecordReader`: narrow read port satisfied directly by `*pgclouddns.Reader`.
 - `Handler`: HTTP mux mounter (`Mount`) and request handler for `GET /api/v0/cloud/dns-records`.
 - `ListResponse`: response payload (`records`, `count`, `limit`, `truncated`, `next_cursor`).
@@ -24,4 +24,4 @@ Emits handler span `telemetry.SpanQueryCloudDNSRecords` (`query.cloud_dns_record
 
 ## Verification
 
-Run `GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/query/cloud/dns`.
+Run `GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1./internal/query/cloud/dns`.

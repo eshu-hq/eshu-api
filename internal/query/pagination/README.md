@@ -16,19 +16,16 @@ mutate legacy top-level pagination fields on individual endpoints.
 ## Exported surface
 
 - `Mode` (`ModeOffset`, `ModeCursor`) — pagination strategy discriminator.
-- `TotalCountAccuracy` (`AccuracyExact`, `AccuracyLowerBound`,
-  `AccuracyEstimate`) — accuracy guarantee for `total_count`.
+- `TotalCountAccuracy` (`AccuracyExact`, `AccuracyLowerBound`, `AccuracyEstimate`) — accuracy guarantee for `total_count`.
 - `Metadata` — canonical JSON pagination metadata payload.
 - `Metadata.WithMinTotalCount` — raises `TotalCount` to a known lower-bound
-  floor and recomputes `TotalPages` (downgrading `AccuracyExact` to
-  `AccuracyLowerBound` if raised).
+  floor and recomputes `TotalPages` (downgrading `AccuracyExact` to `AccuracyLowerBound` if raised).
 - `OffsetExact` — constructs offset-mode metadata when the matching total count
   was queried.
 - `OffsetLowerBound` — constructs offset-mode metadata when only bounded page
   probing (`limit + 1`) was performed.
 - `OffsetPageLowerBound` — constructs offset-mode metadata when `offset` counts
-  a different unit than the returned items (fingerprint groups, raw edge
-  rows), so `total_count` is `returned` and never adds the offset; the caller
+  a different unit than the returned items (fingerprint groups, raw edge rows), so `total_count` is `returned` and never adds the offset; the caller
   sets `next_args` in its own offset unit.
 - `CursorExact` — constructs cursor-mode metadata when the matching total count
   was queried.

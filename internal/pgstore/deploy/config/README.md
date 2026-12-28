@@ -1,8 +1,7 @@
 # storage/postgres/deploy/config
 
 `config` (`storage/postgres/deploy/config`) provides the bounded Postgres read store over
-`content_entities` for `deploy_config` structural entities (`datasource`,
-`jndi_resource`, `servlet_declaration`, `secret_reference`).
+`content_entities` for `deploy_config` structural entities (`datasource`, `jndi_resource`, `servlet_declaration`, `secret_reference`).
 
 ## Invariants
 

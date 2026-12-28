@@ -7,7 +7,7 @@ nodes.
 
 Two reasons, and the second is the durable one.
 
-**The identifier changed under #5385.** It was built from the workload name
+**The identifier changed.** It was built from the workload name
 alone, so two repositories with a same-named workload produced the same id and
 collapsed onto one node — with the measured blast radius and the approved
 migration in `docs/internal/design/5385-workload-identity-key.md`. Making the
@@ -27,8 +27,8 @@ carries colons (`repository:r_<hex>`) and is exempt.
 **Identity construction should not carry a dependency closure.** This mirrors
 `internal/repositoryidentity`, which owns `repository:r_<hex>` for the same
 reason. A leaf package means any layer can build an id without taking on the
-reducer's 74-package closure, and it survives the reducer split tracked under
-#6053 — the type would otherwise have to move twice.
+reducer's 74-package closure, and it survives the reducer split tracked
+ — the type would otherwise have to move twice.
 
 ## Invariants
 
@@ -72,6 +72,5 @@ leaves them as they are (compatibility doc Q7).
 It is unrelated to the reducer's `reducer_workload_identity` fact and its
 `DomainWorkloadIdentity` intent. That is a **different** key, `workload:<repo_id>`,
 built by `followupEntityKey` in `go/internal/collector/repo/git/followup_facts.go`
-(#7316), and reconciling the two is settled by compatibility-doc Q7 (entity keys
-stay as they are; the graph handle is derived at repo-aware seams) rather than
+, and reconciling the two is settled by compatibility-doc Q7 (entity keys stay as they are; the graph handle is derived at repo-aware seams) rather than
 by this package.

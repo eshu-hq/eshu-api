@@ -1,7 +1,6 @@
 # Dead-code relay-leg termination
 
-Dead-code 3, terminated (Refs `eshu-hq/eshu#9669`, satellite
-`eshu-hq/eshu-api#124`). `POST /api/v0/code/dead-code`, `POST
+Dead-code 3, terminated. `POST /api/v0/code/dead-code`, `POST
 /api/v0/code/dead-code/cross-repo`, and `POST
 /api/v0/code/dead-code/investigate` terminate dest-side inside the
 dead-code wave gate, ahead of the generic proxy.
@@ -10,11 +9,9 @@ dead-code wave gate, ahead of the generic proxy.
 
 `CodeDeadCodeReadAdmission v0`, recorded in
 `contracts/code-dead-code-read-admission.md` at the dead-code mint
-(`589d55e`, the verified core merge of `eshu-hq/eshu#10648`). The lane
+(`589d55e`, the verified core merge of). The lane
 consumes only this narrow pin: the graph run behind the SQL-routine
-EXECUTES probes plus the thirteen content reads (candidate,
-incoming-edge, reachability, downgrade, hydration, coverage,
-freshness, cross-repo consumer-evidence, boundary-evidence) — the
+EXECUTES probes plus the thirteen content reads (candidate, incoming-edge, reachability, downgrade, hydration, coverage, freshness, cross-repo consumer-evidence, boundary-evidence) — the
 exact 14 re-declared methods, with `RunSingle`, search, list,
 file-content, ledger/summary/snapshot surface, and every other
 `GraphQuery`/`ContentReader` leg sealed OUT. The lane cites no other
@@ -25,7 +22,7 @@ seal the dead-code graph and content legs out explicitly. There is
 deliberately no `WithReadStore` constructor on this pin: dest serves
 the reads through the existing graph reader plus the guarded Postgres
 content reader, the same pair `cmd/api` wiring builds today; any
-other backend pairing needs a new arbiter ruling. The grant checks,
+other backend pairing needs a new review. The grant checks,
 the repository selector, the fixed failure messages, the rerank, and
 `QueryProfile` stay handler behavior, not port shape — core judges
 them on the forwarded call.
@@ -62,12 +59,10 @@ construction.
   body shape.
 - Credential classes dest cannot resolve fail closed locally at the
   wave gate with 401, zero core contact, and nil relay dispatches
-  (post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1`
-  they resolve locally):
+  (post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1` they resolve locally):
   - scoped API tokens (`Bearer [REDACTED]`, any non-key bearer),
   - OIDC bearers (`Bearer [REDACTED]` carrying an OIDC `iss`),
-  - browser sessions (`eshu_session` / `__Host-eshu_session`
-    cookies)
+  - browser sessions (`eshu_session` / `__Host-eshu_session` cookies)
   (`TestDeadCodeWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
@@ -81,22 +76,17 @@ construction.
   dead-code POSTs; nothing else may enter it silently. The table is a
   NEW wave, never an extension of `w8aWave`: the W8a pins cover their
   own 16 rows only. Consuming this pin for the search, list,
-  file-content, or graph-entity surfaces is a NO-GO (arbiter
-  SUPPLEMENTAL-PIN-OWED ruling).
+  file-content, or graph-entity surfaces is a NO-GO (review ruling).
 - `TestDeadCodeWaveRegisteredNative` (+ slash spellings): shared-key
-  calls file their dispatch on the native lane (`viaNative`,
-  `local_503` when unconfigured) ahead of the `/api/` dispatch
+  calls file their dispatch on the native lane (`viaNative`, `local_503` when unconfigured) ahead of the `/api/` dispatch
   catch-all, with zero core contact.
 - `TestDeadCodeAuthorizerCountersPinned`: one allow judgment on the
   `code_dead_code` family per terminated call; the deny branch stays
-  observable (`TestDeadCodeDenyBranchShapePinned` pins its 403 shape
-  with zero core contact).
+  observable (`TestDeadCodeDenyBranchShapePinned` pins its 403 shape with zero core contact).
 - Resilience: dead-core single-attempt 503, pre-cancel and mid-flight
   cancellation without retry, and a 16-caller parallel probe across
   the three legs (one forward per caller).
-- Latency: `BenchmarkDeadCodeTerminatedRead` (one leg per wave
-  route) vs `BenchmarkDeadCodeOffRead` (POST fail-closed off-path
-  comparison leg); post-P8 both legs answer locally with zero core
+- Latency: `BenchmarkDeadCodeTerminatedRead` (one leg per wave route) vs `BenchmarkDeadCodeOffRead` (POST fail-closed off-path comparison leg); post-P8 both legs answer locally with zero core
   contact (see `docs/internal/dead-code-latency.md` for the measured run).
 - Spec scope: the routes mount natively, but their Decision 5(c)
   fragments stay core-side for this lane; mounted 213 -> 216,
@@ -113,15 +103,12 @@ The three dead-code POSTs mount natively, but their Decision 5(c)
 fragments stay core-side for this lane. The entries live in three
 core files — `go/internal/query/openapi/paths/code/dead/scan.go`
 (the `/code/dead-code` entry),
-`go/internal/query/openapi/paths/code/dead/cross_repo.go` (the
-`/code/dead-code/cross-repo` entry), and
-`go/internal/query/openapi/paths/code/dead/investigation.go` (the
-`/code/dead-code/investigate` entry). Porting an entry without its
+`go/internal/query/openapi/paths/code/dead/cross_repo.go` (the `/code/dead-code/cross-repo` entry), and
+`go/internal/query/openapi/paths/code/dead/investigation.go` (the `/code/dead-code/investigate` entry). Porting an entry without its
 referenced blocks would break the verbatim-port rule
 `scripts/check-parity.sh` gates — so, like the gap-04 Compare, W6a
-Code-flow, W4 search, Wave-7 G-a, and Wave-4 Drift relay-leg lanes,
-the routes are disclosed spec absences (pinned by
-`TestSpec_DeadCodeStaysDisclosedAbsent`), not a port. A follow-up
+Code-flow, W4 search, G-a, and Drift relay-leg lanes,
+the routes are disclosed spec absences (pinned by `TestSpec_DeadCodeStaysDisclosedAbsent`), not a port. A follow-up
 spec-port lane claims the three keys when it ports the entries
 entry-shaped with their referenced schemas; until then the served
 document is unchanged by this lane.
@@ -129,8 +116,6 @@ document is unchanged by this lane.
 ## Rollback
 
 Revert-to-relay: remove the `s.registerDeadCodeWave(mux)` call in
-`routes()` (or the wave/gate/terminate/test files with this
-contract), and the three dead-code POSTs return to the generic relay
-behind RequireAuth. The spec absences stay disclosed either way (the
-routes leave the mounted set with the lane); no data migrates, and no
+`routes` (or the wave/gate/terminate/test files with this contract), and the three dead-code POSTs return to the generic relay
+behind RequireAuth. The spec absences stay disclosed either way (the routes leave the mounted set with the lane); no data migrates, and no
 other family moves.

@@ -26,9 +26,7 @@ The ingester or projector builds a `shape.Input` from parser output, calls
 This package owns content shaping only:
 
 - translating parser buckets into `content.EntityRecord` values
-- deriving each entity's id via `content.CanonicalEntityIDWithMetadata` (which
-  falls back to `content.CanonicalEntityID` outside its narrow manifest
-  dependency gate)
+- deriving each entity's id via `content.CanonicalEntityIDWithMetadata` (which falls back to `content.CanonicalEntityID` outside its narrow manifest dependency gate)
 - extracting `source_cache` snippets from parser source or file body
 - preserving per-entity line, language, artifact, template, IaC, and metadata
   fields for the content store
@@ -80,15 +78,13 @@ around the `Materialize` call.
 - Being in the table does not mean every row reaches the graph. `variables` /
   `Variable` is registered here, in the collector twin and in the projector's
   `entityTypeLabelMap`, and a plain source variable still gets no node: the
-  projector's canonical phase E skips plain `Variable` deliberately (by far the
-  largest entity family on the corpus: 12,887 chunks, 21,515s of cumulative
-  graph-write time). The reducer's semantic-entity path does write the narrower
+  projector's canonical phase E skips plain `Variable` deliberately (by far the largest entity family on the corpus: 12,887 chunks, 21,515s of cumulative graph-write time). The reducer's semantic-entity path does write the narrower
   subset — Elixir module attributes and TSX component-type assertions — and it
   gets there from parsing `.ex` and `.tsx` files off disk, so those two shapes
   do become `Variable` nodes. Plain variables stay searchable through the
   content index. The set with no *source-local* writer is pinned by
   `canonicalEntityPhaseSkipOwners` in
-  `go/internal/projector/canonical/unwritten_entity_labels_test.go` (#6206), so
+  `go/internal/projector/canonical/unwritten_entity_labels_test.go`, so
   stranding another label, or re-enabling plain `Variable` projection, has to
   move that pin.
 - The reverse also holds, and is checked here rather than in the projector:
@@ -110,15 +106,13 @@ around the `Materialize` call.
   falls back to `item.Source` again for non-code labels. The distinction matters
   for IaC entity types that carry structured YAML rather than source code.
 - `limitEntitySourceCache` truncates `Variable`, `SqlColumn`, and the six
-  sibling SQL labels (`SqlTable`, `SqlView`, `SqlFunction`, `SqlTrigger`,
-  `SqlIndex`, `SqlMigration`) snippets at 4096 bytes and the
+  sibling SQL labels (`SqlTable`, `SqlView`, `SqlFunction`, `SqlTrigger`, `SqlIndex`, `SqlMigration`) snippets at 4096 bytes and the
   content-only GitHub Actions workflow `File` entity at 32 KiB, and
   writes `source_cache_truncated`, `source_cache_original_bytes`, and
   `source_cache_limit_bytes` into entity metadata so API clients can detect the
   cut. Truncation is UTF-8-safe (`truncateUTF8ByBytes`).
 - `sourceCacheWithheld` makes `entitySourceCache` return an empty snippet when
-  the parser set `source_cache_withheld: true` in `Entity.Metadata` (the pip
-  constraints rows, #8821). The snippet is the raw line range of the file, which
+  the parser set `source_cache_withheld: true` in `Entity.Metadata` (the pip constraints rows). The snippet is the raw line range of the file, which
   can hold text the parser scrubbed from the row's fields. Only the boolean
   `true` counts, the flag stays in the entity metadata, and the file body is
   unaffected.
@@ -131,28 +125,25 @@ around the `Materialize` call.
 - `Materialize` mints each entity's id via
   `content.CanonicalEntityIDWithMetadata`, passing the cloned per-entity
   `Metadata` map used for the entity's other fields. For an in-scope manifest
-  dependency Variable (npm, composer, cargo, gradle, maven, nuget, pypi, go,
-  rubygems, pub, hex, sbt; non-lockfile, non-empty `section` in metadata) this
+  dependency Variable (npm, composer, cargo, gradle, maven, nuget, pypi, go, rubygems, pub, hex, sbt; non-lockfile, non-empty `section` in metadata) this
   mints a section-keyed, line-independent id via
   `content.CanonicalDependencyEntityID` instead of the legacy line-keyed
   `content.CanonicalEntityID` — see `internal/content/README.md`'s Gotchas
   section for the full gate and why it must not be widened casually.
 
-## Dependency identity (#5357, extended by #5507)
+## Dependency identity (extended by)
 
 `Materialize` and `internal/projector`'s `buildContentEntityRecord`
 `entity_id` fallback share one identity rule via
 `content.CanonicalEntityIDWithMetadata` so a manifest dependency Variable's
-content-entity id is keyed by `(repoID, path, "variable", section, name[,
-discriminator])` instead of the source line. This makes reordering
+content-entity id is keyed by `(repoID, path, "variable", section, name[, discriminator])` instead of the source line. This makes reordering
 dependencies within a manifest section a no-op for identity — the previous
 line-keyed scheme churned every dependency's id whenever an unrelated edit
 shifted lines in the same section.
 
-`#5357` proved this for `package.json`/`composer.json`, where `(section,
-name)` alone is already unique (a JSON object key). `#5507` extended the
+ proved this for `package.json`/`composer.json`, where `(section, name)` alone is already unique (a JSON object key). extended the
 scheme to cargo, gradle, maven, nuget, pypi, go (gomod), rubygems, pub, and
-hex, and `#8962` added sbt — for cargo, gradle, maven, nuget, pypi, go, and
+hex, and added sbt — for cargo, gradle, maven, nuget, pypi, go, and
 sbt, `(section, name)` alone
 is NOT always unique (see `content.dependencyIdentityDiscriminator`'s doc
 comment for the concrete manifest feature each one's added discriminator
@@ -169,11 +160,9 @@ excluded by the condition below.
 
 The gate is intentionally narrow: `metadata["config_kind"] ==
 "dependency"` alone is also set by lockfile parsers
-(`package-lock.json`, `composer.lock`, `Gemfile.lock`, `pubspec.lock`,
-`mix.lock`, `packages.lock.json`, `Pipfile.lock`, `poetry.lock`,
-`Package.resolved`, and other lockfile flavors), which legitimately repeat a
+(`package-lock.json`, `composer.lock`, `Gemfile.lock`, `pubspec.lock`, `mix.lock`, `packages.lock.json`, `Pipfile.lock`, `poetry.lock`, `Package.resolved`, and other lockfile flavors), which legitimately repeat a
 package name multiple times per section — nested transitive dependency trees
-can carry the same name at different versions. Collapsing those under
+can carry the same name at different versions. Collapsing those
 `(path, section, name)` would silently merge distinct dependency versions
 into one identity. See `content.CanonicalEntityIDWithMetadata`'s doc comment
 in `internal/content/dependency_identity.go` for the exact five conditions.
@@ -184,7 +173,7 @@ in `internal/content/dependency_identity.go` for the exact five conditions.
 - `docs/public/architecture.md` — pipeline and Postgres content store role
 - `docs/public/reference/local-testing.md`
 
-## GitHub Actions workflow content entity (#5568)
+## GitHub Actions workflow content entity
 
 `Materialize` creates one content-only `File` entity for a workflow only when
 the repository-relative path is exactly
@@ -196,8 +185,7 @@ deliberately independent of the parser's `artifact_type`: a valid workflow
 that a broad YAML parser labels as an Ansible playbook remains reachable. The
 gate is `ghactionsref.IsWorkflowPath`, one implementation shared with the
 query-side GitHub Actions classifier
-(`go/internal/query/entity/content/fallback/content_github_actions.go`'s
-`isGitHubActionsArtifactPath`), so the two packages' path contracts are
+(`go/internal/query/entity/content/fallback/content_github_actions.go`'s `isGitHubActionsArtifactPath`), so the two packages' path contracts are
 literally the same code and cannot silently drift apart.
 
 The entity identity is

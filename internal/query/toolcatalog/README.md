@@ -10,8 +10,7 @@ tools against the query HTTP handlers directly.
 
 The eshu-mcp satellite owns the MCP transport, tool registration, and
 dispatch truth. This package owns only the committed
-`tools.generated.json` snapshot (tool names, descriptions, input schemas,
-and the HTTP route each tool resolves to) and a thin resolver/runner over
+`tools.generated.json` snapshot (tool names, descriptions, input schemas, and the HTTP route each tool resolves to) and a thin resolver/runner over
 it. When the satellite's surface changes, the snapshot must be recaptured
 from the satellite's registry in the same change that bumps the satellite
 pin; the capability inventory reconciles these names against the surface

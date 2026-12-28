@@ -6,7 +6,7 @@ variables.
 
 ## Ownership
 
-Owns environment-driven selection and target mapping from
+Owns environment-driven selection and target mapping
 `ESHU_COLLECTOR_INSTANCES_JSON` and
 `ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID` into
 `metrics.PrometheusTimeSeriesConfig` and `metrics.TimeSeriesSource`.
@@ -28,13 +28,10 @@ per-request metrics and spans live in `internal/query/metrics`.
 
 ## Gotchas / invariants
 
-- Unconfigured or disabled collectors/targets return `(nil, nil)` (a literal
-  `nil` `metrics.TimeSeriesSource` interface) so `metrics.Handler` answers with
+- Unconfigured or disabled collectors/targets return `(nil, nil)` (a literal `nil` `metrics.TimeSeriesSource` interface) so `metrics.Handler` answers with
   unavailable freshness instead of erroring at startup.
-- Ambiguous enabled collector instances (without
-  `ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID`) or ambiguous enabled targets
+- Ambiguous enabled collector instances (without `ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID`) or ambiguous enabled targets
   fail closed rather than picking a winner.
-- Non-`prometheus_mimir` collector instances (such as
-  `vulnerability_intelligence` or `loki`) are ignored during selection.
+- Non-`prometheus_mimir` collector instances (such as `vulnerability_intelligence` or `loki`) are ignored during selection.
 - `token_env` and `tenant_id_env` must resolve to non-empty values when named;
   `tenant_id_env` overrides a static `tenant_id`.

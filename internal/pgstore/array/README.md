@@ -23,8 +23,7 @@ the replacement had to be a drop-in with the same bytes on the wire.
 - `Float64Array` -- the same pair for `double precision[]`, used by the
   semantic-search vector tables.
 - `Of(v any)` -- wraps `[]string`, `*[]string`, `[]float64` or `*[]float64`
-  in the matching type. A slice value is copied (so a nil slice still encodes
-  as SQL NULL); a pointer is aliased so `Scan` writes through. Any other Go type
+  in the matching type. A slice value is copied (so a nil slice still encodes as SQL NULL); a pointer is aliased so `Scan` writes through. Any other Go type
   gets a wrapper whose `Value`/`Scan` fail with a typed error naming it.
 - `QuoteIdentifier(name)` -- double-quotes a schema/table name and doubles any
   embedded `"`. Used by the live tests that create per-run schemas.

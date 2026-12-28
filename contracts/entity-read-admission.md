@@ -1,10 +1,9 @@
 # EntityReadAdmission v0 (core pin record)
 
-Refs eshu-hq/eshu#9669. W5 Mint A extended core pin, per the supplemental
-arbiter ruling on eshu-hq/eshu-api#97, plus the C5 27->30 extension
-(merge of `eshu-hq/eshu#10747`, recorded here at core `9bf29e53` with
-zero drift since that merge). Minted core-side at `76240fda9f`
-(merge of `eshu-hq/eshu#10705`); the satellite records this pin here. A
+. W5 Mint A extended core pin, per the supplemental
+review on, plus the C5 27->30 extension
+(merge of, recorded here at core `9bf29e53` with zero drift since that merge). Minted core-side at `76240fda9f`
+; the satellite records this pin here. A
 satellite PR consuming an unminted pin is invalid. The mint-diff CONFIRM
 precedes satellite termination of the entity legs.
 
@@ -62,8 +61,7 @@ only the read shape the handlers may call through.
 Enforcement (all in go/internal/query/entity, plus the query-level mirror):
 
 - `read_admission_contract_test.go` — frozen method-set test plus
-  version pin (`TestEntityReadAdmissionContractIsVersioned` — exactly 30
-  methods), the satisfiability witness, the seeded re-signed rejection,
+  version pin (`TestEntityReadAdmissionContractIsVersioned` — exactly 30 methods), the satisfiability witness, the seeded re-signed rejection,
   and the widening-is-caught proof.
 - `read_admission_wire_shapes_test.go` — the pin-satisfying canned store
   proves a satellite can consume the pin using only the pin plus the
@@ -73,8 +71,7 @@ Enforcement (all in go/internal/query/entity, plus the query-level mirror):
 
 ## Census (per route per method, per the pin closure)
 
-In scope — the 9 W5 entity routes (Mint A extended; the 9th route is
-downstream-consumers, per the mint message):
+In scope — the 9 W5 entity routes (Mint A extended; the 9th route is downstream-consumers, per the mint message):
 
 - `POST /api/v0/entities/resolve`
 - `GET /api/v0/entities/{entity_id}/context`
@@ -98,21 +95,16 @@ the resolution, selector, evidence, enrichment, fallback-read, and
 service-tail legs the pin comment enumerates; the reducer three plus
 the read-model three serve the workload-story and service-story legs.
 Service and workload story ride this mint; the story served-spec
-bijection (TestSpecScope, evidence_boundaries present for
-get_workload_story and absent for get_service_story per
-EvidenceBoundariesFor at the minted HEAD) closes at satellite-record
+bijection (TestSpecScope, evidence_boundaries present for get_workload_story and absent for get_service_story per EvidenceBoundariesFor at the minted HEAD) closes at satellite-record
 time, not in this pin.
 
 ## Explicitly OUT (not widened by this pin)
 
-- `ContentRelationshipBuilder.BuildContentRelationships` (the GET
-  entities/{entity_id}/context fallback): the production satisfier is
-  now the satellite-consumable `entity/content/fallback.Builder` (merged
-  core-side via #10745 + #10779). The METHOD stays out by construction —
+- `ContentRelationshipBuilder.BuildContentRelationships` (the GET entities/{entity_id}/context fallback): the production satisfier is
+  now the satellite-consumable `entity/content/fallback.Builder` (merged core-side via +). The METHOD stays out by construction —
   do not freeze a builder method on this read pin — while its two
-  exercised reads (SearchEntitiesReferencingComponent,
-  ListRepoEntitiesByType) are frozen here, so a satisfier built to this
-  pin serves the fallback leg's reads. Wave-2 terminates the leg on
+  exercised reads (SearchEntitiesReferencingComponent, ListRepoEntitiesByType) are frozen here, so a satisfier built to this
+  pin serves the fallback leg's reads. terminates the leg on
   this pin plus the merged C2 leaf executing core-side.
 - The optional image-candidate explainer facet
   (ExplainContainerImageCandidate): StoryImageCandidateMissingExplanation
@@ -121,8 +113,7 @@ time, not in this pin.
   the story coverage stage calls RepositoryCoverage directly.
 - GraphBackend, Profile, Logger, Instruments, and the fixed failure
   messages are handler behavior, not port shape.
-- The grant checks (RepositoryAccessFilterFromContext plus the scoped
-  grant comparisons) and scoped/empty-grant parity are proven per route
+- The grant checks (RepositoryAccessFilterFromContext plus the scoped grant comparisons) and scoped/empty-grant parity are proven per route
   at byte-parity time, not frozen here.
 - No suppression leg exists on these routes; the Decision 2
   suppression-state-filtering parity obligation stays on the
@@ -134,6 +125,6 @@ Depend on the shape, not a constructor: serve the entity reads through
 the existing graph reader plus the guarded Postgres content reader plus
 the reducer-owned stores, the same backends `cmd/api` wiring builds
 today. A satellite PR consuming this pin for any other backend pairing
-is invalid without arbiter review. Rollback: revert this pin. The seam
+is invalid without review. Rollback: revert this pin. The seam
 is unwired — no handler, route, or caller depends on it yet — so
 rollback moves no traffic and changes no data.

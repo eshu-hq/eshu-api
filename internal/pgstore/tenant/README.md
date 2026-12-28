@@ -23,7 +23,7 @@ own wiring: they construct the store and call it.
 - Record types `TenantRecord`, `WorkspaceRecord`, `TenantScopeGrant`,
   `TenantRepositoryGrant`, and query type `TenantWorkspaceGrantQuery`.
 - `EnsureSchema`, upserts, grant listings, `PrimaryWorkspaceForTenant`.
-- `TenantWorkspaceGrantSchemaSQL()` returns the DDL.
+- `TenantWorkspaceGrantSchemaSQL` returns the DDL.
 - `UpsertTenantRecordQuery` / `UpsertWorkspaceRecordQuery` stay exported
   for the identity bootstrap path until the identity leaf moves.
 - Errors `ErrTenantWorkspaceAmbiguous`, `ErrTenantWorkspaceNotFound`.
@@ -58,6 +58,6 @@ handle; the instrumented handle and the callers own observability.
 
 ## Verification
 
-From `go/`, run `go test ./internal/storage/postgres/... -count=1` and
-`go vet ./internal/storage/postgres/...`. From the repository root, run
+From `go/`, run `go test./internal/storage/postgres/... -count=1` and
+`go vet./internal/storage/postgres/...`. From the repository root, run
 `scripts/verify-package-docs.sh`.

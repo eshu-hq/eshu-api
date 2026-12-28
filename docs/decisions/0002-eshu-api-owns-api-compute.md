@@ -12,14 +12,9 @@ library, security, parity, performance, and rollback gates below pass.
 No storage credential may be granted to `eshu-api` merely because this
 ADR exists; each credential class requires its phase gate.
 
-The owner decision is recorded on
-[eshu-api#69](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7228023674).
-It resolves the source-residence question left open by the Path A /
-Path B record: API implementation source and module ownership
-ultimately end in this repository. The earlier
-[decline of the Path B scope-shrink](https://github.com/eshu-hq/eshu/issues/9669#issuecomment-6727342521)
-also remains in force: a permanently forwarding satellite is not the
-accepted end state.
+This decision resolves the source-residence question: API implementation
+source and module ownership end in this repository rather than keeping a
+permanently forwarding satellite.
 
 ## Context
 

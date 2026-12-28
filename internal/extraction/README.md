@@ -30,8 +30,7 @@ The per-criterion checklist mirrors the "Extraction Criteria" table in
 - `extraction.go` defines the `Classification`, `Criterion`, `State`,
   `CriterionResult`, `Profile`, and `Readiness` types.
 - `evaluate.go` holds `Evaluate`, the deterministic classifier. It is total: a
-  `Profile` that omits a criterion fails closed (the missing criterion is treated
-  as `unmet`), so an authoring gap never silently passes. `SortReadiness` gives a
+  `Profile` that omits a criterion fails closed (the missing criterion is treated as `unmet`), so an authoring gap never silently passes. `SortReadiness` gives a
   stable presentation order.
 - `catalog.go` holds the evidence-based `Profile` set and the `Catalog` and
   `Lookup` accessors. Membership tracks the policy doc's "Keep In Tree" and
@@ -44,8 +43,7 @@ The catalog reflects real repository state, not aspiration:
 - Only PagerDuty has completed the out-of-tree boundary proof, so it is the one
   `extraction_candidate` with every criterion met. It is **not** `external_ready`
   because the in-tree collector stays the production correlation path.
-- Other named vendor candidates (Jira, Confluence/documentation, Grafana, Loki,
-  Tempo, Prometheus/Mimir, vulnerability intelligence) are `blocked`: their
+- Other named vendor candidates (Jira, Confluence/documentation, Grafana, Loki, Tempo, Prometheus/Mimir, vulnerability intelligence) are `blocked`: their
   trust-boundary, hosted-runtime, and proof criteria are unmet because no
   component package, hosted worker, or extraction proof exists for them yet.
 - No family is `external_ready` today. That classification is exercised only by

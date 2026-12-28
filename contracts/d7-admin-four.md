@@ -1,10 +1,7 @@
 # D7 admin-four tier-C dispatch clones contract
 
 Versioned pin record and clone-lane record for the four D7 operator
-mutations (`POST /api/v0/admin/backfill`, `POST
-/api/v0/admin/dead-letter`, `POST /api/v0/admin/reindex`, `POST
-/api/v0/admin/skip`) (Refs `eshu-hq/eshu#9669`, part of
-`eshu-hq/eshu#6707`). This lane registers the four explicit routes
+mutations (`POST /api/v0/admin/backfill`, `POST /api/v0/admin/dead-letter`, `POST /api/v0/admin/reindex`, `POST /api/v0/admin/skip`). This lane registers the four explicit routes
 inside `RequireAuth` ahead of the generic proxy with the AllScopes
 family authorizer and forwards to the same core route with method,
 path, query, headers, and body relayed; core bytes come back
@@ -13,14 +10,9 @@ holds no backfill, dead-letter, reindex, or skip state.
 
 ## Pin records (satellite-side, D1/D6 precedent)
 
-Pins minted core-side in `eshu-hq/eshu#10312` (merge
-`19de7346d11a184bf88d8f307b5d7a9ced0a4657`) and amended by
-`eshu-hq/eshu#11783` (merge
-`1b0fb89a56270036d213f257f5a1e99d0ffed3ab`, the optional
-Idempotency-Key header), unwired seams, recorded here byte-identical
-under `contracts/upstream/` at `1b0fb89a56` (re-pinned by
-`eshu-hq/eshu-api#535`; every input below is byte-identical at core
-main `d148933fa2`):
+Pins minted core-side in (merge `19de7346d11a184bf88d8f307b5d7a9ced0a4657`) and
+ (merge `1b0fb89a56270036d213f257f5a1e99d0ffed3ab`, the optional Idempotency-Key header), unwired seams, recorded here byte-identical
+under `contracts/upstream/` at `1b0fb89a56` (every input below is byte-identical at core main `d148933fa2`):
 
 | Core source at pin | Satellite record | sha256 | Treatment |
 | --- | --- | --- | --- |
@@ -33,8 +25,7 @@ main `d148933fa2`):
 | `go/internal/query/openapi/paths/status/admin_schemas.go` | `contracts/upstream/openapi_status_admin_schemas.go` | `d8d014e833ef87d81849b2adfe0a72facce26c16f0508c2f44089dc6fadbcc76` | verbatim |
 
 Each pinned test asserts one version and a frozen method set
-(`TestD7ContractRecordsPins` derives both from the copies above and
-fails when this list drifts):
+(`TestD7ContractRecordsPins` derives both from the copies above and fails when this list drifts):
 
 - `BackfillAdmissionContractVersion = "v0"`: `RequestBackfill` only
   (call `facts.go:336`); `Store`-as-a-whole, `ReadStore`,
@@ -46,13 +37,11 @@ fails when this list drifts):
 - `ReindexAdmissionContractVersion = "v0"`: embeds exactly the three
   branch ports: fleet `RequestReindex` (call `reindex.go:83`),
   repository `MatchRepositories` (call `reindex_repository.go:67`),
-  and repository `RequestRepositoryReindex` (call
-  `reindex_repository.go:112`); `Store`-as-a-whole, `ReadStore`,
+  and repository `RequestRepositoryReindex` (call `reindex_repository.go:112`); `Store`-as-a-whole, `ReadStore`,
   `RecoveryService`, `audit.Appender`, and the `reindex/progress`
   read explicitly out.
 - `SkipAdmissionContractVersion = "v1"`: `SkipRepositoryWorkItems`
-  (call `facts.go:234`) plus `ResolveReopenTarget` (call
-  `facts.go:266`), added by `#11783` so a keyed skip resolves its
+  (call `facts.go:234`) plus `ResolveReopenTarget` (call `facts.go:266`), added by so a keyed skip resolves its
   selector before the idempotency claim and an ambiguous selector
   leaves the key unused; `Store`-as-a-whole, `ReadStore`,
   `RecoveryService`, and `audit.Appender` explicitly out.
@@ -60,7 +49,7 @@ fails when this list drifts):
 `scripts/check-parity.sh` gates all seven files at `SRC_SHA_D7`
 (`1b0fb89a56270036d213f257f5a1e99d0ffed3ab`).
 
-## Arbiter binding conditions (eshu-hq/eshu#10312, APPROVED-WITH-CONDITIONS)
+## Reviewer binding conditions
 
 The ruling's clone-lane conditions are binding on this lane, and each
 is discharged or recorded below:
@@ -79,32 +68,25 @@ is discharged or recorded below:
    Dest adds no finalize of its own; the only dest-side bound on the
    lane is the shared 30s dispatch timeout. Audit posture per clone:
    best-effort-after-commit core-side, unchanged from direct core
-   (parity, not a behavior change) — dest appends nothing. Since
-   `eshu-hq/eshu#11783` core appends an accepted event after each
+   (parity, not a behavior change) — dest appends nothing.
+    core appends an accepted event after each
    commit and a deny event for an invalid or reused key. No
    fail-closed audit is introduced by this lane; the termination lane
    must state its choice explicitly.
 3. **No single core object satisfies ReindexAdmission.** Dest composes
    nothing: this clone forwards to the already-composed core route
    (`POST /api/v0/admin/reindex`), which fans out to the fleet branch
-   (default workspace scope: the fleet watermark, returned as
-   `requested_at`) and the repository-scoped branch (each selector
-   resolved to exactly one git default-branch scope; all-or-nothing —
-   any unresolvable selector fails the request with 400 naming every
-   such selector, and nothing is recorded). The per-backend fan-out
+   (default workspace scope: the fleet watermark, returned as `requested_at`) and the repository-scoped branch (each selector resolved to exactly one git default-branch scope; all-or-nothing — any unresolvable selector fails the request with 400 naming every such selector, and nothing is recorded). The per-backend fan-out
    the core handler waits for: the Postgres fleet watermark write, the
    repository catalog match reads, and the per-scope watermark writes,
    all behind the request checkpoint the 503 shapes name. Composing
    those ports dest-side belongs to the D0/transport lane, not here.
-4. **Tier-C proof box.** Zero dest retries (single attempt in dest;
-   transport 500s/503s retryable only end-to-end by the client, never
-   by dest): every write-through case pins exactly one upstream hit,
+4. **Tier-C proof box.** Zero dest retries (single attempt in dest; transport 500s/503s retryable only end-to-end by the client, never by dest): every write-through case pins exactly one upstream hit,
    including the core-500, retryable-503, dead-core, pre-cancel, and
    mid-flight-cancel rows. Duplicate/no-worse-than-core proof:
    `TestD7Native_DuplicateIsNoWorseThanCore` delivers each route twice
    and pins 2 upstream hits with identical bodies and the pin's
-   current-state effect count (backfill 2 — not even state-idempotent;
-   dead-letter, reindex, and skip 1 — state-convergent). Scope-honesty
+   current-state effect count (backfill 2 — not even state-idempotent; dead-letter, reindex, and skip 1 — state-convergent). Scope-honesty
    label: tier-C dispatch only, not termination, not removal readiness
    (this document, `api/d7.go`, and the envelope below). Rollback:
    revert-to-relay (below).
@@ -123,16 +105,11 @@ is discharged or recorded below:
   255 visible ASCII bytes; blank, repeated, or longer answers 400.
 - Backfill: `scope_id` or `generation_id`, plus the operator note. A
   200 carries the recorded request.
-- Dead-letter: `work_item_ids`, `scope_id`, or `stage` (optional
-  `failure_class`, `limit`), plus the operator note. A 200 carries the count and the items (a keyed duplicate omits them).
-- Reindex: `ingester` (repository only), `scope` (workspace default,
-  repository), `repositories` selectors (required with scope
-  repository, rejected with scope workspace), `force` (must be true or
-  omitted). A 202 carries the watermark(s); a re-run never lowers the
+- Dead-letter: `work_item_ids`, `scope_id`, or `stage` (optional `failure_class`, `limit`), plus the operator note. A 200 carries the count and the items (a keyed duplicate omits them).
+- Reindex: `ingester` (repository only), `scope` (workspace default, repository), `repositories` selectors (required with scope repository, rejected with scope workspace), `force` (must be true or omitted). A 202 carries the watermark(s); a re-run never lowers the
   watermark, and the repository-scoped path records nothing unless
   every selector resolves. Unknown body fields are rejected with 400.
-- Skip: `repository_id` (a scope id or source key; a selector matching
-  more than one scope fails closed with 409 naming the matched scopes)
+- Skip: `repository_id` (a scope id or source key; a selector matching more than one scope fails closed with 409 naming the matched scopes)
   plus the operator note. A 200 counts only rows transitioned by the
   call; a re-run touches only rows still pending, retrying, or failed.
 - Every mutating route gates on admin (all-scopes) authorization.
@@ -141,7 +118,7 @@ is discharged or recorded below:
 
 ## Per-operation idempotency/audit obligations (from the pin contracts)
 
-Core discharged these in `eshu-hq/eshu#11783` (merge `1b0fb89a5627`);
+Core discharged these in (merge `1b0fb89a5627`);
 the clone lane only forwards. The key is optional: a request with no
 `Idempotency-Key` header runs as before. With one, core claims it on
 `admin_replay_requests`: a same-key retry answers the recorded outcome,
@@ -171,40 +148,31 @@ of the generic proxy —
 - `POST /api/v0/admin/reindex`,
 - `POST /api/v0/admin/skip`
 
-— each with the AllScopes family authorizer (plus the trailing-slash
-twin on the same handler, so the family is never split across dispatch
-paths). Method, path, query, headers (including the original
-`Authorization` header), and body forward; core bytes come back
+— each with the AllScopes family authorizer (plus the trailing-slash twin on the same handler, so the family is never split across dispatch paths). Method, path, query, headers (including the original `Authorization` header), and body forward; core bytes come back
 unmodified and core re-judges every forwarded call as backstop.
 
 Scope honesty: dest holds the AllScopes authorizer, but with no
 scoped/session resolver the deny branch is unreachable on the live
 routes until one lands — the live 403s on these routes are core's.
 The deny-shape test pins the contract for the resolver-landing day,
-not a live path. Label the family tier-C dispatch (not termination,
-not removal readiness) until the dest scoped resolver lands.
+not a live path. Label the family tier-C dispatch (not termination, not removal readiness) until the dest scoped resolver lands.
 
 Cancel and timeout parity: dest never retries a forwarded mutation, so
 a caller cancel or dispatch-timeout answer is the permanent local 503
 `backend_unavailable` with exactly one upstream attempt
-(`TestD7Native_CanceledContextFailsClosedWithoutRetry`, pinned on the
-skip route; `TestD7Native_DeadCoreIs503WithoutRetry`, pinned on the
-reindex route).
+(`TestD7Native_CanceledContextFailsClosedWithoutRetry`, pinned on the skip route; `TestD7Native_DeadCoreIs503WithoutRetry`, pinned on the reindex route).
 
 Audit parity: governance audit stays core-side on forwarded requests.
 This lane re-implements nothing.
 `scripts/check-parity.sh` gates the lane with the no-core-import proof
-(`go list -deps` over the runtime packages must show no
-`eshu-hq/eshu` import) alongside the carve-out, sealed-state, 401,
+(`go list -deps` over the runtime packages must show no `eshu-hq/eshu` import) alongside the carve-out, sealed-state, 401,
 no-retry, envelope-parity, and duplicate proofs above.
 
 OpenAPI: the four route entries move verbatim from the pinned core
-files at the D7 merge (satellite-design Decision 5(c)): reindex from
+files at the D7 merge (satellite-design Decision 5(c)): reindex
 `admin.go`, dead-letter, skip, and backfill from `admin_queries.go`,
 with the five `admin_schemas.go` constants they splice
-(`adminWorkItemSchema`, `adminBackfillRequestSchema`,
-`adminIdempotencyKeyParameter`, `adminKeyedFields`,
-`adminWorkItemMutationSchema`) kept as Go source in
+(`adminWorkItemSchema`, `adminBackfillRequestSchema`, `adminIdempotencyKeyParameter`, `adminKeyedFields`, `adminWorkItemMutationSchema`) kept as Go source in
 `openapi/paths/status/admin_d7.go`. Because core splices those
 constants with string concatenation, no line-presence subset proves the
 served bytes: `scripts/check-parity.sh` pins the three core files
@@ -246,7 +214,7 @@ restores a proxy path, not durable state.
 
 The pin records, the parity gate, and the served OpenAPI fragment all
 sit at `1b0fb89a56` (`SRC_SHA_D7`). Relative to the original D7 pins at
-`19de7346d11a` (`eshu-hq/eshu#10312`), `eshu-hq/eshu#11783` changed
+`19de7346d11a`, changed
 core as follows, and this lane records it:
 
 - `skip_admission_contract_test.go` pins `SkipAdmission v1`, which adds

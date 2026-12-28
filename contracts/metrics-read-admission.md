@@ -1,8 +1,7 @@
 # Metrics read admission contract
 
 Versioned admission-contract port for the metrics time-series read
-(`GET /api/v0/metrics/timeseries`) (Refs `eshu-hq/eshu#9669`, O6 pin
-2). Canonical reads persist through explicit core-owned admission
+(`GET /api/v0/metrics/timeseries`) (O6 pin 2). Canonical reads persist through explicit core-owned admission
 contracts: `eshu-api` keeps the HTTP shape and calls this versioned
 port, which the core-owned time-series source satisfies, composed by
 the consumer. `eshu-api` never takes a direct store handle.
@@ -22,8 +21,7 @@ type MetricsReadAdmission interface {
 ```
 
 The version line, the interface, the one-directional compile-time
-mirror assertion, and the surrounding contract comment (narrow by
-construction, explicitly OUT, rollback) are vendored verbatim in
+mirror assertion, and the surrounding contract comment (narrow by construction, explicitly OUT, rollback) are vendored verbatim in
 `contracts/upstream/metrics-read-wire-shapes.txt`. The frozen method
 set is `frozenMetricsReadAdmission` in
 `contracts/upstream/metrics_read_admission_contract_test.go`
@@ -41,10 +39,9 @@ cannot acquire a write it did not bargain for through it.
 - `GET /api/v0/metrics/timeseries` admits its bounded time-series
   range read through `RangeQuery` (mirroring `TimeSeriesSource`).
 
-Explicitly OUT of this pin: the code-graph-metrics POST (`POST
-/api/v0/code/call-graph/metrics`) is a `GraphQuery` reader, not a
+Explicitly OUT of this pin: the code-graph-metrics POST (`POST /api/v0/code/call-graph/metrics`) is a `GraphQuery` reader, not a
 `TimeSeriesSource` consumer, and stays outside this pin — it
-terminates in the Wave-7 G-a lane on `CodeGraphReadAdmission v0`
+terminates in the G-a lane on `CodeGraphReadAdmission v0`
 (see `contracts/code-graph-termination.md`); the grant check, the
 metric allow-list, and the fixed failure messages are handler
 behavior, not port shape.
@@ -61,6 +58,5 @@ never an unminted one.
 `TestMetricsReadAdmissionContractIsVersioned` pins the version and
 the frozen method set. A renamed, added, removed, or re-signed
 method fails the frozen test until the list is deliberately updated;
-bump `MetricsReadAdmissionContractVersion` alongside (manually —
-the bump is convention, the frozen list is the enforcement), and
+bump `MetricsReadAdmissionContractVersion` alongside (manually — the bump is convention, the frozen list is the enforcement), and
 this repository records the new pin before consuming it.

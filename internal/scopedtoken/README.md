@@ -1,7 +1,7 @@
 # scopedtoken
 
 Resolves hosted per-team bearer tokens into bounded authorization contexts for
-the Eshu API and MCP read surface (issue #1852, epic #1899).
+the Eshu API and MCP read surface.
 
 ## Why
 
@@ -11,8 +11,7 @@ package closes that gap: generated identity-backed tokens and the
 operator-managed registry both map a token to a tenant, workspace, and the
 repository / ingestion-scope ids it may read. The `query.AuthContext` it
 returns flows through the existing scoped-route gate and the per-family bounded
-query filters (repositories, code search, documentation, service/package/CI-CD
-correlations, supply-chain impact, container-image identities, ...), so a
+query filters (repositories, code search, documentation, service/package/CI-CD correlations, supply-chain impact, container-image identities,...), so a
 per-team token reads only its onboarded scope.
 
 ## Contract
@@ -33,19 +32,15 @@ per-team token reads only its onboarded scope.
   subjects, active role assignments, and active repository/scope targets. It
   records `last_used_at` after a successful lookup.
   A personal token whose user holds the `owner` role resolves with `AllScopes`
-  (the built-in owner role has no target rows to bound it, #12783); a
+  (the built-in owner role has no target rows to bound it); a
   service-principal token and every other role never do, and `hosted_multi_tenant`
   still refuses an all-scope bearer on grant-bound routes.
-  A transient store failure (a lost or refused connection — including bare
-  `*pgconn.ConnectError` / dial failures on unbounded pools — a resource-limit
-  refusal such as too many connections, a timeout, or a writer refused for a
-  topology mismatch) returns an error wrapping
+  A transient store failure (a lost or refused connection — including bare `*pgconn.ConnectError` / dial failures on unbounded pools — a resource-limit refusal such as too many connections, a timeout, or a writer refused for a topology mismatch) returns an error wrapping
   `querycontract.ErrIdentityStoreUnavailable` so the auth middleware answers a
-  retryable `503` instead of a `401` (#7586); every other store error is returned
+  retryable `503` instead of a `401`; every other store error is returned
   unchanged and stays a bare `401`. `WithTelemetry(logger, instruments)` attaches
   the `auth.identity_store.unavailable` log event and the
-  `eshu_dp_auth_identity_store_unavailable_total` counter (labeled by
-  `failure_class`: `unavailable`, `timeout`, `topology`); call it during wiring.
+  `eshu_dp_auth_identity_store_unavailable_total` counter (labeled by `failure_class`: `unavailable`, `timeout`, `topology`); call it during wiring.
 - `ChainResolvers(...)` composes generated identity tokens, the optional file
   registry, and any future scoped resolver without changing shared-token
   compatibility fallback.
@@ -57,8 +52,7 @@ per-team token reads only its onboarded scope.
   the token. A leaked file cannot be replayed because SHA-256 is
   preimage-resistant.
 - Lookup is by hash of attacker-controlled input; forging a match requires a
-  preimage, so a hash-map lookup is sufficient (the standard hashed-API-key
-  pattern).
+  preimage, so a hash-map lookup is sufficient (the standard hashed-API-key pattern).
 - No token, credential, raw subject, raw policy body, path, or grant id is ever
   placed in an error, log line, or metric label by this package.
 
@@ -93,7 +87,7 @@ bounded empty/zero shapes.
 ## Wiring
 
 The API and MCP servers always add the Postgres identity-token resolver after
-Postgres connects, then append the optional registry from
+Postgres connects, then append the optional registry
 `ESHU_SCOPED_TOKENS_FILE` (`internalruntime.ScopedTokenResolverFromEnv`).
 Generated identity tokens are tried first; unknown credentials fall through to
 the file registry and then to the shared-token / local dev-mode behavior.

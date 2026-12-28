@@ -1,11 +1,10 @@
 # CodeLanguageQueryReadAdmission v0 (core pin record)
 
-Refs eshu-hq/eshu#9669. W6c 1 core pin, per the arbiter supplemental
-ruling on eshu-hq/eshu-api#98 (§2E, APPROVED for exactly the one W6c
-language-query read: `POST /api/v0/code/language-query`). Minted
-core-side at `81b756fd84` (merge `eshu-hq/eshu#10688`); the satellite
+. W6c 1 core pin, per the reviewer supplemental
+ruling on (§2E, APPROVED for exactly the one W6c language-query read: `POST /api/v0/code/language-query`). Minted
+core-side at `81b756fd84`; the satellite
 records this pin here. A satellite PR consuming an unminted pin is
-invalid. Arbiter review of this pin precedes satellite termination
+invalid. Review of this pin precedes satellite termination
 of the language-query leg.
 
 This pin lives in package `language`, not `codequery`:
@@ -43,8 +42,7 @@ Enforcement (all in go/internal/query/language):
 
 - `code_query_read_admission_contract_test.go` — frozen method-set
   test plus version pin
-  (`TestCodeLanguageQueryReadAdmissionContractIsVersioned` —
-  exactly 4 methods), with the satisfiability witness and the seeded
+  (`TestCodeLanguageQueryReadAdmissionContractIsVersioned` — exactly 4 methods), with the satisfiability witness and the seeded
   re-signed rejection
   (`TestCodeLanguageQueryReadAdmissionRejectsResignedMethod`).
 - `code_query_read_admission_wire_shapes_test.go` —
@@ -62,11 +60,8 @@ Enforcement (all in go/internal/query/language):
 | `ListEntityMetadataByIDsForAccess` | anchored metadata enrichment of graph rows (page-clamped) |
 
 Reachability notes, recorded not silently assumed: the entity-type
-gate answers before the grant short-circuit (an unsupported type is
-a 400 for every caller, granted or not); the empty grant is the
-`noBackendReadSourceBackend` empty page with no backend read (the
-same shared reason constant the imports/investigate grantless page
-uses, so the two pages cannot be reworded apart); the caller page
+gate answers before the grant short-circuit (an unsupported type is a 400 for every caller, granted or not); the empty grant is the
+`noBackendReadSourceBackend` empty page with no backend read (the same shared reason constant the imports/investigate grantless page uses, so the two pages cannot be reworded apart); the caller page
 clamp (200) is coupled to `taxonomy.MaxLanguageEntityIDLookup`
 (also 200) — the reader refuses a larger id set rather than
 truncating it; the graphless or zero-row graph read falls through
@@ -76,8 +71,7 @@ to the content-store fallback.
 
 - `RunSingle` and every other graph method: this pin adopts `Run`
   only.
-- Every other `ContentStore` method (name, exact-name, component,
-  file, catalog reads): a new shared-port method is adopted only by
+- Every other `ContentStore` method (name, exact-name, component, file, catalog reads): a new shared-port method is adopted only by
   deliberate re-declaration plus a frozen-list update.
 - The grant checks, the entity-type-family dispatch, the per-repo
   fallback loop, the page-read fallback, the fixed failure messages,
@@ -91,4 +85,4 @@ through the concurrent-safe graph reader plus the guarded Postgres
 content reader the way `cmd/api` wiring builds them today,
 preserving the entity-type gate order, the page clamp, and the
 empty-grant page exactly. A satellite PR consuming this pin for any
-other backend pairing is invalid without arbiter review.
+other backend pairing is invalid without review.

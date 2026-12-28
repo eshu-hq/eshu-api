@@ -92,7 +92,7 @@ func runWith(args []string, logOut *slog.Logger, listen func(network, address st
 			"removed_flags", strings.Join(onFlags, ","))
 	}
 	if len(offFlags) > 0 {
-		return fmt.Errorf("eshu-api: removed compute flags still set to off values: %s; these lanes are always on since #888 — remove the variables (a value of 1/true is accepted with a warning for one release)",
+		return fmt.Errorf("eshu-api: removed compute flags still set to off values: %s; these lanes are always on — remove the variables (a value of 1/true is accepted with a warning for one release)",
 			strings.Join(offFlags, ", "))
 	}
 	if removed := pgpools.ValidateRemovedDSNs(os.Getenv); len(removed) > 0 {
@@ -100,7 +100,7 @@ func runWith(args []string, logOut *slog.Logger, listen func(network, address st
 		for _, r := range removed {
 			parts = append(parts, r.Name+" (use "+r.Replacement+")")
 		}
-		return fmt.Errorf("eshu-api: removed per-lane Postgres variables still set: %s; the cohesive pools (#889) replace them — remove the old variables", strings.Join(parts, ", "))
+		return fmt.Errorf("eshu-api: removed per-lane Postgres variables still set: %s; the cohesive pools replace them — remove the old variables", strings.Join(parts, ", "))
 	}
 	b, err := newServer(key, logOut).build()
 	if err != nil {

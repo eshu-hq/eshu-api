@@ -31,7 +31,7 @@ these helpers deliberately collapse the two.
 ## It is a leaf, and that is load-bearing
 
 This package imports nothing from the query family. That property is why it can
-be extracted at all: `#6060` moves each handler family into its own subpackage,
+be extracted at all: moves each handler family into its own subpackage,
 and a subpackage cannot import the root package back without an import cycle
 through root's compatibility aliases. A family package can import `rowvalue`
 freely.

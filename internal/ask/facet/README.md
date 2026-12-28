@@ -3,7 +3,7 @@
 ## Purpose
 
 Deterministically detect **source-tool / language scope intent** in an Ask Eshu
-question (#4006, epic #3997), so the answer engine can steer the agent toward the
+question, so the answer engine can steer the agent toward the
 right `source_tool` / `language` filters and the response can honestly state the
 detected scope. It does **not** run any filter.
 
@@ -40,8 +40,7 @@ None — pure in-process text analysis.
   token.
 - **Collision-prone words need a qualifier.** Tokens that are also common English
   words (`go`, `salt`, `chef`, `cargo`, `pip`, `npm`, `maven`) only resolve when a
-  disambiguating qualifier is present (e.g. "salt formula", "deploy via cargo",
-  "go module/repo"), so "pinch of salt" or "where should I go" do not false-fire.
+  disambiguating qualifier is present (e.g. "salt formula", "deploy via cargo", "go module/repo"), so "pinch of salt" or "where should I go" do not false-fire.
 - **Detected intent, not applied filter.** The result reflects what the user
   asked, not what the agent did; callers must frame it as detected intent and
   point to the query trace for the filters actually applied.

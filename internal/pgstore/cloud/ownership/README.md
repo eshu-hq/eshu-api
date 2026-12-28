@@ -4,7 +4,7 @@
 
 `storage/postgres/cloud/ownership` loads active `ci.workflow_image_evidence`
 facts matching private ECR registry hosts for
-`DomainCloudResourceOwnershipCorrelation` (issue #12462).
+`DomainCloudResourceOwnershipCorrelation`.
 
 ## Query & Index Contract
 
@@ -14,9 +14,8 @@ facts matching private ECR registry hosts for
   `ci.workflow_image_evidence` facts, `evidence_class = 'workflow_image_ref'`,
   `command_kind IN ('docker_build', 'docker_buildx', 'docker_push', 'docker_tag')`,
   and registry host matching the requested `<account_id>.dkr.ecr.<region>.amazonaws.com`
-  hosts (further narrowed to canonical `<host>/<repository_path>` ECR keys when
-  target keys are supplied).
-- `ListActiveWorkflowLambdaDeployTargets` (#12978) uses the same active
+  hosts (further narrowed to canonical `<host>/<repository_path>` ECR keys when target keys are supplied).
+- `ListActiveWorkflowLambdaDeployTargets` uses the same active
   scope/generation joins, filtered to `evidence_class =
   'workflow_deploy_target'`, `command_kind = 'aws_lambda_update_function_code'`,
   `deploy_target_kind = 'aws_lambda_function'`, and `deploy_target_name =

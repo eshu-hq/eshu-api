@@ -17,7 +17,7 @@ import alias in six of its 28 importing files, five of them because a
 | `language.go` | `CanonicalLanguage`, `NormalizedLanguageVariants`, `CoverageLanguageMaps` over an unexported alias table |
 | `entity_types.go` | `GraphBackedEntityTypes`, `ContentBackedEntityTypes`, `ResolveContentBackedEntityTypes`, `ContentEntityTypeForResolve`, `GraphFirstContentBackedEntityTypes`, `ElixirSemanticEntityType(s)`, `ElixirGraphSemanticEntityType`, `GraphLabelToContentEntityType` |
 | `result_metadata.go` | `GraphResultMetadata` |
-| `search.go` | `LanguageEntitySearch`, `LanguageEntityContentSearcher`, `LanguageEntityIDLookup`, `LanguageEntityMetadataByIDReader`, `MaxLanguageEntityIDLookup` (the #7247 id-anchored metadata read), `LanguageResultMatchKey`, `ResultContentEntityType` |
+| `search.go` | `LanguageEntitySearch`, `LanguageEntityContentSearcher`, `LanguageEntityIDLookup`, `LanguageEntityMetadataByIDReader`, `MaxLanguageEntityIDLookup` (the id-anchored metadata read), `LanguageResultMatchKey`, `ResultContentEntityType` |
 
 The two grantless no-read constants that used to sit beside these
 (`NoBackendReadSourceBackend`, `ReasonEmptyGrantNoBackendRead`) did not move:
@@ -26,11 +26,10 @@ they are truth-basis wire spellings and live in the parent's `truth.go` next to
 
 ## Dependencies
 
-Inbound: 22 non-test files and 6 test files import this package, all under
+Inbound: 22 non-test files and 6 test files import this package, all
 `go/internal/query`.
 
-Outbound: the parent `querycontract` (`EntityContent`,
-`RepositoryLanguageCount`) and `querycontract/rowvalue`. The parent must not
+Outbound: the parent `querycontract` (`EntityContent`, `RepositoryLanguageCount`) and `querycontract/rowvalue`. The parent must not
 import this package, or the import becomes a cycle.
 
 ## Telemetry

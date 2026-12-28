@@ -4,7 +4,7 @@
 
 This package owns `infra_resource_entities`, the Postgres read model behind
 `/api/v0/infra/resources/count` and `/api/v0/infra/resources/inventory` and
-their MCP tools (#6793). Every aggregate over the infra labels in the graph is
+their MCP tools. Every aggregate over the infra labels in the graph is
 a full label scan on NornicDB, so on a large corpus the routes ran into the
 graph-read budget and returned 504. The table turns the aggregate into a scan of a narrow,
 cache-resident heap.
@@ -31,17 +31,14 @@ creates the table is `storage/postgres/migrations/109_infra_resource_entities.sq
   retention's lock-before-prune and orphan cleanup, run inside its transaction
 - `IsNotInstalled` — reports SQLSTATE `42P01` when migration 109 is not applied
 - `Reader`, `Filter`, `Dimension`, `CountBucket`, `CountBuckets`,
-  `DimensionBuckets` — the aggregate reads the query layer serves from
+  `DimensionBuckets` — the aggregate reads the query layer serves
 - `WriterSessionSQL`, `WriterConnectOption`, `OpenWriterDB`,
   `OpenWriterDBWithRoleAttestorHooks`, `WriterConnectorWithRoleAttestorHooks`,
   `VerifyWriterSession`,
   `ReadModelReady` — the rolling-upgrade fence:
-  derive-aware connections (`WriterConnectorWithRoleAttestorHooks` takes an
-  optional `configure` hook for the parsed connection config, which
-  `runtime.OpenPostgres` uses for the dead-client bound), the writer binaries'
+  derive-aware connections (`WriterConnectorWithRoleAttestorHooks` takes an optional `configure` hook for the parsed connection config, which `runtime.OpenPostgres` uses for the dead-client bound), the writer binaries'
   startup check that logs
-  `postgres.session_unfenced`, and the readers' gate (migration 109 applied and
-  no repository marked dirty). The role-aware opener and connector validate every
+  `postgres.session_unfenced`, and the readers' gate (migration 109 applied and no repository marked dirty). The role-aware opener and connector validate every
   new physical connection before the derive marker and caller hooks run.
 - `ReadFenceState`, `FenceState`, `StateNotInstalled`/`StateBackfilling`/
   `StateFenced`/`StateReady` — the fence marks in one query, for
@@ -50,8 +47,7 @@ creates the table is `storage/postgres/migrations/109_infra_resource_entities.sq
   `LoadCursor`,
   `ReconcileBatch`, `RepoReconcile`,
   `ReconcileMatch`/`ReconcileSuspect`/`ReconcileRepaired`/`ReconcileFenced`/`ReconcileError` —
-  the reducer's drift check and repair (`cmd/reducer`
-  `infra_inventory_reconcile_wiring.go`)
+  the reducer's drift check and repair (`cmd/reducer` `infra_inventory_reconcile_wiring.go`)
 
 See `doc.go` for the contract.
 
@@ -85,7 +81,7 @@ this one.
   generation failed or is pending. Active-generation facts drop those.
 - `TerraformModule` and `TerraformOutput` have a second writer, the Terraform
   state projector, whose nodes have no content row. The table holds their
-  content-derived nodes; the query layer adds the state projector's nodes from
+  content-derived nodes; the query layer adds the state projector's nodes
   the graph through the `tf_module_evidence_source` /
   `tf_output_evidence_source` indexed seek.
 - Dimensions are trimmed and a missing value is stored as the empty string.

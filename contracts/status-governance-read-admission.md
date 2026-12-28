@@ -1,9 +1,7 @@
 # Status governance read admission contract
 
 Versioned admission-contract port for the Status governance
-audit-summary leg (`GET /api/v0/status/governance`) (Refs
-`eshu-hq/eshu#9669`, satellite `eshu-hq/eshu-api#100`, core
-`eshu-hq/eshu#10538`). Canonical reads persist through explicit
+audit-summary leg (`GET /api/v0/status/governance`). Canonical reads persist through explicit
 core-owned admission contracts: `eshu-api` keeps the HTTP shape and
 calls this versioned port, which the core-owned Postgres audit store
 satisfies. `eshu-api` never takes a direct store handle.
@@ -26,8 +24,7 @@ type StatusGovernanceReadAdmission interface {
 ```
 
 The version line, the interface, the one-directional compile-time
-mirror assertion, and the surrounding contract comment (narrow by
-construction, explicitly OUT, rollback) are vendored verbatim in
+mirror assertion, and the surrounding contract comment (narrow by construction, explicitly OUT, rollback) are vendored verbatim in
 `contracts/upstream/status-governance-read-wire-shapes.txt`. The
 frozen method set is `frozenStatusGovernanceReadAdmission` in
 `contracts/upstream/status_governance_read_admission_contract_test.go`
@@ -47,17 +44,14 @@ write or a detailed event read through it.
 ## In scope
 
 - `GET /api/v0/status/governance` admits its aggregate-only audit
-  counts through `Summary` (mirroring
-  `GovernanceAuditSummaryReader`); the snapshot leg rides the
+  counts through `Summary` (mirroring `GovernanceAuditSummaryReader`); the snapshot leg rides the
   already-recorded `StatusReadAdmission v0` (`status.Reader`), and
   `GovernanceStatusConfig` (env-derived readback settings) stays
   config, not a port.
 
-Explicitly OUT of this pin, recorded not silently assumed (each
-keeps its own standing until a deliberate pin covers it):
+Explicitly OUT of this pin, recorded not silently assumed (each keeps its own standing until a deliberate pin covers it):
 
-- The D1 `GovernanceAuditAdmission` pin (the single-method Append
-  surface) stays separate: neither pin widens to cover the other.
+- The D1 `GovernanceAuditAdmission` pin (the single-method Append surface) stays separate: neither pin widens to cover the other.
 - The detailed List surface (`GovernanceAuditReader.List`) and the
   tenant-scoped summary (`SummaryForTenant`) stay unpinned here.
 - The grant checks and the Summary error shape are handler behavior,
@@ -67,8 +61,7 @@ keeps its own standing until a deliberate pin covers it):
 
 ## Relay posture
 
-The governance leg terminates in the W8a lane (see
-`contracts/w8a-termination.md`): shared-key callers terminate on the
+The governance leg terminates in the W8a lane (see `contracts/w8a-termination.md`): shared-key callers terminate on the
 native lane ahead of the generic proxy with byte parity to the
 relay, while scoped-token, OIDC-bearer, and browser-session classes
 relay explicitly until D8-grade parity. The pin is recorded here
@@ -81,6 +74,5 @@ unminted one.
 version and the frozen method set. A renamed, added, removed, or
 re-signed method fails the frozen test until the list is deliberately
 updated; bump `StatusGovernanceReadAdmissionContractVersion`
-alongside (manually — the bump is convention, the frozen list is the
-enforcement), and this repository records the new pin before
+alongside (manually — the bump is convention, the frozen list is the enforcement), and this repository records the new pin before
 consuming it.

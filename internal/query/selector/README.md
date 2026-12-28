@@ -8,7 +8,7 @@ as selectors: id, name, path, local path, remote URL, and slug.
 
 `HydrateResolvedEntityRepoIdentity` answers a related but different question:
 given an entity the caller already resolved, fill in ITS OWN canonical
-repository identity (repo_id, repo_name) under the same access filter, from
+repository identity (repo_id, repo_name) under the same access filter,
 graph projection, the content catalog, or a bounded workload-backfill graph
 read, in that order.
 
@@ -30,11 +30,10 @@ types, `HydrateResolvedEntityRepoIdentity`, `EntityString`, and
 
 `LookupError` means a backing read failed, not that the selector was wrong. It
 wraps the backend error, so a caller runs `querycontract.WriteGraphReadError`
-first (a stale or timed-out guarded reader, or a graph outage or deadline,
-answers 503/504) and then answers 500 for whatever `IsLookupFailure` still
-reports, with the fixed `LookupFailureMessage` body, never `err.Error()`, which
+first (a stale or timed-out guarded reader, or a graph outage or deadline, answers 503/504) and then answers 500 for whatever `IsLookupFailure` still
+reports, with the fixed `LookupFailureMessage` body, never `err.Error`, which
 carries backend text. Only `NotFoundError` is a 404; an ambiguous match answers
-409 with the structured candidate body through `WriteAmbiguousError` (#10655).
+409 with the structured candidate body through `WriteAmbiguousError`.
 A caller that maps
 selector errors itself calls `WriteLookupFailure` for that 500 step; it writes
 the body and the span error and reports false for anything that is not a
@@ -67,7 +66,7 @@ through the shared `WriteGraphReadError` contract.
 lookup failure it records the error on the span already in the request
 context (the caller's handler span, or the `otelhttp` server span) and sets
 that span's status to Error with the fixed description
-`repository selector lookup failed` (#7626). The description never carries the
+`repository selector lookup failed`. The description never carries the
 selector. When that span is the `otelhttp` server span, `otelhttp` sets Error
 again with an empty description once it sees the 5xx, and the SDK keeps the
 later description, so in production the span stays Error and keeps the
@@ -75,8 +74,7 @@ later description, so in production the span stays Error and keeps the
 should add its own stage record on top, as the supply-chain security-alert
 selector does with `stage_failed`.
 
-A lookup that failed because the caller canceled its own request (the error
-wraps `context.Canceled` and the request context is canceled) is not a server
+A lookup that failed because the caller canceled its own request (the error wraps `context.Canceled` and the request context is canceled) is not a server
 fault. It answers 499, records no `exception` event, leaves the span status
 unset, and adds the `eshu.request.client_canceled` event with no attributes.
 Both answers come from `tracing.WriteServerFailure`; see the
@@ -85,7 +83,7 @@ Both answers come from `tracing.WriteServerFailure`; see the
 ## Gotchas / invariants
 
 **An empty access filter denies rather than matching everything.**
-`ResolveExactForAccess` returns `NotFoundError` when `access.Empty()` before it
+`ResolveExactForAccess` returns `NotFoundError` when `access.Empty` before it
 touches the graph. Inverting that turns a caller with no grants into a caller
 who can resolve any repository, which is a tenant-boundary failure that no test
 of the happy path would notice.
@@ -99,14 +97,13 @@ Collapsing the two changes which selectors resolve.
 `source_sha256` over its function text, so any edit here — even a rename — fails
 the coverage gate until the digest is re-pinned. Re-pin only after proving the
 Cypher itself did not change; the manifest exists to catch a query change, and a
-blind re-pin erases the alarm. The #7626 `LookupError` wrap was re-pinned that
-way: the four Cypher fragments of `ResolveExactForAccess` (the two `MATCH`
-halves and the two `RETURN` halves around the access splice) hash to
+blind re-pin erases the alarm. The `LookupError` wrap was re-pinned that
+way: the four Cypher fragments of `ResolveExactForAccess` (the two `MATCH` halves and the two `RETURN` halves around the access splice) hash to
 `0a3aacc4546065a32f872400c7f9e268c4d886f5a8f617840fda72e82eeaed54` before and
 after.
 
 **`HydrateResolvedEntityRepoIdentity` scrubs a leaked backend projection
-placeholder before doing anything else (#6408).** A backend bug can return its
+placeholder before doing anything else.** A backend bug can return its
 own unresolved expression text (e.g. `"coalesce(repo.id, repoViaInstance.id)"`)
 as if it were a real `repo_id`/`repo_name` value; the scrub
 (`entity.ClearResolvedEntityRepoProjectionPlaceholders`) clears exactly
@@ -114,7 +111,7 @@ those four known shapes before any other hydration path runs, so a still-open
 backend bug never gets treated as resolved identity.
 
 **Hydration attaches only a repository the caller is granted, which is a
-different rule from workload admission (#6786 review).** The workload context
+different rule from workload admission (review).** The workload context
 route admits a Workload through `querycontract.WorkloadGrantAdmitted`: its own
 `repo_id` is granted, or a granted repository `DEFINES` it. Hydration does not
 use that rule, on purpose. It does not decide whether the caller may see the
@@ -125,19 +122,16 @@ workload's own `repo_id` is granted, and would then attach an ungranted
 `DEFINES` repository's id and name. The cost of the stricter rule:
 `GetEntityContext` takes the repository from `CONTAINS`/`DEFINES` and never
 reads `w.repo_id`, so a Workload whose own `repo_id` is granted but which no
-granted repository `DEFINES` is not found on `/entities/{id}/context` (fail
-closed), while `/workloads/{id}/context` admits it. That trade is deliberate:
+granted repository `DEFINES` is not found on `/entities/{id}/context` (fail closed), while `/workloads/{id}/context` admits it. That trade is deliberate:
 a missing context is preferable to attaching an ungranted repository's
 identity.
 `TestHydrateResolvedEntityRepoIdentityDoesNotUseWorkloadAdmission` pins this.
 
-## Unclassified resolve errors (#7674)
+## Unclassified resolve errors
 
 `ResolveForRequestWithAccess` maps a resolve error in `writeResolveFailure`:
-`querycontract.WriteGraphReadError` (503/504), `WriteLookupFailure` (fixed
-500, or 499 for a client cancel), a typed `NotFoundError` (404) with its own
-selector-safe text, and a typed `AmbiguousError` (409 with the structured
-candidate body through `WriteAmbiguousError`, #10655). Any other error
+`querycontract.WriteGraphReadError` (503/504), `WriteLookupFailure` (fixed 500, or 499 for a client cancel), a typed `NotFoundError` (404) with its own
+selector-safe text, and a typed `AmbiguousError` (409 with the structured candidate body through `WriteAmbiguousError`). Any other error
 used to answer 400 with its own text, which could carry backend detail; it
 now answers the same fixed `LookupFailureMessage` 500 with the error on the
 request span. The exported API is unchanged.

@@ -8,7 +8,7 @@
 
 This leaf exists so the provider-config handler family
 (`internal/query/admin/provider/config`) and `internal/query/testutil`
-can name the same DTOs without an import cycle (#7715): the family's
+can name the same DTOs without an import cycle: the family's
 in-package tests import `testutil`, so `testutil` cannot import the
 family back, but both may import this stdlib-only leaf. The family
 package forwards these types through aliases; the ports

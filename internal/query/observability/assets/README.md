@@ -2,18 +2,16 @@
 
 ## Purpose
 
-Serves the fleet observability read endpoints (`GET /api/v0/observability/dashboards`,
-`GET /api/v0/observability/rules`, and `GET /api/v0/observability/signals`) and
+Serves the fleet observability read endpoints (`GET /api/v0/observability/dashboards`, `GET /api/v0/observability/rules`, and `GET /api/v0/observability/signals`) and
 provides the bounded cross-domain `ObservabilityEnricher` over
-`observability_assets_current` (#12235) and the #12236 Neo4j observability and
+`observability_assets_current` and the Neo4j observability and
 PagerDuty topology edges. See `doc.go` for the package contract.
 
 ## Ownership boundary
 
 Owns the three HTTP fleet routes, filter/cursor validation, the Postgres SQL
 builders and read store (`PostgresAssetStore`), the Neo4j graph binder
-(`GraphAssetBinder`), capability metadata (`CapabilityDashboards`,
-`CapabilityRules`, `CapabilitySignals`, `Support`), and the bounded
+(`GraphAssetBinder`), capability metadata (`CapabilityDashboards`, `CapabilityRules`, `CapabilitySignals`, `Support`), and the bounded
 `ObservabilityEnricher`. Fact projection lives in
 `internal/reducer/obscoverage/assets`, graph edge writes live in
 `internal/storage/cypher/edge/writer`, and MCP route/tool definitions live in
@@ -21,7 +19,7 @@ builders and read store (`PostgresAssetStore`), the Neo4j graph binder
 
 ## Layout
 
-- `capability.go` — capability constants and `Support()`.
+- `capability.go` — capability constants and `Support`.
 - `types.go` — `ObservabilityAssetStore`, `AssetKey`, `FormatAssetID`,
   `AssetGrant`, `GrantFromAccess`, `AssetMatch`, `AssetFilter`, `AssetLookup`,
   and `AssetRow`.
@@ -47,8 +45,7 @@ builders and read store (`PostgresAssetStore`), the Neo4j graph binder
 
 ## Telemetry
 
-Emits one handler span per request (`query.observability.dashboards.list`,
-`query.observability.rules.list`, `query.observability.signals.list`) via
+Emits one handler span per request (`query.observability.dashboards.list`, `query.observability.rules.list`, `query.observability.signals.list`) via
 `tracing.StartHandlerSpanWith` with `http.route` and `eshu.capability`
 attributes, plus binding status/key-count span attributes when graph filters
 are used. Backend failures record errors on the active span without leaking
@@ -62,7 +59,7 @@ internal text to HTTP bodies.
   `reducer/obscoverage/assets.assetKey` (`%` -> `%25`, `:` -> `%3A`) so graph
   binding keys match `observability_assets_current.asset_id`.
 - `GraphAssetBinder` checks `WHERE $all_scopes OR coalesce(n.scope_id, '') IN $grant_ids`
-  before `ORDER BY ... LIMIT` so ungranted nodes never evict granted rows or
+  before `ORDER BY... LIMIT` so ungranted nodes never evict granted rows or
   mark a binding truncated.
 - Route constants (`dashboardsRoute`, `rulesRoute`, `signalsRoute`) are
   standalone declarations so `scripts/verify-openapi.sh` resolves them.

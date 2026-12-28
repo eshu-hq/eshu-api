@@ -1,8 +1,8 @@
 # SupplyChainImpactPacketReadAdmission v0 (core pin record)
 
-Refs eshu-hq/eshu#9669. W5f packet-single core pin, per the supplemental
-arbiter ruling on eshu-hq/eshu-api#97. Minted core-side at `76240fda9f`
-(merge of `eshu-hq/eshu#10705`); the satellite records this pin here. A
+. W5f packet-single core pin, per the supplemental
+review on. Minted core-side at `76240fda9f`
+; the satellite records this pin here. A
 satellite PR consuming an unminted pin is invalid. The mint-diff CONFIRM
 precedes satellite termination of the packet leg.
 
@@ -28,8 +28,7 @@ packet-scoped shape instead of embedding the shared or family ports —
 do not widen the D6 pin, do not pin GraphQuery/ContentStore wholesale,
 and do not cite the D6 pin alone as packet coverage.
 
-Enforcement (all in go/internal/query/supply/chain, plus the
-query-level mirror):
+Enforcement (all in go/internal/query/supply/chain, plus the query-level mirror):
 
 - `packet_impact_read_admission_contract_test.go` — frozen method-set
   test plus version pin (exactly 5 methods), the satisfiability witness,
@@ -48,25 +47,19 @@ In scope — the W5f packet single ONLY:
 
 The repository story single rides its own story pin and neither route
 may cite the other's pin. Decision 2 proof stays OWED for this route:
-the owed satellite parity corpus (active winner, suppressed winner,
-expired-suppression winner, ambiguous scope, no-evidence scope,
-scoped-empty-grant scope-refusal packet, unconfigured-origin 503) is
+the owed satellite parity corpus (active winner, suppressed winner, expired-suppression winner, ambiguous scope, no-evidence scope, scoped-empty-grant scope-refusal packet, unconfigured-origin 503) is
 proven at leaf time, not frozen here.
 
 ## Explicitly OUT (not widened by this pin)
 
-- `ImpactPacketResponder` (RespondSupplyChainImpact,
-  RespondSupplyChainScopeRefusal) and the packet composers
-  (BuildSupplyChainImpactPacket, BuildNoEvidenceExplanation,
-  BuildAmbiguousExplanation, BuildExplanation, FindingReadinessScope,
-  TrimExplanationFilter): the production responder is a stateless
+- `ImpactPacketResponder` (RespondSupplyChainImpact, RespondSupplyChainScopeRefusal) and the packet composers
+  (BuildSupplyChainImpactPacket, BuildNoEvidenceExplanation, BuildAmbiguousExplanation, BuildExplanation, FindingReadinessScope, TrimExplanationFilter): the production responder is a stateless
   composer and pure core logic under the forward transport. Not a pin
   method.
 - `ListRepositories`: selector.ResolveExactForAccess calls
   MatchRepositories only.
 - Every other ContentStore method, the CollectorReadiness probe, the
-  suppressions mutation row (tier-C SuppressionAdmission, never a read
-  termination), the capability gate, and the fixed failure messages:
+  suppressions mutation row (tier-C SuppressionAdmission, never a read termination), the capability gate, and the fixed failure messages:
   not exercised by this route, or handler behavior proven at
   byte-parity time and never frozen here.
 

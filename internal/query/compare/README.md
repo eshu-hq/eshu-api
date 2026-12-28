@@ -3,21 +3,21 @@
 ## Purpose
 
 Serves `POST /api/v0/compare/environments`: one workload's materialized state
-in two environments, the cloud resources each uses, and what differs. See
+in two environments, the cloud resources each uses, and what differs.
 `doc.go` for the contract.
 
 ## Ownership boundary
 
 Owns the route, its request validation, the two graph reads it issues
 (`fetchWorkload` and `environmentSnapshot`), the diff and confidence scoring,
-and the response story. List bounds and row trimming come from
-`internal/query/impact`; service-evidence fallback comes from
+and the response story. List bounds and row trimming come
+`internal/query/impact`; service-evidence fallback comes
 `internal/query/service`.
 
 ## Layout
 
 - `failure.go` — the fixed per-read failure messages and
-  `writeCompareReadFailure` (#7674).
+  `writeCompareReadFailure`.
 - `handler.go` — `Handler`, request validation, access scoping, the two graph
   reads, the resource diff and the confidence score.
 - `story.go` — the response shape: summary, coverage, evidence rows and
@@ -29,17 +29,14 @@ and the response story. List bounds and row trimming come from
 
 ## Dependencies
 
-`internal/query/querycontract`, `internal/query/impact` (list bounds, row
-trimming, repo grant check), `internal/query/service` (evidence reader and
-evidence shape). Neither imports this package, so there is no cycle.
+`internal/query/querycontract`, `internal/query/impact` (list bounds, row trimming, repo grant check), `internal/query/service` (evidence reader and evidence shape). Neither imports this package, so there is no cycle.
 
 ## Telemetry
 
 The handler opens no span of its own; its graph reads go through whatever
-`GraphQuery` the caller wires in. Unchanged by the #6642 move.
-A failed read records its error on the request span (exception event, Error
-status with the fixed message), or only the `eshu.request.client_canceled`
-event for a client cancel (#7674).
+`GraphQuery` the caller wires in. Unchanged by the move.
+A failed read records its error on the request span (exception event, Error status with the fixed message), or only the `eshu.request.client_canceled`
+event for a client cancel.
 
 ## Gotchas / invariants
 
@@ -51,19 +48,17 @@ event for a client cancel (#7674).
 - An empty grant, or a grant that does not cover the workload's `repo_id`,
   must produce the same response as a workload that does not exist.
 
-## Failure answers (#7674)
+## Failure answers
 
 `failure.go` holds one fixed message per read and `writeCompareReadFailure`.
-`querycontract.WriteGraphReadError` runs first (graph outage or reader fence:
-503 with `Retry-After`; graph deadline: 504), then
-`tracing.WriteServerFailure` (500 with the error on the request span, or 499
-for a client cancel). Every error body, the 400s included, is written by
+`querycontract.WriteGraphReadError` runs first (graph outage or reader fence: 503 with `Retry-After`; graph deadline: 504), then
+`tracing.WriteServerFailure` (500 with the error on the request span, or 499 for a client cancel). Every error body, the 400s included, is written by
 `querycontract.WriteError`, so the route keeps its plain
 `{"error", "detail"}` shape and has no private writer. `server_failure_test.go`
-proves it with the shared `testutil/failure` harness. See
+proves it with the shared `testutil/failure` harness.
 [Compare And Semantic Search Failures](../../../../docs/public/reference/http-api/compare-and-semantic-search-failures.md).
 
-## Move evidence (#6642)
+## Move evidence
 
 `compare.go`, `compare_evidence.go`, `compare_story.go` and their tests moved
 here as `handler.go`, `evidence.go`, `story.go`, `handler_test.go`,

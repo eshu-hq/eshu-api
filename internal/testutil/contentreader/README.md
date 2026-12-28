@@ -3,7 +3,7 @@
 ## Purpose
 
 The shared fake `database/sql` driver for content-read tests, peeled out of
-`querytestutil/content` for #6818 move 5. See `doc.go` for the godoc contract.
+`querytestutil/content` for move 5. See `doc.go` for the godoc contract.
 
 ## Ownership boundary
 
@@ -45,5 +45,5 @@ issuing a read nobody declared fails instead of passing.
 
 Root's `openContentReaderTestDB` keeps an unexported `contentReaderQueryResult`
 struct with the original lowercase field names and converts the slice element
-by element through `shared()` before delegating, so the queued-literal shape in
+by element through `shared` before delegating, so the queued-literal shape in
 root's tests did not change with the move.

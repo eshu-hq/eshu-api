@@ -1,8 +1,7 @@
 # Retirement admission contract
 
 Versioned admission-contract port for the operator repository retirement
-trigger at `POST /api/v0/admin/repository-retirements` (Refs
-`eshu-hq/eshu#8872`). The API handler keeps the HTTP shape below and
+trigger at `POST /api/v0/admin/repository-retirements`. The API handler keeps the HTTP shape below and
 calls this port; the core-owned Trigger satisfies it. The retire sequence
 (mark, fence, purge) persists through explicit core admission; `eshu-api`
 never takes a direct trigger handle.
@@ -39,8 +38,7 @@ verbatim in `contracts/upstream/retirement-wire-shapes.txt`:
 frozen method set; the wiring identity test pins the exact injected
 port. A breaking change to the trigger shape fails the frozen test
 until the list is deliberately updated; bump
-`RetirementAdmissionContractVersion` alongside (manually — the bump is
-convention, the frozen list is the enforcement), and this repository
+`RetirementAdmissionContractVersion` alongside (manually — the bump is convention, the frozen list is the enforcement), and this repository
 records the new pin before consuming it.
 
 ## Native dispatch (tier C-a: HTTP write-through)
@@ -48,8 +46,7 @@ records the new pin before consuming it.
 The operator retirement trigger POST is the tier C-a native-dispatch
 lane: `api/retirement.go` registers the explicit route inside
 `RequireAuth` ahead of the generic proxy and forwards to the same core
-route with method, path, query, headers (including the original
-`Authorization` header), and body relayed; core bytes come back
+route with method, path, query, headers (including the original `Authorization` header), and body relayed; core bytes come back
 unmodified and core re-judges every forwarded call as backstop. Dest
 holds the AllScopes family authorizer on the route
 (`TestRetirementNative_AuthorizerRejectsNonAllScopes` pins the helper);
@@ -72,19 +69,14 @@ every audit event core-side with no gap. Dest emits none. A family whose
 handler emits audit must never be re-implemented dest-side without a
 versioned audit-append contract; this lane re-implements nothing.
 `scripts/check-parity.sh` gates the lane with the no-core-import proof
-(`go list -deps` over the runtime packages must show no `eshu-hq/eshu`
-import) alongside the route/403/503 wire-shape excerpt.
+(`go list -deps` over the runtime packages must show no `eshu-hq/eshu` import) alongside the route/403/503 wire-shape excerpt.
 
 OpenAPI: native since this lane (satellite-design Decision 5(c),
 overriding the `docs/internal/parity.md` deferral for this family). The
 fragment moved row-for-row from the pinned core commit `ebaf4dfa` —
 `go/internal/query/openapi/paths/status/repository_retirement.go` into
 dest `openapi/paths/status/repository_retirement.go`, byte-identical
-(no operationIds on this fragment; `scripts/check-parity.sh` gates the
-identity). The dest assembly (`openapi/spec.go`, minimal shared block
-in `openapi/components.json`: the `ErrorResponse` schema plus the
-`BadRequest`/`Forbidden`/`Conflict`/`InternalError`/`ServiceUnavailable`
-responses the fragment references) serves `GET /api/v0/openapi.json`
+(no operationIds on this fragment; `scripts/check-parity.sh` gates the identity). The dest assembly (`openapi/spec.go`, minimal shared block in `openapi/components.json`: the `ErrorResponse` schema plus the `BadRequest`/`Forbidden`/`Conflict`/`InternalError`/`ServiceUnavailable` responses the fragment references) serves `GET /api/v0/openapi.json`
 from compiled constants ahead of the generic proxy — no core import,
 no core fetch, served even with no core origin configured — inside
 `RequireAuth` like every dest `/api/*` route. `TestSpec_*` pin the
@@ -98,6 +90,5 @@ lanes port their fragments — this endpoint no longer relays core's full
 spec. Core serves the spec public; dest keeps it behind the shared key,
 adding no new public surface in this lane.
 
-Rollback: additive. Revert this lane's dest commit (or re-pin the prior
-digest) and the POST falls back to the generic byte-relay with the
+Rollback: additive. Revert this lane's dest commit (or re-pin the prior digest) and the POST falls back to the generic byte-relay with the
 same wire contract — no core change, no migration, no flag.

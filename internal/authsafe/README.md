@@ -8,7 +8,7 @@ It exists because that check used to exist four times, byte for byte:
 `safeGitHubReturnPath` in `internal/query`, `safeOIDCReturnPath` in
 `internal/query`, and `safeReturnPath` in each of `internal/githublogin` and
 `internal/oidclogin`. Four copies of one security check is the shape where
-somebody tightens one and the other three quietly stay loose — and #5388 already
+somebody tightens one and the other three quietly stay loose — and already
 names a candidate tightening (rejecting `..`), which would have meant finding
 and editing all four.
 
@@ -53,7 +53,7 @@ This package emits no metric, span or log; a rejected path is reported to the ca
   package was made to remove.
 - **The golden-corpus filter excludes this package** with a stated reason: the
   gate authenticates with a static `ESHU_API_KEY` and never performs a sign-in,
-  so this code is unreachable from it. See
+  so this code is unreachable from it.
   `scripts/lib/golden-corpus-filter-exclusions.txt`.
 
 ## Security fix: the `/\` open-redirect bypass
@@ -70,4 +70,4 @@ the existing `strings.ContainsAny` character-class check in `returnpath.go`
 ## Related docs
 
 - `doc.go` — the godoc contract for `ReturnPath`.
-- Issue #5388 — why the check was extracted, and the tightening it anticipates.
+- — why the check was extracted, and the tightening it anticipates.

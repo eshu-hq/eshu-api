@@ -6,7 +6,7 @@
 `eshu-cli`, or your app) talk to `eshu-api` over HTTP; `eshu-api`
 authenticates requests and runs every API operation locally against
 PostgreSQL and Neo4j with zero `github.com/eshu-hq/eshu/go` dependency
-and zero core HTTP relay (`eshu-hq/eshu-api#890`, ADR-0002 Phase P8). The
+and zero core HTTP relay (ADR-0002 Phase P8). The
 repo [README](../../README.md) keeps
 the one-screen version, and [Diagrams](../diagrams/README.md) draws
 the topology.

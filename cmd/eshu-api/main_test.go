@@ -431,7 +431,7 @@ func TestRunWithRefusesRemovedComputeFlagsOffValue(t *testing.T) {
 		"removed compute flags still set to off values",
 		"ESHU_API_ASK_COMPUTE",
 		"ESHU_API_CICD_COMPUTE",
-		"#888",
+		"these lanes are always on",
 	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("error = %q, want substring %q", msg, want)

@@ -23,7 +23,7 @@ unset, or no auth enforcement source), the boot logs one WARN,
 missing variable names, never a value); the three routes then answer the
 local `503` and log no WARN per request.
 
-The auth-G3 admin reads (`eshu-hq/eshu-api#557`) file the same way: the
+The auth-G3 admin reads file the same way: the
 native lane, `local_ok` for non-5xx library answers, `local_error` for
 non-`503` 5xx library answers, and `local_503` or `local_retryable_503`
 for `503` answers, never a core outcome.
@@ -39,7 +39,7 @@ reason, never a host or role. The three provider-config reads serve
 through the auth-G6c local compute lane (or fail closed locally with
 `503 backend_unavailable` and `outcome="local_503"` when unconfigured).
 
-The auth-G4 session and token lifecycle routes (`eshu-hq/eshu-api#569`)
+The auth-G4 session and token lifecycle routes
 file the same way on the native lane, never a core outcome, with one
 addition on the six writes (see the write budget below):
 `local_unknown_outcome_503`. With the compute flag on and the G4 routes
@@ -56,8 +56,7 @@ instead of disappearing.
 
 ### Self-service and operator identity writes (G5a–G6a)
 
-The auth-G5a self-service credential routes (`eshu-hq/eshu-api#581`:
-local login, password rotate, break-glass session, TOTP begin and
+The auth-G5a self-service credential routes (local login, password rotate, break-glass session, TOTP begin and
 confirm) file on the native lane through the auth-G4 write lane, never a
 core outcome: a library `2xx` first written after the deadline (a
 login's `Set-Cookie`, a TOTP begin's secret) passes and files `local_ok`
@@ -79,8 +78,7 @@ a break-glass code, a `Set-Cookie` or a CSRF value
 (`TestAuthG5aRequestLogNeverCarriesBodyOrSecrets`). No metric family is
 added.
 
-The eleven auth-G5b operator and first-run routes (`eshu-hq/eshu-api#582`:
-bootstrap, break-glass enable, invitation create and accept, the admin
+The eleven auth-G5b operator and first-run routes (bootstrap, break-glass enable, invitation create and accept, the admin
 password reset, MFA reset and disable, the setup claim, admin and MFA
 steps, and the setup complete step) file the same way as the auth-G4 writes, never a core
 outcome. With the compute flag on and the G5b routes unmounted (the
@@ -102,7 +100,7 @@ code, `Set-Cookie` or CSRF value
 (`TestAuthG5bRequestLogNeverCarriesBodyOrSecrets`).
 
 The six auth-G6a admin identity and sign-in-policy write routes
-(`eshu-hq/eshu-api#594`: invitation revoke, role-assignment grant and
+(invitation revoke, role-assignment grant and
 revoke, IdP group mapping create and delete, and the sign-in policy
 `PATCH`) file the same way as the auth-G4 writes, never a core outcome.
 With the compute flag on and the G6a routes unmounted (the admin write
@@ -128,8 +126,7 @@ instruments, as it does on core-api (the `eshu_dp_*` row in
 
 ### Provider configuration and probes (G6b–G6d)
 
-The four auth-G6b provider-config writes (`eshu-hq/eshu-api#597`:
-create, update, revert, and disable) file the same way as the auth-G4
+The four auth-G6b provider-config writes (create, update, revert, and disable) file the same way as the auth-G4
 writes, never a core outcome. With the compute flag on and the G6b
 routes unmounted (the provider write DSN, a G2 DSN, or an enforcement
 source absent), the boot logs one WARN, `auth-G6b routes are not mounted:
@@ -151,8 +148,7 @@ process default `slog` logger (stderr), not the eshu-api JSON logger,
 with the driver error text and no request value. No metric family is
 added.
 
-The three auth-G6c provider-config reads (`eshu-hq/eshu-api#600`:
-`GET /api/v0/auth/admin/provider-configs`, `.../{provider_config_id}`,
+The three auth-G6c provider-config reads (`GET /api/v0/auth/admin/provider-configs`, `.../{provider_config_id}`,
 and `.../{provider_config_id}/revisions`) file the same way as the
 auth-G3 admin reads: `local_ok`, `local_503`, or `local_retryable_503`,
 never a core outcome. They take the read lane, so an expired 4s budget
@@ -172,8 +168,7 @@ sealed secret, the provider configuration, the query, the body, or a
 credential header
 (`TestFixture_AuthG6cRequestLogNeverCarriesBodyQueryOrSecrets`).
 
-The two auth-G6d routes (`eshu-hq/eshu-api#603`: provider-config enable
-and test-connection) file the same way as the auth-G4 writes, never a
+The two auth-G6d routes (provider-config enable and test-connection) file the same way as the auth-G4 writes, never a
 core outcome. With the compute flag on and the G6d routes unmounted (the
 provider probe DSN, a G2 DSN, an enforcement source, or the probe client
 absent), the boot logs one WARN, `auth-G6d routes are not mounted:
@@ -200,8 +195,7 @@ make no span of their own. No metric family is added.
 
 ### SAML and OAuth login routes (G7a–G7b)
 
-The three auth-G7a SAML routes (`eshu-hq/eshu-api#606`: metadata, login,
-and ACS) file the way the auth-G4 routes do, never a core outcome: login
+The three auth-G7a SAML routes (metadata, login, and ACS) file the way the auth-G4 routes do, never a core outcome: login
 and ACS through the G7 lane's writer (below), metadata through the read
 lane. With the compute flag on and the G7a routes unmounted (the SAML
 login DSN, a G2 DSN, or an enforcement source absent), the boot logs one
@@ -233,8 +227,7 @@ failed; login denied`, goes to the process default `slog` logger
 (stderr) with `subject_class`, `tenant_id` and the driver error text. No
 metric family is added.
 
-The four auth-G7b OIDC and GitHub login routes (`eshu-hq/eshu-api#609`:
-login start and callback for each family) file as G1-local outcomes while
+The four auth-G7b OIDC and GitHub login routes (login start and callback for each family) file as G1-local outcomes while
 the lane stays unmounted, never a core outcome. With the compute flag on
 and the G7b routes unmounted (the oauth login DSN, a G2 DSN, an
 enforcement source, or the guarded login egress client absent), the boot
@@ -256,7 +249,7 @@ appear only with the mountable form. No metric family is added.
 
 Each flag-on auth-G2, auth-G3 and auth-G4 library call runs under one request deadline,
 `api.AuthG2RequestBudget` (4s, a design default below the 5s pool
-connect timeout; `eshu-hq/eshu-api#524`). When the library first writes
+connect timeout). When the library first writes
 after the deadline passed, the lane drops the library's headers and
 answers `503` `backend_unavailable` with `Retry-After: 1`, a fixed
 message, and `details.reason` `timeout`. It files `local_retryable_503`,
@@ -275,7 +268,7 @@ not have fired yet when the library writes) can get the library's `401`
 (core does too, with no budget at all). Anywhere earlier than that window
 the budget never lets a stalled store turn into a `401`; once the deadline
 has passed at the library's first write, the lane answers its `503`. The
-six auth-G4 writes (`eshu-hq/eshu-api#569`) differ after the deadline,
+six auth-G4 writes differ after the deadline,
 because their answer may carry a committed result: a library `2xx` first
 written after it passes through unchanged (status, headers including
 `Set-Cookie`, body) and files `local_ok` with `failure=late_commit` on the
@@ -294,7 +287,7 @@ writes and follow the same rule. All four auth-G6b routes
 are writes and follow the same rule: a late create or update `200` keeps
 its new revision id. Both auth-G6d routes take the same write lane: a
 late enable `200` keeps the status flip it committed, and the 4s
-deadline also cancels an IdP call still in flight. The auth-G7 login routes (`eshu-hq/eshu-api#606`)
+deadline also cancels an IdP call still in flight. The auth-G7 login routes
 take their own lane (`api/auth_g7_budget.go`) with the rule widened: a
 login finishes with a redirect that carries the session cookies, so a
 library `2xx` OR `3xx` first written after the deadline (the SAML ACS

@@ -2,8 +2,8 @@
 
 `cloudinventory` resolves a provider's raw cloud-inventory identity into the
 shared canonical `cloud_resource_uid` keyspace. It is the deterministic identity
-core behind the reducer's multi-cloud inventory admission path (issues #1997,
-#1998), and the AWS counterpart of the same shared keyspace.
+core behind the reducer's multi-cloud inventory admission path (
+), and the AWS counterpart of the same shared keyspace.
 
 ## What it does
 
@@ -40,8 +40,7 @@ row instead of racing.
 ## Boundaries
 
 This package owns identity resolution and the closed non-secret per-resource-type
-attribute allowlist (`ExtractAllowlistedCloudResourceAttributes`,
-`IsAllowlistedCloudResourceAttributeKey`, `AllowlistedCloudResourceResourceTypes`)
+attribute allowlist (`ExtractAllowlistedCloudResourceAttributes`, `IsAllowlistedCloudResourceAttributeKey`, `AllowlistedCloudResourceResourceTypes`)
 shared between reducer materialization, owner-ledger backfill, and query
 filtering/enrichment so secrets, tags, and environment variables never enter
 `graph_node_owner.winning_row`. It does not read Postgres or a graph backend,

@@ -1,8 +1,7 @@
 # Terraform-drift read admission contract
 
 Versioned admission-contract port for the Terraform drift findings
-read (`POST /api/v0/terraform/config-state-drift/findings`) (Refs
-`eshu-hq/eshu#9669`, O6 pin 5). Canonical reads persist through
+read (`POST /api/v0/terraform/config-state-drift/findings`) (O6 pin 5). Canonical reads persist through
 explicit core-owned admission contracts: `eshu-api` keeps the HTTP
 shape and calls this versioned port, which the core-owned finding
 store satisfies, composed by the consumer. `eshu-api` never takes a
@@ -24,8 +23,7 @@ type TerraformDriftReadAdmission interface {
 ```
 
 The version line, the interface, the one-directional compile-time
-mirror assertion, and the surrounding contract comment (narrow by
-construction, explicitly OUT, rollback) are vendored verbatim in
+mirror assertion, and the surrounding contract comment (narrow by construction, explicitly OUT, rollback) are vendored verbatim in
 `contracts/upstream/terraform-drift-read-wire-shapes.txt`. The frozen
 method set is `frozenTerraformDriftReadAdmission` in
 `contracts/upstream/terraform_drift_read_admission_contract_test.go`
@@ -37,9 +35,7 @@ The seam is read-only on purpose: every declared method is a bounded
 read and the port carries no mutation surface, so a dest consumer
 implementing only this contract can serve the drift findings but
 cannot acquire a write it did not bargain for through it. The
-`FindingFilter` double guard (when `Scoped` is true the store
-intersects every row with `AllowedScopeIDs` and returns zero rows
-without querying at all when `AllowedScopeIDs` is empty) passes
+`FindingFilter` double guard (when `Scoped` is true the store intersects every row with `AllowedScopeIDs` and returns zero rows without querying at all when `AllowedScopeIDs` is empty) passes
 through the port untouched.
 
 ## In scope
@@ -69,6 +65,5 @@ and the frozen method set, with the seeded proof
 (`TestTerraformDriftReadAdmissionSeededProof`). A renamed, added,
 removed, or re-signed method fails the frozen test until the list is
 deliberately updated; bump
-`TerraformDriftReadAdmissionContractVersion` alongside (manually —
-the bump is convention, the frozen list is the enforcement), and
+`TerraformDriftReadAdmissionContractVersion` alongside (manually — the bump is convention, the frozen list is the enforcement), and
 this repository records the new pin before consuming it.

@@ -17,10 +17,9 @@ Route-to-caller tracing for the code family (`codequery`).
 ## What stays in `codequery`
 
 `codequery/route_handlers.go` holds the HTTP handler, the impact assembler,
-the `*CodeHandler` graph-read methods (methods must live in their
-type's package), the request/route aliases, and thin forwarders onto
+the `*CodeHandler` graph-read methods (methods must live in their type's package), the request/route aliases, and thin forwarders onto
 this leaf. Four of those methods are grandfathered (see Invariants);
-the label gate lives here as `LabelAllowed`, single-sourced from
+the label gate lives here as `LabelAllowed`, single-sourced
 `chain.AnchorLabelDisjunction`.
 
 ## Invariants
@@ -29,8 +28,6 @@ the label gate lives here as `LabelAllowed`, single-sourced from
   change without a re-validation the ledger forbids — re-freezing is
   not a fix. New logic goes in this leaf behind the existing pins.
 - Every Cypher literal here moved verbatim from `codequery`; only the
-  surrounding Go changed (explicit graph, context, and grant
-  parameters instead of the handler receiver). Cypher shape changes
-  need backend-differential proof (NornicDB vs Neo4j row-set
-  equivalence), not just unit tests.
+  surrounding Go changed (explicit graph, context, and grant parameters instead of the handler receiver). Cypher shape changes
+  need backend-differential proof (NornicDB vs Neo4j row-set equivalence), not just unit tests.
 - This package never imports `codequery` or root `query`.

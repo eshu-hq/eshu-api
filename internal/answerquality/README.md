@@ -64,8 +64,8 @@ wrong. A locator such as `api result answer_summary` names a surface, and
 file — it is not validated, so it can carry anything the capture tooling wrote.
 Building the locator by concatenating that field put an unscreened value into
 the published half of the contract. Every rendering of a surface, a family, or a
-narration status now goes through `Surface.label()`, `PromptFamily.label()`, or
-`NarrationStatus.label()`, which return the enum's own spelling or a fixed
+narration status now goes through `Surface.label`, `PromptFamily.label`, or
+`NarrationStatus.label`, which return the enum's own spelling or a fixed
 marker, so a value the scanner happens to miss cannot ride out through a locator.
 Screening the field instead would inherit whatever the scanner misses, which is
 the thing being defended against; an enum has a fixed set of legal spellings and

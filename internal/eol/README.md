@@ -5,8 +5,7 @@
 `go/internal/eol` vendors an endoflife.date snapshot
 and joins it against declared runtime versions, so a read path can report
 whether a repository's runtime is still supported without any network access
-(issue #9163, research in
-(#8820)).
+(research in).
 
 One fact is one answer: a declared runtime plus major/minor version resolves
 to `supported`, `eol`, `support-ending`, or `unknown`, and every answer
@@ -32,8 +31,7 @@ collection, projection, queue work, or graph writes.
 ## Exported surface
 
 - `Resolve` / `ResolveDefault` — one declared runtime, Java vendor build, or
-  curated framework version to an `Answer` (`supported`, `eol`,
-  `support-ending`, `unknown`) with `MaintenanceStatus`, `EOLDate`,
+  curated framework version to an `Answer` (`supported`, `eol`, `support-ending`, `unknown`) with `MaintenanceStatus`, `EOLDate`,
   `SupportDate`, `Reason`, snapshot age, and staleness.
 - `ResolveVersion` / `ResolveProduct` / `ResolveFramework` /
   `ResolveMavenCoordinate` — string-version, vendor-aware Java, framework, and
@@ -43,14 +41,13 @@ collection, projection, queue work, or graph writes.
   malformed input rather than vendoring data the join would misread.
 - `LoadSnapshot` / `DefaultSnapshot` — loads the embedded snapshot + catalog;
   `DefaultSnapshot` caches via `sync.Once`, preserves any load error in
-  `Snapshot.Err()` + structured `slog.Error` signal, and fails closed with
+  `Snapshot.Err` + structured `slog.Error` signal, and fails closed with
   `StatusUnknown` and `embedded eol snapshot unavailable` reason.
 - `RefreshWindowDays` (30) — the freshness window behind `Answer.Stale`.
 - `ResolveFrameworkEOL` — one framework or servlet-container version
   (tomcat, struts, spring-framework, jboss-seam, jboss-eap, laravel, symfony)
   to a `FrameworkAnswer` from the curated catalog (`framework.go`).
-- `ResolveJavaEOL` — one Java major version for a vendor build (oracle,
-  temurin, corretto) to a `FrameworkAnswer`; majors at 7 and below are EOL
+- `ResolveJavaEOL` — one Java major version for a vendor build (oracle, temurin, corretto) to a `FrameworkAnswer`; majors at 7 and below are EOL
   on every tracked line, while lines whose support varies by vendor stay
   `unknown` for unmapped builds instead of guessed.
 
@@ -82,15 +79,13 @@ and framework/Maven lifecycle metadata used by `Resolve`, `ResolveProduct`,
 `ResolveFramework`, and `ResolveMavenCoordinate`. The companion `framework.go`
 tables behind `ResolveFrameworkEOL` and `ResolveJavaEOL` are curated from an
 endoflife.date fetch on 2026-12-07, and every `FrameworkAnswer` carries the
-source product in `FrameworkAnswer.Source`. For archived JBoss Seam (no
-endoflife.date product; last release 2.3.1.Final, 2012), entries are marked
+source product in `FrameworkAnswer.Source`. For archived JBoss Seam (no endoflife.date product; last release 2.3.1.Final, 2012), entries are marked
 `unmaintained` and resolve `eol`.
 
 ## Snapshot refresh
 
 `scripts/refresh-eol-snapshot.sh` re-fetches the eight upstream
-endoflife.date product files (`nodejs`, `go`, `python`, `ruby`, `php`, `rust`,
-`terraform`, `dotnet`), writes `snapshot_date`, runs the package tests to
+endoflife.date product files (`nodejs`, `go`, `python`, `ruby`, `php`, `rust`, `terraform`, `dotnet`), writes `snapshot_date`, runs the package tests to
 validate the fetch, and prints the size for the PR description.
 `snapshots/java.json` and `frameworks/frameworks.json` are curated in-repo and
 preserved across refreshes. The refresh opens as a normal PR so review sees

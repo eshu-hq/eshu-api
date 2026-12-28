@@ -3,7 +3,7 @@
 ## Purpose
 
 `searchembedruntime` selects the embedder identity shared by reducer vector
-builds and API/MCP semantic search reads. It prevents the three runtimes from
+builds and API/MCP semantic search reads. It prevents the three runtimes
 drifting on provider profile id, model id, vector index version, source class,
 and retrieval mode.
 

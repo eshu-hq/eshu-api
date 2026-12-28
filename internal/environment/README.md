@@ -33,8 +33,7 @@ See `doc.go` for the full godoc contract.
 
 ## Dependencies
 
-No internal Eshu dependencies. Standard library only (`fmt`,
-`path/filepath`, `strings`).
+No internal Eshu dependencies. Standard library only (`fmt`, `path/filepath`, `strings`).
 
 ## Gotchas / invariants
 
@@ -53,7 +52,7 @@ No internal Eshu dependencies. Standard library only (`fmt`,
   environments (`environments/prod/k8s/overlays/us-east-1/`).
 - `FromPath` must be given a path relative to the repository root. The
   directories above a checkout are the operator's choice, not the author's,
-  and would otherwise label every entity in a clone kept under
+  and would otherwise label every entity in a clone kept
   `.../environments/prod/`. The singular `env/` is not a marker: it is also
   the usual name of a Python virtualenv.
 

@@ -11,9 +11,8 @@ share-safe artifact a user attaches to a wrong-answer GitHub issue.
 
 This is the artifact `eshu report capture` (`go/cmd/eshu/report_cmd.go`)
 produces and `eshu report validate` checks. It is a sibling of, and
-deliberately separate from, `go/internal/evidencebundle`: that package owns a
-different artifact (`evidence_bundle.v1`, an operator-state demo/proof
-snapshot) with a different lifecycle; this package's bundle is reporter-driven
+deliberately separate, `go/internal/evidencebundle`: that package owns a
+different artifact (`evidence_bundle.v1`, an operator-state demo/proof snapshot) with a different lifecycle; this package's bundle is reporter-driven
 and captures one wrong answer, not an operator's evidence trail.
 
 ## Ownership boundary
@@ -28,9 +27,7 @@ and validator.
 
 Redaction decides by key name, reusing the SAME rule
 `sdk/go/collector`'s fact emission path enforces
-(`collector.IsSensitiveKeyName`, a thin exported wrapper over the unexported
-`sensitiveQueryPattern` / `redactionSafePayloadKeys` / `validatePayloadKeys` in
-`sdk/go/collector/validation.go`), not a value-content scan — matching Ifá's
+(`collector.IsSensitiveKeyName`, a thin exported wrapper over the unexported `sensitiveQueryPattern` / `redactionSafePayloadKeys` / `validatePayloadKeys` in `sdk/go/collector/validation.go`), not a value-content scan — matching Ifá's
 established posture that eshu redacts by key name, never by masking value
 content.
 
@@ -41,8 +38,7 @@ the sensitive-key regex is a substring match, so no masked-but-present or
 renamed-but-recognizable key can survive `reportbundle.Validate`'s fail-closed
 `collector.ValidateShareSafeKeys` gate over the finished document. Removing the
 key instead means a properly redacted bundle can never trip its own validator;
-the stripped key names are still recorded in `Redaction.Rules` (a `[]string` of
-values, which the key-name walk never inspects).
+the stripped key names are still recorded in `Redaction.Rules` (a `[]string` of values, which the key-name walk never inspects).
 
 `Capture` refuses to return a bundle that fails its own `Validate` call — a
 public-profile bundle that would trip the gate is a bug, not something the CLI
@@ -54,7 +50,7 @@ Because both the redaction walk and `collector.ValidateShareSafeKeys` judge key
 NAMES, neither ever reads a string value. A credential pasted into a string
 value is outside the gate's reach no matter which field holds it.
 
-The rule is attached to where the data came from, not to how it arrived:
+The rule is attached to where the data came, not to how it arrived:
 
 | Provenance domain | Fields | Treatment |
 | --- | --- | --- |
@@ -98,7 +94,7 @@ with `cmd/eshu`, so the three cannot drift on how deep they look.
 `reporter_note` — same text, same person typed it, two verdicts decided by which
 field held it. The plan this package implements annotates the field as "key-name
 walked like everything else"
-(#4595), which was
+, which was
 never true of a bare string: there are no key names in it to walk, and
 `reporter_note` matches nothing in the sensitive pattern. So the field was not
 overlooked; it was believed covered by a rule that could not apply to it.
@@ -153,17 +149,17 @@ story formats the caller's selector into
 `service selector %q matched multiple services`
 (`query/service_workload_resolution.go:39`) and emits it beside a
 `details.selector` holding the same string
-(`query/service_story_seam.go:129`). So the redactor dropped the selector from
+(`query/service_story_seam.go:129`). So the redactor dropped the selector
 `details` — recording rule `selector` — and shipped it verbatim one field over,
 in a bundle stamped `profile: public` / `validation: passed`, which the reporter
 guide tells people to attach to a public issue. And `Validate` never named
 `message` at all.
 
 The mechanism is worth stating because it generalises: `redactErrorEnvelope`
-does `redacted := *envelope` and then walks only `Details`. A struct copy takes
+does `redacted:= *envelope` and then walks only `Details`. A struct copy takes
 every scalar field along, so any field not explicitly scanned afterwards is
 shipped as-is. `Message` is assigned a non-literal value at more than twenty
-sites in `internal/query` — some interpolating `err.Error()` directly, most
+sites in `internal/query` — some interpolating `err.Error` directly, most
 passing a variable composed further up — so the rule lives at this egress
 boundary rather than at each composer.
 
@@ -288,7 +284,7 @@ would.
 The known cost, measured rather than assumed: Eshu's API does echo request
 parameters back into `data`. `GET /api/v0/supply-chain/impact/explain` returns
 the caller's filter at `data.input`
-(`go/internal/query/supply/chain/impact/explain.go::ExplanationResult`), and about a dozen
+(`go/internal/query/supply/chain/impact/explain.go:ExplanationResult`), and about a dozen
 routes echo `query`, `question`, `subject`, `environment`, or `intent`. So a
 credential a reporter typed into `--endpoint` is dropped from `query.params`
 and can still return through the server's echo. Closing that means treating
@@ -296,8 +292,7 @@ named `data` subfields as query input, which is a scope and ownership decision
 this package has not taken. Until it does, a maintainer reviewing a bundle
 should read `data` as unscanned.
 
-`Validate` re-checks the whole query-input domain independently (`query_inputs`
-in `ValidationChecks`) rather than trusting that `Capture` produced the file — a
+`Validate` re-checks the whole query-input domain independently (`query_inputs` in `ValidationChecks`) rather than trusting that `Capture` produced the file — a
 maintainer runs `--require-public` against bundles other people send them, and a
 hand-edited `"params":{"next":"/x?api_key=..."}` used to pass every check here.
 
@@ -357,7 +352,7 @@ a sentinel in each reporter-typed query input — the target's query string, a
 nested `?` inside one of its values, an explicit `--params` value, a value
 nested inside a `--params` object, `error.details`, and the malformed-query
 variant — and asserts the sentinel appears in no output the package produces:
-not the marshaled bundle, and not the `.Error()` string of any error returned
+not the marshaled bundle, and not the `.Error` string of any error returned
 by `Capture` or `Validate`, on the success path or the parse-failure path.
 
 The error half is the part that was missing. Nothing in the suite ever read a

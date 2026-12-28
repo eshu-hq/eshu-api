@@ -8,7 +8,7 @@ vocabulary, raw and normalized repository identity, provider-neutral
 normalization, and the pure per-provider repository-name and endpoint
 parsing used to build an identity. It moved out of the in-tree
 OCI-registry collector (`internal/collector/registry/oci`, deleted with
-#10620) when the provider satellites took over production; the planner is
+) when the provider satellites took over production; the planner is
 its only consumer.
 
 ## Ownership Boundary
@@ -44,8 +44,7 @@ None: pure functions with no I/O.
 - Repository names fold to lowercase; registries keep path case below the
   host.
 - Every error that rejects a configured value must stay free of
-  credentials: URL parsers strip userinfo before failing (covered by the
-  credentialed-URL tests).
+  credentials: URL parsers strip userinfo before failing (covered by the credentialed-URL tests).
 - Adding a provider means a new `*RepositoryIdentity` constructor plus a
   `case` in the coordinator planner (`internal/coordinator/oci/registry`),
   with planner coverage mirroring

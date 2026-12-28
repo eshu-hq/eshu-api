@@ -1,8 +1,8 @@
 # RepositoryStoryReadAdmission v0 (core pin record)
 
-Refs eshu-hq/eshu#9669. W5f story-single core pin, per the supplemental
-arbiter ruling on eshu-hq/eshu-api#97. Minted core-side at `76240fda9f`
-(merge of `eshu-hq/eshu#10705`); the satellite records this pin here. A
+. W5f story-single core pin, per the supplemental
+review on. Minted core-side at `76240fda9f`
+; the satellite records this pin here. A
 satellite PR consuming an unminted pin is invalid. The mint-diff CONFIRM
 precedes satellite termination of the story leg.
 
@@ -38,8 +38,7 @@ the graph reader, the content reader, and the reducer-owned run
 correlation store, and minting one constructor would pick a wiring the
 satellite never runs. The pin freezes only the read shape.
 
-Enforcement (all in go/internal/query/repository, plus the query-level
-mirror):
+Enforcement (all in go/internal/query/repository, plus the query-level mirror):
 
 - `read_admission_contract_test.go` — frozen method-set test plus
   version pin (exactly 15 methods), the satisfiability witness, the

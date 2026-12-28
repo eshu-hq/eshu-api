@@ -6,7 +6,7 @@ symbols, structural inventory, topics, secrets, imports, call graph,
 flow, relationships, dead code, complexity, quality, call chain,
 route-to-caller, detect-changes, repo-map, cypher, visualize, and bundles.
 
-It moved out of root package `query` (#6060 lane A) so the family can be
+It moved out of root package `query` (lane A) so the family can be
 read, tested, and changed without pulling in the rest of the query
 surface. The directory is over the dirgate file cap and is held at its `baseline-cap.tsv` row; growth needs a `Dirgate-Growth` trailer.
 
@@ -19,8 +19,7 @@ surface. The directory is over the dirgate file cap and is held at its `baseline
 - `codemodel` (sibling leaf) owns the read-model builders, row
   decoders, and response shapers this family's handlers execute.
 - Language-specific queries are NOT here: `language.Handler` lives in
-  the sibling leaf `go/internal/query/language` (root aliases it as
-  `LanguageQueryHandler`) and mounts from `APIRouter.Mount` via its own
+  the sibling leaf `go/internal/query/language` (root aliases it as `LanguageQueryHandler`) and mounts from `APIRouter.Mount` via its own
   `Language` field. That leaf imports this package, so this package must
   not import it back. Both cmd wirings construct it with
   Neo4j/Content/Profile/Logger.
@@ -31,10 +30,9 @@ surface. The directory is over the dirgate file cap and is held at its `baseline
 - Repository-scoped code-search fallback asks `ContentStore.SearchCodeCandidates`
   for language and exact-name predicates before each bounded content page.
   The unfiltered fallback keeps its existing name-then-source reads.
-- A `find_code` request with `rank_cursor` (#7746) goes to `handleRankWalk`
+- A `find_code` request with `rank_cursor` goes to `handleRankWalk`
   (`rank_walk.go`). `selectCodeSearchLane` picks the lane as an offset
-  request does (graph first; content when the graph has no rows or `Neo4j`
-  is nil), and the cursor pins it. The graph lane keeps its own order
+  request does (graph first; content when the graph has no rows or `Neo4j` is nil), and the cursor pins it. The graph lane keeps its own order
   (`graph_name`); the content lane is ranked through
   `codemodel.CodeWindowScorer` (`hybrid`) unless `exact=true` or no ranker
   can score (`lexical`). A positive offset or a missing `repo_id` answers a
@@ -54,16 +52,14 @@ surface. The directory is over the dirgate file cap and is held at its `baseline
   (`relationshipStoryRequest`, `callGraphMetricsEdgeScanLimit`)
   preserves the declaration bytes so `source_sha256` keeps matching.
   Never re-freeze a `cypher_sha256`.
-- **Moving a builder moves its pin.** Update the `file:` path (and
-  the `source_sha256` only when the declaration bytes changed for a
-  sanctioned reason) in
+- **Moving a builder moves its pin.** Update the `file:` path (and the `source_sha256` only when the declaration bytes changed for a sanctioned reason) in
   `go/internal/queryplan/testdata/{handler-hot-cypher,hot-cypher}.yaml`
-  and re-run `go test ./internal/queryplan/`.
+  and re-run `go test./internal/queryplan/`.
 - **Selector failures map in one place.** `ApplyRepositorySelectorForAccess`
   serves every `repo_id` selector in the family, including
   `POST /api/v0/code/language-query`. A reader fence or graph verdict answers
   503/504, any other backend read failure answers 500 with the fixed
-  `selector.LookupFailureMessage` body and a span error (#7626), and an
+  `selector.LookupFailureMessage` body and a span error, and an
   unmatched or ambiguous selector answers 400.
 - **Live proofs stay in upstream core.** Backend-compatibility live proofs
   against disposable graph instances remain in upstream `eshu`; `eshu-api`
@@ -94,15 +90,11 @@ scan offsets stop at 2499: the candidate scan reads at most
 `codeshaping.DeadCodeCandidateScanCeiling` (2500) rows. `quality/inspect`
 answers 400 for a negative offset instead of flooring it.
 
-## Failed reads (#7674)
+## Failed reads
 
 Every code route answers a failed store or graph read with a fixed message
-per route step (for example `code search failed to read the graph`,
-`relationship story target resolution failed`, `call chain endpoint
-resolution failed`, `code-flow read failed`, or `dead-code candidate scan
-failed`), never the backend error text. The order at each failure is: the
-route's own 503 sentinel check, `tracing.WriteGraphReadError` (reader
-fence or graph verdict answers the retryable 503/504 with `Retry-After`), the
+per route step (for example `code search failed to read the graph`, `relationship story target resolution failed`, `call chain endpoint resolution failed`, `code-flow read failed`, or `dead-code candidate scan failed`), never the backend error text. The order at each failure is: the
+route's own 503 sentinel check, `tracing.WriteGraphReadError` (reader fence or graph verdict answers the retryable 503/504 with `Retry-After`), the
 route's 400/404/422 answers, then `tracing.WriteServerFailure` with the step's
 constant (500, or 499 on a client cancel). `read_failure.go` holds the
 helpers and the message constants.

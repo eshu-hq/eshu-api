@@ -1,10 +1,8 @@
 # RepositoriesReadAdmission v0 (core pin record)
 
-Refs eshu-hq/eshu#9669. Repositories list/detail core pin, per
-the arbiter ruling on eshu-hq/eshu-api#69 (repositories wave
-L0). Minted core-side at `d4df251f8d` (merge of
-`eshu-hq/eshu#11984`'s train; "repository-reads (11 list/detail
-routes; story stays on its own pin)"); the satellite records
+. Repositories list/detail core pin, per
+review on (repositories wave L0). Minted core-side at `d4df251f8d` (merge of
+'s train; "repository-reads (11 list/detail routes; story stays on its own pin)"); the satellite records
 this pin here. A satellite PR consuming an unminted pin is
 invalid. The mint-diff CONFIRM precedes satellite termination
 of the D4 repository legs.
@@ -33,8 +31,8 @@ sealed:
 | 10 | `ReadRepositoriesByLanguage` | `ContentStore` | by-language page |
 | 11 | `CountRepositoriesByLanguage` | `ContentStore` | by-language count |
 | 12 | `RepositoryLanguageInventory` | `ContentStore` | language-inventory aggregates |
-| 13 | `ListWorkloadIdentities` | catalog facet | catalog workload handles (serves `GET /api/v0/catalog` behind `ESHU_API_CATALOG_COMPUTE`, #198) |
-| 14 | `ListServiceCatalogCorrelations` | `querycontract.ServiceCatalogCorrelationStore` | catalog service correlations (serves `GET /api/v0/catalog` behind `ESHU_API_CATALOG_COMPUTE`, #198) |
+| 13 | `ListWorkloadIdentities` | catalog facet | catalog workload handles (serves `GET /api/v0/catalog` behind `ESHU_API_CATALOG_COMPUTE`) |
+| 14 | `ListServiceCatalogCorrelations` | `querycontract.ServiceCatalogCorrelationStore` | catalog service correlations (serves `GET /api/v0/catalog` behind `ESHU_API_CATALOG_COMPUTE`) |
 | 15 | `ReadRepositoryFreshness` | `FreshnessReader` | freshness composite read |
 | 16 | `ReadPageSelectionsBySlug` | `PageSelectionReader` | list page selection annotation |
 | 17 | `ReadPageRetirements` | `PageRetirementReader` | list page retirement annotation |
@@ -48,12 +46,10 @@ satellite keeps building its backends the way `cmd/api` wiring
 builds them today; the pin freezes only the read shape the
 handlers may call through.
 
-Enforcement (all in go/internal/query/repository, plus the
-query-level mirror):
+Enforcement (all in go/internal/query/repository, plus the query-level mirror):
 
 - `reads_read_admission_contract_test.go` — frozen method-set
-  test plus version pin (`TestRepositoryReadsReadAdmissionContractIsVersioned`
-  — exactly 17 methods), the satisfiability witness, the
+  test plus version pin (`TestRepositoryReadsReadAdmissionContractIsVersioned` — exactly 17 methods), the satisfiability witness, the
   wire-shapes seal (`TestRepositoryReadsReadAdmissionWireShapesAreSealed`),
   the seeded re-signed rejection, and the widening-is-caught
   proof.
@@ -84,26 +80,23 @@ The graph pair serves the list count, context, and stats
 legs; the nine content reads serve the file, listing,
 aggregate, coverage, resolve, and path-context legs; the
 catalog reads serve `GET /api/v0/catalog` behind its own
-`ESHU_API_CATALOG_COMPUTE` flag (#198,
-`docs/internal/decisions/catalog-census.md`); the
+`ESHU_API_CATALOG_COMPUTE` flag (`docs/internal/decisions/catalog-census.md`); the
 freshness read serves the freshness composite; the two list
 annotations serve the list page. No other route may cite this
 pin as coverage; citing Entity, CodeGraph, IaC, or
 CoreReadContractsVersion here is void. The story route rides
 the sibling story pin, never this one (see Explicitly OUT).
 
-Wire framing (`eshu-hq/eshu-api#716`, post-P8): the serving record for
+Wire framing (post-P8): the serving record for
 these routes lives in `contracts/repositories-termination.md` and
 `contracts/repository-story-termination.md`. The invariant is the same:
-since ADR-0002 Phase P8 (`#818`) there is no relay leg, so both flag
-legs are single buffered writes with no flush (flag-off terminated
-503 via `writeError` through `writeJSON`, flag-on local library lane).
+since ADR-0002 Phase P8 there is no relay leg, so both flag
+legs are single buffered writes with no flush (flag-off terminated 503 via `writeError` through `writeJSON`, flag-on local library lane).
 The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes.
 
 ## Explicitly OUT (not widened by this pin)
 
-- The repository story read (`GET
-  /api/v0/repositories/{repo_id}/story`) rides the sibling
+- The repository story read (`GET /api/v0/repositories/{repo_id}/story`) rides the sibling
   `RepositoryStoryReadAdmission` pin in this package, never
   this one: minting a whole-Repositories story here would
   retroactively widen D4, which stays forbidden.
@@ -133,7 +126,7 @@ reads through the existing graph reader, content reader,
 freshness reader, selection and retirement readers, and
 service-catalog correlation store, the same backends `cmd/api`
 wiring builds today. A satellite PR consuming this pin for any
-other backend pairing is invalid without arbiter review.
+other backend pairing is invalid without review.
 Rollback: revert this pin. The seam is unwired — no handler,
 route, or caller depends on it yet — so rollback moves no
 traffic and changes no data.

@@ -4,20 +4,16 @@
 
 Serves bounded, tenant-scoped fleet compute vulnerability posture reads over
 `cloud_vulnerability_posture_current` and `cloud_account_metadata_current`
-(`#12458`, Refs `#12453`):
+:
 
-- `GET /api/v0/security/compute-posture` (`security.compute_posture.list`,
-  MCP tool `list_compute_posture`)
+- `GET /api/v0/security/compute-posture` (`security.compute_posture.list`, MCP tool `list_compute_posture`)
 - `GET /api/v0/security/compute-posture/summary`
   (`security.compute_posture.summary`, MCP tool `count_compute_posture`)
 
 ## Ownership boundary
 
 Owns HTTP query parsing, validation, scoped grant enforcement, ECR runtime
-exposure enrichment (`internal/security/exposure` over the graph-backed
-`GraphECRRuntimeReferenceReader`: batched, scope-filtered Neo4j reads of
-active ECS task, Lambda function, and Kubernetes workload digest references,
-fail-closed on unknown runtime exposure), response-byte budget enforcement,
+exposure enrichment (`internal/security/exposure` over the graph-backed `GraphECRRuntimeReferenceReader`: batched, scope-filtered Neo4j reads of active ECS task, Lambda function, and Kubernetes workload digest references, fail-closed on unknown runtime exposure), response-byte budget enforcement,
 `pagination.Metadata` emission, and OTel handler telemetry. SQL storage lives
 in `internal/storage/postgres/cloudposture`. Core wiring
 (`wireCoreCloudPostureSecurityHandlers`) binds the graph reader whenever one is
@@ -27,8 +23,7 @@ backend `CloudResource` references inherit materialized `exposure_tier` values,
 while active ECS tasks or Kubernetes workloads without a materialized
 `exposure_tier` fail closed as `Ambiguous` (`runtime_reference_exposure_unknown`).
 Scoped callers observe only runtime references inside their granted scopes
-(references outside granted scopes remain hidden by tenant isolation and
-resolve as `UNUSED_IN_RUNTIME`).
+(references outside granted scopes remain hidden by tenant isolation and resolve as `UNUSED_IN_RUNTIME`).
 
 ## Exported surface
 

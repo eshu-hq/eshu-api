@@ -1,4 +1,4 @@
-# Surface Inventory local compute (`eshu-hq/eshu-api#312`)
+# Surface Inventory local compute
 
 Boundary and parity contract for serving `GET /api/v0/surface-inventory`
 locally inside `eshu-api` behind `ESHU_API_SURFACE_INVENTORY_COMPUTE`
@@ -23,7 +23,7 @@ locally inside `eshu-api` behind `ESHU_API_SURFACE_INVENTORY_COMPUTE`
     `otelsdk` providers or builds lane-owned `otelsdk` providers
     (`otel_providers` drain closer, `GET /metrics` OTEL tail via
     `WithMetricsAppender`, global OTLP gRPC `TracerProvider` via
-    `installGlobals()` when an OTLP endpoint is set, refusing non-`grpc`
+    `installGlobals` when an OTLP endpoint is set, refusing non-`grpc`
     protocols, and `WithLibraryTracerProvider`), then constructs one shared
     `coreserve.NewCoreServeMux` (`DB: nil`, `Graph: nil`,
     `Getenv: func(string) string { return "" }`,
@@ -34,8 +34,7 @@ locally inside `eshu-api` behind `ESHU_API_SURFACE_INVENTORY_COMPUTE`
 ## Request confinement and fail-closed guarantees
 
 - **Credential gate (`g2ReadGate`):**
-  - Shared-key requests execute locally (`coreHits == 0`, verified statically
-    via `TestZeroCore_G2PureLocalHandlers` and dynamically via counting core).
+  - Shared-key requests execute locally (`coreHits == 0`, verified statically via `TestZeroCore_G2PureLocalHandlers` and dynamically via counting core).
   - Scoped bearers, OIDC JWTs, `eshu_session`, and `__Host-eshu_session`
     answer the local `401` at `g2ReadGate` with zero core contact
     (post-P8 there is no relay leg; `g2RelayExplicit` does not exist)
@@ -51,8 +50,7 @@ locally inside `eshu-api` behind `ESHU_API_SURFACE_INVENTORY_COMPUTE`
   returns `404`. Other methods (`POST`, `PUT`, `OPTIONS`, etc.) do not match
   the `GET` G2 pattern and fall through to the catch-all `/api/`
   dispatch, which answers the locally written 503 with zero core
-  contact (post-P8 there is no generic core relay; never invoking the
-  local library).
+  contact (post-P8 there is no generic core relay; never invoking the local library).
 - **Nil library (unconfigured lane):** `library == nil` answers
   permanent local `503` (`outcomeLocal503`, empty `Retry-After`) —
   `api/g2_compute.go:158-161`; with the flag OFF the route terminates
@@ -63,16 +61,15 @@ locally inside `eshu-api` behind `ESHU_API_SURFACE_INVENTORY_COMPUTE`
   `api/g2_compute.go` observes `eshu_api_authorizer_total` (`allow`/`deny`)
   and measures `time.Since(start)` across local `404`, nil-library `503`, and
   bounded execution. `api/library_panic.go` wraps every local library
-  invocation in a `30s` context (`Retry-After: 1` `503` `local_retryable_503`
-  if expired before write), an `eshu-api.library.local` OTEL span carrying
+  invocation in a `30s` context (`Retry-After: 1` `503` `local_retryable_503` if expired before write), an `eshu-api.library.local` OTEL span carrying
   `eshu.library.route` (ended cleanly before `http.ErrAbortHandler` re-panic,
-  with `sdktrace.WithoutPanicRecording()` on `otelsdk` providers so zero
+  with `sdktrace.WithoutPanicRecording` on `otelsdk` providers so zero
   `"exception"` events or panic values appear on boundary or child spans),
   `eshu_api_library_panics_total`, and one structured `ERROR` log without panic text.
 
 ## Shared-key identity-lookup carve-out and pre-live checks
 
-- **Carve-out (`eshu-hq/eshu-api#69`):** `core-api` checks its scoped-token
+- **Carve-out:** `core-api` checks its scoped-token
   chain before comparing the shared key (`Q/auth.go`). The storeless local mux
   has `ScopedTokenResolver: nil`, `BrowserSessionResolver: nil`, and
   `GovernanceAudit: nil`, so it performs no identity-store lookup and appends
@@ -82,10 +79,9 @@ locally inside `eshu-api` behind `ESHU_API_SURFACE_INVENTORY_COMPUTE`
      audit row; local lane serves locally with no audit row.
   2. Other identity-store error: core answers `401` + denial audit row; local
      lane serves locally.
-  3. Shared key also an issued scoped token (identity table, OIDC, or
-     `ESHU_SCOPED_TOKENS_FILE`): core serves as that scoped principal; local
+  3. Shared key also an issued scoped token (identity table, OIDC, or `ESHU_SCOPED_TOKENS_FILE`): core serves as that scoped principal; local
      lane serves as the shared principal (`coreserve.ContextWithSharedAuthContext`).
-- **Pre-live-enablement checks:** before enabling live, record on `#312` / `#69`:
+- **Pre-live-enablement checks:** before enabling live, record on /:
   owner acceptance of the carve-out; a read-only check that the shared key's
   token hash is absent from the identity token table and the shared key value
   is absent from `ESHU_SCOPED_TOKENS_FILE`; whether operators alert on
@@ -103,15 +99,14 @@ locally inside `eshu-api` behind `ESHU_API_SURFACE_INVENTORY_COMPUTE`
   trailing-slash `404`, and `/api/v0/` Sunset vs `/api/v1/` rewrite.
 - Boot carve-out characterization (`TestG2PureMuxDepsAndCarveOutCharacterization`)
   proves an erroring `ScopedTokenResolver` rejects the shared key with `401` on
-  `coreLike` while the local mux answers `200` on both `#312` and `#445`.
+  `coreLike` while the local mux answers `200` on both and.
 
-## Wire framing (`eshu-hq/eshu-api#716`, post-P8)
+## Wire framing (post-P8)
 
-Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes:
+Since ADR-0002 Phase P8 there is no relay leg on these routes:
 flag off fails closed with the locally written `503
 backend_unavailable` and flag on serves the locally written answer — both
-flag legs are local writes with no flush (OFF via `writeError` through
-`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's correlation ID — `X-Correlation-ID` or `X-Request-ID`, whitespace-trimmed (`api/auth.go` `CorrelationID`) — so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. HEAD is the exception: it carries neither `Transfer-Encoding` nor a body — `Content-Length` the buffered write produced at or below 2048 bytes, and neither `Content-Length` nor `Transfer-Encoding` above 2048 bytes (net/http never chunks a HEAD response). The
+flag legs are local writes with no flush (OFF via `writeError` through `writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's correlation ID — `X-Correlation-ID` or `X-Request-ID`, whitespace-trimmed (`api/auth.go` `CorrelationID`) — so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. HEAD is the exception: it carries neither `Transfer-Encoding` nor a body — `Content-Length` the buffered write produced at or below 2048 bytes, and neither `Content-Length` nor `Transfer-Encoding` above 2048 bytes (net/http never chunks a HEAD response). The
 shared fallback leg is pinned over real HTTP/1.1 by
 `TestDispatchFallbackFramingIsContentLength` (ordinary 503 with `Content-Length`, no transfer coding) and `TestDispatchFallbackFramingFollowsSizeRule` (2048 B carries `Content-Length`, larger bodies chunk); this lane's parity tests compare
 status, headers and body through a recorder, which is framing-neutral by

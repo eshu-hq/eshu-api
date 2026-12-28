@@ -3,9 +3,8 @@
 ## Purpose
 
 `totp` implements RFC 6238 Time-Based One-Time Passwords for Eshu's
-authenticator-app MFA factor (issue #4986). It is a small, dependency-free
-package: standard library only (`crypto/hmac`, `crypto/sha1`,
-`crypto/subtle`, `crypto/rand`), no database, HTTP, or storage concerns.
+authenticator-app MFA factor. It is a small, dependency-free
+package: standard library only (`crypto/hmac`, `crypto/sha1`, `crypto/subtle`, `crypto/rand`), no database, HTTP, or storage concerns.
 
 Before this package, Eshu's only MFA factor was recovery codes
 (`identity_mfa_recovery_codes`); there was no runtime TOTP verification.
@@ -22,7 +21,7 @@ build on.
   — checks `code` against a +/- `skewSteps` window of time steps around `t`,
   using `crypto/subtle.ConstantTimeCompare`. An empty code returns
   `false, nil`, never an error.
-- `GenerateSecret() ([]byte, error)` — a fresh 20-byte (HMAC-SHA1-sized)
+- `GenerateSecret ([]byte, error)` — a fresh 20-byte (HMAC-SHA1-sized)
   `crypto/rand` secret.
 - `ProvisioningURI(ProvisioningURIParams) (string, error)` — builds the
   `otpauth://totp/...` URI an authenticator app decodes from a QR code (the
@@ -31,13 +30,12 @@ build on.
   This package never renders a QR image; the console renders the QR
   client-side from this URI text.
 - `DefaultDigits` (6), `DefaultStep` (30s), `DefaultSkewSteps` (1) — the
-  approved production defaults (issue #4986 design).
+  approved production defaults (design).
 
 ## RFC conformance
 
 `totp_test.go` verifies `GenerateCode` against the literal RFC 6238
-Appendix B SHA1 test vectors (the RFC's own worked table, 8-digit
-truncation, secret `"12345678901234567890"`):
+Appendix B SHA1 test vectors (the RFC's own worked table, 8-digit truncation, secret `"12345678901234567890"`):
 
 | Unix time | Expected (8-digit) |
 | --- | --- |

@@ -3,7 +3,7 @@
 ## Purpose
 
 Holds the single implementation of the auth-family wiring shared by
-`cmd/core-api` and the `go/coreserve` module (`eshu-hq/eshu#11709`). It was
+`cmd/core-api` and the `go/coreserve` module. It was
 extracted from `cmd/core-api` so a second binary (`eshu-hq/eshu-api`) can
 mount the same authenticated routes without forking handlers.
 
@@ -34,11 +34,9 @@ It lives outside `internal/query` because
   scoped-token resolver chain plus the enforcement verdict. Wires
   `WithTelemetry(logger, deps.Instruments)` onto the Postgres identity resolver
   and threads `deps.HTTPClient` into `oidcbearer` when
-  `ESHU_AUTH_RESOURCE_URI` is configured (nil `HTTPClient` fails closed; never
-  falls back to `http.DefaultClient`).
+  `ESHU_AUTH_RESOURCE_URI` is configured (nil `HTTPClient` fails closed; never falls back to `http.DefaultClient`).
 - The Postgres local-identity adapter also implements
-  `local.ExternalIdentityProvisioner` (`adapters_identity_external.go`,
-  `eshu-hq/eshu#12783`): `EnsureExternalIdentityUser` maps a GitHub or OIDC
+  `local.ExternalIdentityProvisioner` (`adapters_identity_external.go`): `EnsureExternalIdentityUser` maps a GitHub or OIDC
   browser session's `SubjectClass` to a store source, refuses SAML and local
   classes before any write, forwards the session's server-resolved fields, and
   translates the store's `ErrExternalIdentityInactive` and
@@ -62,9 +60,8 @@ It lives outside `internal/query` because
 
 - Nil database: every handler is still built and nothing panics. The
   DB-backed routes fail closed at request time: the session and local-login
-  routes answer 503, and the setup routes (`/api/v0/auth/setup-state`,
-  `/api/v0/auth/setup/*`) answer 500, the same as `cmd/core-api` on main.
-- Unset DEK: `BuildWiring` succeeds in every mode with a nil keyring (eshu#11713) and
+  routes answer 503, and the setup routes (`/api/v0/auth/setup-state`, `/api/v0/auth/setup/*`) answer 500, the same as `cmd/core-api` on main.
+- Unset DEK: `BuildWiring` succeeds in every mode with a nil keyring and
   logs `auth.provider_config.keyring_unconfigured`, while `cmd/core-api`'s
   generated-mode seed with no existing identity and no
   ESHU_ADMIN_USERNAME/PASSWORD still requires a DEK at seed time so the
@@ -77,11 +74,9 @@ It lives outside `internal/query` because
   `local identity totp verification skipped; totp secret keyring not
   configured` warning per attempt; recovery-code login is unaffected.
   DB-backed OIDC/GitHub/SAML provider login cannot resolve sealed provider
-  secrets without the DEK and is disabled (one
-  `auth.<family>.db_providers.keyring_unconfigured` warning per wired login
-  path); env-file providers are unaffected.
+  secrets without the DEK and is disabled (one `auth.<family>.db_providers.keyring_unconfigured` warning per wired login path); env-file providers are unaffected.
 
-- SAML activation (#12774): `ESHU_AUTH_SAML_ENABLED=true` mounts the SAML
+- SAML activation: `ESHU_AUTH_SAML_ENABLED=true` mounts the SAML
   routes with DB-backed providers only (no `ESHU_SAML_PROVIDERS_JSON`);
   `false` disables SAML even when the JSON is set; an unparsable value fails
   startup; unset keeps the JSON-alone trigger. `ESHU_DEFAULT_TENANT_ID`
@@ -98,8 +93,7 @@ It lives outside `internal/query` because
   dial/SSRF policy, and core uses it exactly as given.
 - Nil `LoginHTTPClient`: OIDC and GitHub login are disabled when enabled —
   `BuildWiring` still succeeds, one operator Warn per family names the
-  disabled login (`auth.oidc.login_client_missing`,
-  `auth.github.login_client_missing`), and the login routes answer 503
+  disabled login (`auth.oidc.login_client_missing`, `auth.github.login_client_missing`), and the login routes answer 503
   while every other route keeps working. Core never falls back to
   `http.DefaultClient` for login, and each login connector also errors on
   a nil client before any secret read or network call. The host client

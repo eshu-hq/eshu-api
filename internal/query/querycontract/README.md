@@ -20,32 +20,31 @@ retain the full-summary port.
 This package owns query profiles, truth and error envelopes, freshness causes,
 HTTP response helpers, the shared capability registry, the graph/content read
 ports, and the scoped-token repository-access authorization seam
-(`RepositoryAccessFilter` and the SHAPE-A inline-map grant primitives in
-`repository_authz.go` / `infra_scope_grant.go`). It does not own routes,
+(`RepositoryAccessFilter` and the SHAPE-A inline-map grant primitives in `repository_authz.go` / `infra_scope_grant.go`). It does not own routes,
 handler orchestration, whole graph queries, or Postgres implementations. Those
 remain in the root query package or a family package.
 
 It also owns several handler seams promoted from root so a handler-family
-subpackage can call the same logic without an import cycle (#6060):
+subpackage can call the same logic without an import cycle:
 
 | Promoted seam | File here | What root keeps |
 | --- | --- | --- |
-| `#6408` projection-placeholder scrubber | moved to `entity/` (#6597) | `codequery` and `selector` call `entity.ClearResolvedEntityRepoProjectionPlaceholders` directly |
-| Visualization packet, builder and merge | moved to `visualization/` (#6597) | callers name `visualization.VisualizationPacket`, `visualization.NewVisualizationBuilder` and friends directly |
-| Entity-name search and resolution | moved to `entity/` (#6597) | callers name `entity.EntityNameSearch`, `entity.ResolveExactGraphEntityCandidates` and friends directly; root's #6060 aliases were deleted with the move |
+| projection-placeholder scrubber | moved to `entity/` | `codequery` and `selector` call `entity.ClearResolvedEntityRepoProjectionPlaceholders` directly |
+| Visualization packet, builder and merge | moved to `visualization/` | callers name `visualization.VisualizationPacket`, `visualization.NewVisualizationBuilder` and friends directly |
+| Entity-name search and resolution | moved to `entity/` | callers name `entity.EntityNameSearch`, `entity.ResolveExactGraphEntityCandidates` and friends directly; root's aliases were deleted with the move |
 | Content-index readiness | `content_index_readiness.go` | exported error alias, function forwarder |
-| Evidence-citation packet read models (#6642) | moved to `evidence/` (#6597) | callers name `evidence.EvidenceCitationHandle` and friends directly; root's unexported #6060 aliases were deleted with the move |
-| Language alias table and coverage maps | moved to `taxonomy/` (#6597) | callers name `taxonomy.CanonicalLanguage` and friends; `query/language` keeps unexported forwarders |
-| `ContentStore` read models (#6060) | `documentation_read_models.go`, plus the repository read models, summary loaders, and row projection in `repository/` (#6597) | 20 unexported type aliases in root, plus four exported ones (the repository ones now name the leaf) |
-| Documentation fact generation state (#7128) | `documentation_fact_generation.go` | pure mapping from a scope or generation row to a documentation facts page's binding, freshness, and empty reason; `ContentReader.documentationFactPageState` reads the row |
-| `AnswerMetadata` attach helper and the answer packet | moved to `answer/` (#6597) | callers name `answer.AttachAnswerMetadata`, `answer.NewAnswerPacket` and friends directly; root keeps the exported aliases in `answer_metadata_alias.go` and `ask_alias.go` that packages outside `go/internal/query` name; `AssertAnswerMetadata` pin in `impact/` test |
+| Evidence-citation packet read models | moved to `evidence/` | callers name `evidence.EvidenceCitationHandle` and friends directly; root's unexported aliases were deleted with the move |
+| Language alias table and coverage maps | moved to `taxonomy/` | callers name `taxonomy.CanonicalLanguage` and friends; `query/language` keeps unexported forwarders |
+| `ContentStore` read models | `documentation_read_models.go`, plus the repository read models, summary loaders, and row projection in `repository/` | 20 unexported type aliases in root, plus four exported ones (the repository ones now name the leaf) |
+| Documentation fact generation state | `documentation_fact_generation.go` | pure mapping from a scope or generation row to a documentation facts page's binding, freshness, and empty reason; `ContentReader.documentationFactPageState` reads the row |
+| `AnswerMetadata` attach helper and the answer packet | moved to `answer/` | callers name `answer.AttachAnswerMetadata`, `answer.NewAnswerPacket` and friends directly; root keeps the exported aliases in `answer_metadata_alias.go` and `ask_alias.go` that packages outside `go/internal/query` name; `AssertAnswerMetadata` pin in `impact/` test |
 | Edge-materialization coverage | `edge_materialization_coverage.go` | `impact/` callers and the root coverage test reference directly |
-| Evidence-boundary disclosures | moved to `evidence/` (#6597) | root's `evidence_boundaries.go` shim was deleted; callers name `evidence.AttachEvidenceBoundaries` directly |
-| Relationship-evidence authz predicates (#6642 evidence-leaf pre-slice) | `relationship_evidence_authz.go` | root keeps one unexported forwarder (`relationshipEvidenceRowWithinAccess` in `evidence.go`) for the handler and scoped tests; the catalog scope predicate and the drilldown 404-mask resolve through the contract functions directly |
+| Evidence-boundary disclosures | moved to `evidence/` | root's `evidence_boundaries.go` shim was deleted; callers name `evidence.AttachEvidenceBoundaries` directly |
+| Relationship-evidence authz predicates (evidence-leaf pre-slice) | `relationship_evidence_authz.go` | root keeps one unexported forwarder (`relationshipEvidenceRowWithinAccess` in `evidence.go`) for the handler and scoped tests; the catalog scope predicate and the drilldown 404-mask resolve through the contract functions directly |
 | Hostname environment inference | `hostname_environment.go` | root service-evidence callers reference directly |
 | Infra-label helpers | `infra_labels.go` | root infra-aggregate callers reference directly |
-| Dead-code contract types | moved to `code/` (#6597) | callers name `code.DeadCodeCandidateLabels`, `code.DeadCodeIncomingEdge`, `code.CrossRepoDeadCodeConsumerReads` and friends directly; nothing in this package referenced them, so no forwarder stayed behind |
-| K8s SELECTS matcher | moved to `kubernetes/` (#6597) | callers name `kubernetes.SelectMatch` and friends directly; the #6060 root wrappers were deleted with the move |
+| Dead-code contract types | moved to `code/` | callers name `code.DeadCodeCandidateLabels`, `code.DeadCodeIncomingEdge`, `code.CrossRepoDeadCodeConsumerReads` and friends directly; nothing in this package referenced them, so no forwarder stayed behind |
+| K8s SELECTS matcher | moved to `kubernetes/` | callers name `kubernetes.SelectMatch` and friends directly; the root wrappers were deleted with the move |
 | Story-collection helpers | `story_collection_helpers.go` | root and `impact/` callers reference directly |
 | Story-row helpers | `story_row_helpers.go` | root and `impact/` callers reference directly, including `CapMapRows` |
 | Scoped workload grant decision | `workload_grant.go` | `entity` and `deployment` callers reference directly |
@@ -76,14 +75,12 @@ with its own `MATCH`/`RETURN` and result shape, still does not belong here.
 `workload_grant.go`'s `WorkloadGrantAdmitted` is the one exception to "emits a
 Cypher fragment": it is a pure Go decision over rows a caller already fetched
 (a workload's `repo_id` plus its DEFINES-linked repository ids), not predicate
-text. NornicDB (grant decisions for the `entity` and `deployment` Workload
-lookups) is made in Go for this reason: a multi-line
-`AND ( ... OR EXISTS {...} )` scoped WHERE group is unreliable on the pinned
+text. NornicDB (grant decisions for the `entity` and `deployment` Workload lookups) is made in Go for this reason: a multi-line
+`AND (... OR EXISTS {...})` scoped WHERE group is unreliable on the pinned
 v1.3.3 image -- it can drop the whole WHERE, including an unrelated id/name
 anchor on the same MATCH -- so the grant moved out of the query text entirely
-(#6786). The retired `ScopedWorkloadWhereClause` predicate is gone; the
-single-line `IN`-disjunction `WorkloadScopePredicate` (`infra_scope_grant.go`,
-SHAPE-A) is unaffected and still belongs here as a fragment emitter.
+. The retired `ScopedWorkloadWhereClause` predicate is gone; the
+single-line `IN`-disjunction `WorkloadScopePredicate` (`infra_scope_grant.go`, SHAPE-A) is unaffected and still belongs here as a fragment emitter.
 
 `WorkloadSelectorCandidateBound`, `ErrWorkloadSelectorCandidatesExceedBound`,
 and `WriteWorkloadSelectorOverflow` live beside it so the `entity` and
@@ -106,33 +103,26 @@ for a malformed value. `WriteJSON` does not.
 
 ## Dependencies
 
-The package uses only the Go standard library (zero direct third-party or
-`go.opentelemetry.io/otel` imports) plus nine internal packages:
-`internal/scope` (for the `scope.CollectorKind` carried by
-`CollectorListReadinessStore`), `internal/environment`
+The package uses only the Go standard library (zero direct third-party or `go.opentelemetry.io/otel` imports) plus nine internal packages:
+`internal/scope` (for the `scope.CollectorKind` carried by `CollectorListReadinessStore`), `internal/environment`
 (`hostname_environment.go`), `internal/recovery` (`async_panic.go`),
 `internal/query/querycontract/rowvalue` (leaf row-value decoders),
-`internal/query/auth` (`AuthContext` for `RepositoryAccessFilterFromContext`
-and `auth.AllowsPermissionFeature` for `RequirePermissionFeature`),
-`internal/storage/postgres/db` (for reader-fence and snapshot-export
-sentinels), and `internal/storage/cypher`,
+`internal/query/auth` (`AuthContext` for `RepositoryAccessFilterFromContext` and `auth.AllowsPermissionFeature` for `RequirePermissionFeature`),
+`internal/storage/postgres/db` (for reader-fence and snapshot-export sentinels), and `internal/storage/cypher`,
 `internal/storage/cypher/canonical/flux`, and
-`internal/storage/cypher/edge/writer` (for `edge_materialization_coverage.go`
-and `edge_source_lineage.go`). `internal/storage/cypher` is not a leaf: it
-still pulls `internal/graph`, `internal/projector` (`canonical`, `decode`,
-`failure`), `internal/reducer`, and `internal/telemetry` — and therefore
+`internal/storage/cypher/edge/writer` (for `edge_materialization_coverage.go` and `edge_source_lineage.go`). `internal/storage/cypher` is not a leaf: it
+still pulls `internal/graph`, `internal/projector` (`canonical`, `decode`, `failure`), `internal/reducer`, and `internal/telemetry` — and therefore
 OpenTelemetry — into this package's transitive build closure, an edge that
-predates #6642. None of these edges creates a cycle. This is also why
+predates. None of these edges creates a cycle. This is also why
 `unauthorizedResponse`/`writePermissionDeniedEnvelope` moved here instead of
-into `auth` for #6642: `auth` cannot import this package back (a cycle), so the
+into `auth` for: `auth` cannot import this package back (a cycle), so the
 response-writing side of the auth seam lives on this side of the one-way edge.
 `GraphQuery` and `ContentStore` are consumer-owned ports; concrete adapters
 remain outside this package.
 
 A new import here is a contract change, not a detail. `querycontract` carries
 no direct OpenTelemetry or runtime-tracer dependency and keeps span creation
-and span marking in `internal/query/tracing` (`StartHandlerSpanWith` and
-`tracing.WriteGraphReadError` live there rather than here, #12136), even though
+and span marking in `internal/query/tracing` (`StartHandlerSpanWith` and `tracing.WriteGraphReadError` live there rather than here), even though
 the pre-existing `internal/storage/cypher` edge still pulls OpenTelemetry into
 the transitive build closure.
 
@@ -147,12 +137,12 @@ adapters retain their existing telemetry.
 
 ## Performance
 
-The row-value decoders no longer live here. #6597 moved them down into the
+The row-value decoders no longer live here. moved them down into the
 `querycontract/rowvalue` leaf, and this package kept `StringVal`, `BoolVal`,
 `IntVal`, `StringSliceVal` and `FloatVal` as forwarders so its callers compile
 unchanged. That put a *second* forwarding wrapper in front of five functions the
 query read paths call constantly: a root call site now reads
-`query.X -> querycontract.X -> rowvalue.X`, where before #6597 it stopped at
+`query.X -> querycontract.X -> rowvalue.X`, where before it stopped at
 `querycontract.X`. `FloatVal` has no exported root wrapper; root reaches it
 through two unexported ones, `floatVal` in `compare/handler.go` and
 `relationshipFloatVal` in `repository_compat.go`, so its chain is the same three
@@ -189,8 +179,7 @@ The `-m` run reports `inlining call to rowvalue.BoolVal` at
 `inlining call to querycontract.BoolVal` at `neo4j.go:109:30`, `IntVal` at
 `neo4j.go:114:29`, `StringSliceVal` at `neo4j.go:119:37` and `FloatVal` at
 `compare/handler.go` and `repository_compat.go:32:31` — the old hop; then the
-root wrapper itself at each caller (16 sites for `BoolVal`, 43 for `IntVal`, 42
-for `StringSliceVal`, 10 for `floatVal` and 1 for `relationshipFloatVal`). A
+root wrapper itself at each caller (16 sites for `BoolVal`, 43 for `IntVal`, 42 for `StringSliceVal`, 10 for `floatVal` and 1 for `relationshipFloatVal`). A
 decode site for those four emits the same code it did before the move.
 
 Every call-site count in this section is bound to the head that measured it and
@@ -199,7 +188,7 @@ to the two packages that command builds. They fell when this branch rebased onto
 `querycontract.StringVal` from 323 to 214, `BoolVal` from 21 to 16, `IntVal`
 from 52 to 43, `StringSliceVal` from 60 to 42, `floatVal` from 12 to 10 and
 `relationshipFloatVal` from 2 to 1, and the whole `-m` run from 25702 lines to
-20134. No caller was deleted: #6060 moved those families out of root into their
+20134. No caller was deleted: moved those families out of root into their
 own subpackages, which the documented command does not build. Every cost in the
 table above -- what the no-regression argument actually rests on -- is unchanged.
 
@@ -216,10 +205,7 @@ and a rewrite of the file's header comment block. Both are comments and a
 package clause -- **no statement or expression changed**, which is the property
 this argument needs, because gc computes inline cost from the function body. The
 identical body cost 95 and was equally uninlinable when it lived in this
-package. (The 62% and the second hunk are lower than a bare move would give
-because the fix commits rewrote that header comment; the filename differs from
-the old text because #6597's own rename commit moved `rowvalue.go` to
-`decode.go` for naming rule 2.) What #6597 added is the `querycontract.StringVal`
+package. (The 62% and the second hunk are lower than a bare move would give because the fix commits rewrote that header comment; the filename differs from the old text because own rename commit moved `rowvalue.go` to `decode.go` for naming rule 2.) What added is the `querycontract.StringVal`
 forwarder, and that one *does* inline (cost 62), as does the root wrapper at
 `neo4j.go:103` (cost 67): `inlining call to StringVal` fires at 282 sites and
 `inlining call to querycontract.StringVal` at 214. Before and after, a caller
@@ -231,7 +217,7 @@ inlining and add a real frame. The other root wrappers have 13 to 37 points of
 room, `StringVal`'s at `neo4j.go:103` being the next tightest.
 
 No benchmark is cited because there is no runtime delta to measure: the two
-forwarder hops that #6597 and #6060 added disappear at compile time, and the
+forwarder hops that and added disappear at compile time, and the
 one frame that survives survived before them.
 
 ## Collector-list readiness
@@ -271,7 +257,7 @@ truth envelope, and an unknown required profile still defaults to
 incomplete, duplicated, or unknown entry fails closed instead of returning a
 partial inventory.
 
-`source_cache_clip.go` owns the read-time `source_cache` clip (#7171):
+`source_cache_clip.go` owns the read-time `source_cache` clip:
 `BoundedSourceCache`, `ClipRowSourceCache`/`ClipRowsSourceCache`, and
 `AddSourceCacheClipMarkers` cut a row body to `SourceCacheClipBytes` (4,096)
 without splitting a UTF-8 code point and mark it with `source_cache_clipped`,
@@ -280,16 +266,14 @@ markers `source_cache_clip_bytes` and `source_cache_clipped_rows`. It is a
 re-implementation of `content/shape`'s write-time `truncateUTF8ByBytes` because
 `query` does not import collector-side packages; keep the two cut rules equal.
 The markers are deliberately not the write-time `metadata.source_cache_truncated`
-family. The same file owns the read-time docstring clip (#7234):
-`ClipRowsDocstring` cuts `metadata.docstring` (on a copy of the map, because the
-store may share it) to `DocstringClipBytes` (512), marks the row with `docstring_clipped`,
+family. The same file owns the read-time docstring clip:
+`ClipRowsDocstring` cuts `metadata.docstring` (on a copy of the map, because the store may share it) to `DocstringClipBytes` (512), marks the row with `docstring_clipped`,
 `docstring_clip_bytes`, and `docstring_total_bytes`, and calls the optional
 `rederive` callback once per clipped row so the fields derived from the
 docstring (`entitysemantics.ReattachSemanticSummary`) echo the clipped value;
 `AddDocstringClipMarkers` writes `docstring_clip_bytes` and
 `docstring_clipped_rows` on the response. Callers clip after the page is trimmed to its limit and after any hybrid
-re-rank, which reads the full body. The dead-code scan and investigation (all three
-buckets) and the complexity list clip the same way; the single-entity complexity
+re-rank, which reads the full body. The dead-code scan and investigation (all three buckets) and the complexity list clip the same way; the single-entity complexity
 lookup returns one row and does not. `EntityContentSearchRow` shapes the
 `search_entity_content` row map and adds `source_handle`.
 
@@ -297,18 +281,17 @@ lookup returns one row and does not. `EntityContentSearchRow` shapes the
 from the bounded context, not only from the error. Once that context's
 deadline has expired, a Neo4j driver read can fail with a `ConnectivityError`
 ("Timeout while reading from connection") that does not wrap
-`context.DeadlineExceeded` (#7353). The production `Neo4jReader` already checks
+`context.DeadlineExceeded`. The production `Neo4jReader` already checks
 the context first and returns a deadline error, so this is hardening: a reader
 that bypasses it (the entity live-test reader did) otherwise turned that
 timeout into a generic 500 through an `errors.Is` check on the error alone.
-Call it with the context the reads ran under (the one
-`WithBoundedGraphReadDeadline` returned) before `WriteGraphReadError`. A
+Call it with the context the reads ran under (the one `WithBoundedGraphReadDeadline` returned) before `WriteGraphReadError`. A
 canceled context and a live-context error keep their own mapping, and an error
 that already carries `ErrGraphUnavailable` stays a 503, so the handler's
 `failure_class` log and its response agree.
 
 `ErrIdentityStoreUnavailable`, `IdentityStoreUnavailableEnvelope`, and
-`WriteIdentityStoreUnavailable` are the auth-side sibling (#7586): a credential
+`WriteIdentityStoreUnavailable` are the auth-side sibling: a credential
 the identity store could not evaluate answers the same retryable `503`
 `backend_unavailable` with `Retry-After`, the fixed
 `identity store temporarily unavailable; retry shortly` message, and no
@@ -320,27 +303,24 @@ PostgreSQL reader that was stale (`db.ErrReaderStale`) or whose connection
 acquisition (pool wait or dial) or identity check timed out inside the replay
 window (`db.ErrReaderUnavailable` joined with `context.DeadlineExceeded`) to `503`
 `backend_unavailable` with the fixed `ErrReaderRetryable` message and
-`error.details.retry_after_seconds` (#7523). The check runs before the deadline
+`error.details.retry_after_seconds`. The check runs before the deadline
 sentinel because the stale verdict wraps `context.DeadlineExceeded`, and
 `ClassifyBoundedGraphReadError` leaves such an error untouched. A reader
-failure that is not a timeout (authentication, TLS, connection refused,
-permission denied, client cancel) also carries `db.ErrReaderUnavailable` but is
+failure that is not a timeout (authentication, TLS, connection refused, permission denied, client cancel) also carries `db.ErrReaderUnavailable` but is
 not transient, so it is not claimed and falls to the caller's own failure
 step. A permanent failure answers that step's 500. A client cancel is not
 retryable either: routes that end in `tracing.WriteServerFailure` or
 `tracing.ServerFailureEnvelope` answer `StatusClientClosedRequest` (499) with
 no span error. The query guard tests reject a direct 500 write that skips them
-when they can resolve the writer (#7674).
-Each mapped verdict carries its own retryable marker (#7536): only graph
+when they can resolve the writer.
+Each mapped verdict carries its own retryable marker: only graph
 unavailable, the stale or timed-out reader, and the identity-store `503` above
 are marked, never a verdict merely because its status is `503`. `GraphReadErrorEnvelope` copies the marker onto the
 envelope as an unexported flag, and
-`WriteErrorEnvelope` sets `Retry-After` (`BackendUnavailableRetryAfterSeconds`,
-a fixed constant, no clock read) only for a marked envelope, so every seam that
+`WriteErrorEnvelope` sets `Retry-After` (`BackendUnavailableRetryAfterSeconds`, a fixed constant, no clock read) only for a marked envelope, so every seam that
 writes an envelope from `GraphReadErrorEnvelope` keeps the header.
 `ErrorEnvelope.Retryable` exposes the marker read-only, for a route that writes
-the verdict in its own body shape and sets the same header itself (semantic
-search, #7674). A `503`
+the verdict in its own body shape and sets the same header itself (semantic search). A `503`
 `backend_unavailable` built by hand, such as an unconfigured graph backend, is
 permanent and carries no `Retry-After`. Handlers that write a store
 error as a 500 must call `WriteGraphReadError` first for this contract to apply.
@@ -357,8 +337,8 @@ when converting it into matcher input.
 
 ## Verification
 
-From `go/`, run `go test ./internal/query/... -count=1`, `go build ./...`, and
-`go vet ./...`. From the repository root, run
+From `go/`, run `go test./internal/query/... -count=1`, `go build./...`, and
+`go vet./...`. From the repository root, run
 `scripts/verify-package-docs.sh` and the B-7 golden-corpus proof selected by
 the parent package instructions.
 

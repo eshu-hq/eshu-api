@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The graph half of `testutil`, nested under it for #6642: the graph-read
+The graph half of `testutil`, nested under it for: the graph-read
 test doubles and the NornicDB Cypher-shape guards. See `doc.go` for the
 godoc contract and `../README.md` for the consumer counts and split history
 that stay with the parent.
@@ -21,8 +21,7 @@ See `doc.go` for the godoc contract.
   handlers depend on. Dispatches on query text: incoming-edge traversals go to
   `RunIncomingFn`, the dead-code scanner's paged candidate probe is answered
   with no rows, everything else goes to `RunFn`. The zero value is usable.
-- `FakeGraphReaderWithSingle` — the same port with plain dispatch (`RunFn` /
-  `RunSingleFn`, no query-text routing). Do not repoint its users at
+- `FakeGraphReaderWithSingle` — the same port with plain dispatch (`RunFn` / `RunSingleFn`, no query-text routing). Do not repoint its users at
   `FakeGraphReader`; the routing would silently change what they assert.
 - `FakeRepoGraphReader` — a graph-read double for `getRepositoryContext`
   tests. Dispatches on the longest matching Cypher fragment in `RunByMatch` /
@@ -34,13 +33,12 @@ See `doc.go` for the godoc contract.
   tests, deliberately without the single-entry fallback. See "Two near-duplicate
   fakes, not one type" below before touching either.
 - `AssertCypherHasNoBrokenAndOr` (X4) and `AssertCypherHasNoIgnoredLabelPredicate`
-  (X11) — the #6786 NornicDB v1.3.3 Cypher-shape guards; see `doc.go`.
+  (X11) — the NornicDB v1.3.3 Cypher-shape guards; see `doc.go`.
 
 ### FakeGraphReader's dispatch, and why its fields are exported
 
 `FakeGraphReader`'s `Run` routes through an unexported `rows` helper, and its
-`RunSingle` falls back to that same helper rather than calling `Run` (it still
-prefers `RunSingleFn` when one is set). `FakeRepoGraphReader` and
+`RunSingle` falls back to that same helper rather than calling `Run` (it still prefers `RunSingleFn` when one is set). `FakeRepoGraphReader` and
 `FakeWorkloadGraphReader` reach the same end differently, by inlining their
 dispatch in each method; neither has a `rows` helper. What matters is the
 result, not the shape: the package stays free of any `Run`/`RunSingle`
@@ -73,14 +71,13 @@ read as corroboration and are not.
 
 Failure counts are top-level test functions; run totals are `=== RUN` lines
 pinned to a named `origin/main` commit. Re-measure with a full
-`go test ./internal/query/`, never `-run`.
+`go test./internal/query/`, never `-run`.
 
 ### Two near-duplicate fakes, not one type
 
 `FakeRepoGraphReader` and `FakeWorkloadGraphReader` were promoted the same
 way, from `repository_context_test.go` and `workload_context_test.go`. Root
-keeps the same kind of unexported adapter (`fakeRepoGraphReader`,
-`fakeWorkloadGraphReader`) for each. Only the file that used to declare each
+keeps the same kind of unexported adapter (`fakeRepoGraphReader`, `fakeWorkloadGraphReader`) for each. Only the file that used to declare each
 fake changed; the other 42 and 29 consuming test files are untouched.
 
 Both counts are measured on `.go` files only, and with the `{` of a composite

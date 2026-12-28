@@ -1,8 +1,8 @@
 # ImpactReadAdmission v0 (core pin record)
 
-Refs eshu-hq/eshu#9669. W5c-e 14-read core pin, per the supplemental
-arbiter ruling on eshu-hq/eshu-api#97. Minted core-side at `76240fda9f`
-(merge of `eshu-hq/eshu#10705`); the satellite records this pin here. A
+. W5c-e 14-read core pin, per the supplemental
+review on. Minted core-side at `76240fda9f`
+; the satellite records this pin here. A
 satellite PR consuming an unminted pin is invalid. The mint-diff CONFIRM
 precedes satellite termination of the impact legs.
 
@@ -42,8 +42,7 @@ shape the handlers may call through.
 Enforcement (all in go/internal/query/impact, plus the query-level mirror):
 
 - `read_admission_contract_test.go` — frozen method-set test plus
-  version pin (`TestImpactReadAdmissionContractIsVersioned` — exactly 14
-  methods), the satisfiability witness, the seeded re-signed rejection,
+  version pin (`TestImpactReadAdmissionContractIsVersioned` — exactly 14 methods), the satisfiability witness, the seeded re-signed rejection,
   and the widening-is-caught proof.
 - `read_admission_wire_shapes_test.go` — the pin-satisfying canned store
   proves a satellite can consume the pin using only the pin plus the
@@ -55,14 +54,12 @@ Enforcement (all in go/internal/query/impact, plus the query-level mirror):
 
 In scope — the 13 W5 impact POSTs (W5c-e):
 
-- `POST /api/v0/impact/trace-deployment-chain` (dual-pin: TraceContext
-  leg rides EntityReadAdmission alongside this pin)
+- `POST /api/v0/impact/trace-deployment-chain` (dual-pin: TraceContext leg rides EntityReadAdmission alongside this pin)
 - `POST /api/v0/impact/blast-radius`
 - `POST /api/v0/impact/change-surface`
 - `POST /api/v0/impact/change-surface/investigate`
 - `POST /api/v0/impact/contracts`
-- `POST /api/v0/impact/deployment-config-influence` (dual-pin:
-  TraceContext leg rides EntityReadAdmission alongside this pin)
+- `POST /api/v0/impact/deployment-config-influence` (dual-pin: TraceContext leg rides EntityReadAdmission alongside this pin)
 - `POST /api/v0/impact/trace-exposure-path`
 - `POST /api/v0/impact/pre-change`
 - `POST /api/v0/impact/developer-change-plan`
@@ -77,8 +74,7 @@ scan, symbol, rehydration, candidate, and reference legs; the
 code-topic investigation serves the change-surface root adapter; the
 live pair and the ECS read serve the deployment-evidence legs. The
 trace-context enrichment leg is NOT served here: it requires
-EntityReadAdmission alongside this pin by explicit dual-pin cite (see
-contracts/entity-read-admission.md); silent reliance is forbidden and
+EntityReadAdmission alongside this pin by explicit dual-pin cite (see contracts/entity-read-admission.md); silent reliance is forbidden and
 this cite is the reliance. No other route may cite this pin as
 coverage; citing Entity, CodeGraph, IaC, or CoreReadContractsVersion
 here is void.
@@ -91,16 +87,12 @@ here is void.
   reads. The topic search the code-surface leg exercises IS frozen here
   (InvestigateCodeTopic); the service-story closure the trace leg pulls
   IS frozen in the cited Entity pin.
-- `PathProbeBackend` methods (ResolveAnchor, ResolveAnchorCandidates,
-  TraceHops, DependencyHops, PathHasNodes, PathNodes,
-  ResourceInvestigationHops): the production prober decodes raw driver
+- `PathProbeBackend` methods (ResolveAnchor, ResolveAnchorCandidates, TraceHops, DependencyHops, PathHasNodes, PathNodes, ResourceInvestigationHops): the production prober decodes raw driver
   values and only the query root may import the driver; the anchor
   resolutions read through the passed GraphQuery, already frozen here as
   Run and RunSingle.
 - Every other ContentStore method: no W5 impact path calls them. The
-  enrichment tail reads that fire on the trace leg (evidence files,
-  framework routes, consumer search, artifact hydration, read-model
-  facets) ride the cited Entity pin, not this one.
+  enrichment tail reads that fire on the trace leg (evidence files, framework routes, consumer search, artifact hydration, read-model facets) ride the cited Entity pin, not this one.
 - `MatchRepositories` and `ListRepositories`: the impact selector legs
   never resolve a repository catalog entry, so there is no catalog
   shape to freeze here.
@@ -115,6 +107,6 @@ Depend on the shape, not a constructor: serve the impact reads through
 the existing graph reader, content reader, code-topic investigator,
 and live/ECS stores, the same backends `cmd/api` wiring builds today.
 A satellite PR consuming this pin for any other backend pairing is
-invalid without arbiter review. Rollback: revert this pin. The seam is
+invalid without review. Rollback: revert this pin. The seam is
 unwired — no handler, route, or caller depends on it yet — so rollback
 moves no traffic and changes no data.

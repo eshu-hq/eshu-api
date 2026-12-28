@@ -23,12 +23,11 @@ concern, or the package-registry family's own dependency reads
   never link root.
 - `handler_tracing.go` — this package's handler span seam.
 - retired evidence record — the route's query-shape contract and measured
-  proof (#1646), moved here from the query root with the handler.
+  proof, moved here from the query root with the handler.
 
 ## Dependencies
 
-`internal/query/querycontract` (profiles, response writers, row decoders,
-truth envelope), `internal/query/tracing` (handler span), and
+`internal/query/querycontract` (profiles, response writers, row decoders, truth envelope), `internal/query/tracing` (handler span), and
 `internal/telemetry` (span name and instruments).
 
 ## Telemetry
@@ -38,7 +37,7 @@ truth envelope), `internal/query/tracing` (handler span), and
 - `DependencyListDuration` histogram and `DependencyListErrors` counter, both
   tagged with `direction`.
 
-Unchanged by the #6642 move: same span name, same tracer (`tracing.HandlerTracer`),
+Unchanged by the move: same span name, same tracer (`tracing.HandlerTracer`),
 same instruments and attributes.
 
 ## Gotchas / invariants
@@ -48,24 +47,23 @@ same instruments and attributes.
 - The queryplan manifest pins `listDependencies` by source hash
   (`QP-SC-DEPS`); any body edit re-pins it.
 
-## Move evidence (#6642)
+## Move evidence
 
 `dependencies.go`, `dependencies_cypher.go` and `dependencies_test.go` moved
 here as `handler.go`, `cypher.go` and `handler_test.go` (`git mv`). Exported
 names dropped the package-name stutter: `DependenciesHandler` -> `Handler`,
 `DependencyRow` -> `Row`. Root identifiers the handler called
-(`QueryParam`, `WriteError`, `StringVal`, `BuildTruthEnvelope`, ...) were thin
+(`QueryParam`, `WriteError`, `StringVal`, `BuildTruthEnvelope`,...) were thin
 forwarders onto `querycontract`, so the handler now calls `querycontract`
 directly and behaves the same. The `dependencies.list` row moved out of the
-capability matrix literal into `Support()` with identical values, so the
+capability matrix literal into `Support` with identical values, so the
 family's own tests can register it without a copy.
 
-## Failed reads (#7674)
+## Failed reads
 
 A failed graph read on `GET /api/v0/dependencies` answers the fixed
 `dependency graph read failed`, never the backend error text.
-`querycontract.WriteGraphReadError` runs first (fence or graph-availability
-verdicts answer 503/504), then `tracing.WriteServerFailure`: `500` with the
+`querycontract.WriteGraphReadError` runs first (fence or graph-availability verdicts answer 503/504), then `tracing.WriteServerFailure`: `500` with the
 error on the handler span, or `499` when the caller canceled the request.
 The `listDependencies` source digest in `query-source-coverage.yaml` was
 re-pinned for this body edit; its Cypher is unchanged.

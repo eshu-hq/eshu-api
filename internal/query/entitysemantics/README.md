@@ -18,9 +18,9 @@ that several query families need without inheriting a runtime.
 Family-specific response models do not belong there, and prose rendering is exactly that — it
 decides how one family's answers read, not what any family's contract is.
 
-This code was briefly placed in `querycontract` during #6060 and moved here
+This code was briefly placed in `querycontract` during and moved here
 once that boundary was checked against the rule. `querycontract` is also
-already above the 40-file directory cap under an exemption tracked by #6597,
+already above the 40-file directory cap under an exemption tracked by,
 so growing it with family shaping made a known problem worse.
 
 `codeshaping` is the same shape one family over, and is the precedent this

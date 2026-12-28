@@ -1,16 +1,12 @@
 # Code-flow read admission contract
 
-Versioned admission-contract port for the Code-flow 4 reads (`POST
-/api/v0/code/flow/cfg-summary`, `/pdg-summary`, `/reaching-def`,
-`/taint-path`) (Refs `eshu-hq/eshu#9669`, W6a; satellite
-`eshu-hq/eshu-api#98`). Canonical reads persist through explicit
+Versioned admission-contract port for the Code-flow 4 reads (`POST /api/v0/code/flow/cfg-summary`, `/pdg-summary`, `/reaching-def`, `/taint-path`) (W6a; satellite). Canonical reads persist through explicit
 core-owned admission contracts: `eshu-api` keeps the HTTP shape and
 calls this versioned port, which the core-owned Postgres code-flow
 store satisfies. `eshu-api` never takes a direct store handle or SQL; it supplies only a least-privilege pool to the coreserve reader constructor.
 
-This is the W6a pin the arbiter W-wave ruling approves
-(APPROVED-WITH-CONDITIONS, `eshu-hq/eshu#10552` at core
-`e504e328a7`): the Code-flow 4 admit only through the narrow
+This is the W6a pin the reviewer W-wave ruling approves
+(APPROVED-WITH-CONDITIONS, at core `e504e328a7`): the Code-flow 4 admit only through the narrow
 Code-flow-scoped port, never through a shared or blanket port. The
 pin re-declares the single mirrored signature in this Code-flow-scoped
 shape instead of embedding or aliasing the staying port, so no other
@@ -29,8 +25,7 @@ type CodeFlowReadAdmission interface {
 The version line, the interface, the one-directional compile-time
 mirror assertion (`var _ CodeFlowReadAdmission =
 CodeFlowStore(nil)` against the staying handler-facing port), and the
-surrounding contract comment (narrow by construction, explicitly OUT,
-rollback) are vendored verbatim in
+surrounding contract comment (narrow by construction, explicitly OUT, rollback) are vendored verbatim in
 `contracts/upstream/code-flow-read-wire-shapes.txt`. The frozen method
 set is `frozenCodeFlowReadAdmission` in
 `contracts/upstream/code_flow_read_admission_contract_test.go`
@@ -71,8 +66,7 @@ ledger, stored-summary, or snapshot surface exists on this family
 
 ## Relay posture
 
-The Code-flow 4 terminate in this W6a lane (see
-`contracts/code-flow-termination.md`): shared-key callers terminate on
+The Code-flow 4 terminate in this W6a lane (see `contracts/code-flow-termination.md`): shared-key callers terminate on
 the native lane ahead of the generic proxy with byte parity to the
 relay, while scoped-token, OIDC-bearer, and browser-session classes
 relay explicitly until D8-grade parity. The pin was recorded here
@@ -84,5 +78,4 @@ unminted one.
 `TestCodeFlowReadAdmissionContractIsVersioned` (vendored verbatim)
 pins the version and the frozen method set. A renamed, added,
 removed, or re-signed method fails the frozen test until the list is
-deliberately updated; the version bumps alongside (manually — the
-bump is convention, the frozen list is the enforcement).
+deliberately updated; the version bumps alongside (manually — the bump is convention, the frozen list is the enforcement).

@@ -41,7 +41,7 @@ marker. The top-level `authorization` block carries the built-in role and
 data-class catalog. Planned families may exist before their runtime routes land;
 live capability rows must match a permission family before the generator passes.
 Each family default role must also explicitly grant the family action with the
-family data classes and scope levels, so role tables cannot drift away from
+family data classes and scope levels, so role tables cannot drift away
 advertised defaults.
 
 Each profile also carries the matrix-declared `p95_latency_ms` and
@@ -55,7 +55,7 @@ handle, and retry/dead-letter invariants.
 `convertVerification` (in `matrix.go`) only accepts `go_test`,
 `integration_test`, `compose_e2e`, and `remote_validation` as verification
 kinds; an unrecognized key is a hard `LoadMatrix` error, not a silently
-accepted proof signal (#5407, PR 2 of #5336).
+accepted proof signal.
 
 `CheckRemoteValidationArtifacts` (in `remote_validation.go`) closes the
 second half of that finding: every production-supported `remote_validation`
@@ -66,7 +66,7 @@ date, permitted committed source, exact command with direct exit capture,
 captured exit `0`, and a capability-specific assertion for every row sharing
 the slug. A placeholder or lower-tier `go_test` record fails.
 
-`BuildRemoteValidationInventory` derives the expected slug-to-row mapping from
+`BuildRemoteValidationInventory` derives the expected slug-to-row mapping
 the matrix. `scripts/generate-remote-validation-inventory.sh` writes the
 deterministic `specs/remote-validation-inventory.generated.json`; the
 check fails if it drifts. The generator never creates measurement data.
@@ -78,14 +78,13 @@ it (an absent, duplicate, or malformed directive fails closed), and
 exceeds the ceiling — so the set may shrink but never grow, blocking a new
 unverified `production:supported` row from being appended and regenerated in.
 `RenderRemoteValidationBaseline` ratchets the ceiling down on burn-down and
-never raises it. Regenerate the baseline (after committing real evidence,
-which shrinks it) with:
+never raises it. Regenerate the baseline (after committing real evidence, which shrinks it) with:
 
 ```bash
 bash scripts/verify-remote-validation-artifacts.sh -update
 ```
 
-`bash scripts/verify-remote-validation-artifacts.sh` runs the check; see
+`bash scripts/verify-remote-validation-artifacts.sh` runs the check;
 [CI Gates Reference](../../../docs/public/reference/ci-gates.md) for the
 `remote-validation-artifacts` gate entry.
 
@@ -104,7 +103,7 @@ override requires a reason. Entries record both effective and derived maturity.
 [issue=<n>] -->` markers and `CheckDocFreshness` flags any marker that names an
 unknown capability, uses an invalid state, or contradicts the catalog maturity.
 The marker is an HTML comment, so it is invisible in rendered docs. Run it with
-`go run ./cmd/capability-inventory -mode docs`. See
+`go run./cmd/capability-inventory -mode docs`.
 [Capability Catalog](../../../docs/public/reference/capability-catalog.md).
 
 ## Product claim ledger
@@ -117,7 +116,7 @@ line, a whole-line quote, capability ids and maturity, owner packages,
 implementation paths, API/MCP/console surfaces, deterministic evidence source,
 semantic-output posture, proof command or artifact, generated surface-count
 expectations, catalog proof-signal references, and issue state for partial or
-gated claims. The check is part of
+gated claims. The check is
 `capability-inventory -mode docs`, so README and public docs cannot drift into
 broader product claims without a matching proof ledger update.
 
@@ -160,21 +159,18 @@ fleet — and so a new surface cannot silently bypass the catalog.
 | `reducer_domain` | reducer domains | `reducer.AllDomains` |
 | `api_route` | HTTP API routes | `query.OpenAPISpec` method+path operations |
 | `mcp_tool` | MCP tools | `mcp.ReadOnlyTools` |
-| `console_page` | console pages | `<Route>` elements in `apps/console/src/App.tsx` and `appRoutes.tsx` whose page is imported, or declared with `lazy()` in `appLazyPages.ts`, from `./pages/*` |
+| `console_page` | console pages | `<Route>` elements in `apps/console/src/App.tsx` and `appRoutes.tsx` whose page is imported, or declared with `lazy` in `appLazyPages.ts`, from `./pages/*` |
 
-`BuildSurfaceInventory(live, overlay)` merges the live surfaces (injected as
-`LiveSurfaces` so the package stays dependency-light) with the editorial overlay
+`BuildSurfaceInventory(live, overlay)` merges the live surfaces (injected as `LiveSurfaces` so the package stays dependency-light) with the editorial overlay
 (`specs/surface-inventory.v1.yaml`) into a `SurfaceInventory` plus `Finding`s.
 Each `SurfaceRecord` carries a `ReadinessLane` — `implemented`, `partial`,
 `gated`, `foundation_only`, `fixture_only`, `research_only`, `not_implemented`,
 or `unsupported`. Only `implemented` asserts production readiness, so
 `ReadinessLane.RequiresPromotionProof` is true only for it. Non-collector
-categories default to `implemented` (they exist because they are built and
-served); collectors have no default and must be classified in the overlay.
+categories default to `implemented` (they exist because they are built and served); collectors have no default and must be classified in the overlay.
 Collector records may also carry `collector_contract`, a source-to-read-surface
 manifest listing emitted fact kinds, projection/read consumers, proof gates,
-fixture references, and a truth profile (`deterministic`, `provider_gated`, or
-`optional_semantic`). The generator reconciles the live collector fact-kind map
+fixture references, and a truth profile (`deterministic`, `provider_gated`, or `optional_semantic`). The generator reconciles the live collector fact-kind map
 against this contract so a new fact kind cannot ship without source provenance.
 
 Surface findings:

@@ -10,9 +10,9 @@ a live Postgres connection: they stage queued responses, run the store code,
 and assert on the recorded SQL and arguments. Before this package existed,
 that fake lived only as unexported test-file code
 (`fakeExecQueryer`, `go/internal/storage/postgres/work_queue_lifecycle_test.go`),
-duplicated per file because Go cannot import one package's test files from
-another. `#6693` splits the postgres root into domain subpackages
-(`queue/`, `service/`, `facts/`, ...), and 71 existing helper test files
+duplicated per file because Go cannot import one package's test files
+another. splits the postgres root into domain subpackages
+(`queue/`, `service/`, `facts/`,...), and 71 existing helper test files
 already serve tests destined for two or more of those destinations. `fake` is
 ordinary, non-test code so any of them can import it.
 
@@ -21,8 +21,7 @@ ordinary, non-test code so any of them can import it.
 This package owns the generic double: recording calls, serving queued
 responses and errors, and running caller-supplied `Route` functions. It owns
 no Eshu query knowledge. Its predecessor decided how to answer a `QueryContext`
-call by matching the postgres root's private SQL constants (deferred-backfill
-scans, workflow-coordinator status reads, and others); a shared package
+call by matching the postgres root's private SQL constants (deferred-backfill scans, workflow-coordinator status reads, and others); a shared package
 cannot see another package's private constants, and hard-coding every
 caller's domain queries here would turn this leaf into a second copy of the
 business logic it stands in for. Callers stage that behavior themselves via
@@ -58,8 +57,7 @@ business logic it stands in for. Callers stage that behavior themselves via
 
 `database/sql`, `context`, `errors`, `fmt`, `sync`, `time` (standard library),
 plus this repo's `internal/storage/postgres/db` (the contracts it satisfies)
-and `internal/storage/postgres/array` (`Rows.Scan`'s `Float64Array`
-destination case, matching the array-scan shape stores actually use).
+and `internal/storage/postgres/array` (`Rows.Scan`'s `Float64Array` destination case, matching the array-scan shape stores actually use).
 
 ## Telemetry
 
@@ -69,8 +67,7 @@ I/O and needs no operator-facing signal.
 ## Gotchas / invariants
 
 - `ExecQueryer` guards every field with an internal mutex: it is safe for
-  concurrent `ExecContext` / `QueryContext` callers (the parallel-batch write
-  path in `content_writer_batch.go` needs this).
+  concurrent `ExecContext` / `QueryContext` callers (the parallel-batch write path in `content_writer_batch.go` needs this).
 - `QueryContext` tries `Routes` in call order, first match wins; only once
   every `Route` declines does it fall back to `QueryResponses` (FIFO). An
   unmatched call with an empty queue fails with an error naming the
@@ -87,7 +84,7 @@ I/O and needs no operator-facing signal.
   the one place duplicating that switch across every domain package would
   otherwise happen again.
 - This package carries no query-string knowledge for any Eshu domain
-  (ingestion, semantic, workflow, `fact_records`, ...). That routing stays in
+  (ingestion, semantic, workflow, `fact_records`,...). That routing stays in
   the caller's own tests via `Routes`.
 - `LegacyQueueRowAdapter` is the one exception to "no domain knowledge": it
   exists so moved reducer-queue fixtures do not need a bespoke `Scan`

@@ -10,9 +10,7 @@ helpers encoders use to build optional-field payloads and normalize them
 for storage comparison.
 
 It is a new package (not a simple move) created specifically to break an
-import cycle: `go/internal/facts` imports its nested families (its
-`schemaVersionFamilies` table references `cloud` directly;
-its semantic and documentation encoders reference the `docs` package), so a
+import cycle: `go/internal/facts` imports its nested families (its `schemaVersionFamilies` table references `cloud` directly; its semantic and documentation encoders reference the `docs` package), so a
 nested family cannot import the facts root back to reach a shared helper.
 `encode` depends on neither, so both sides import it.
 
@@ -20,8 +18,7 @@ nested family cannot import the facts root back to reach a shared helper.
 
 Owns the stable-ID algorithm and the payload pointer/decode helpers. Does
 not own fact-kind vocabulary, schema versions, or any encoder's field
-mapping — those stay in each owning family (`semantic/encode.go`,
-`docs/encode.go`).
+mapping — those stay in each owning family (`semantic/encode.go`, `docs/encode.go`).
 
 ## Exported surface
 
@@ -49,8 +46,7 @@ See `doc.go` for the full godoc contract.
 
 ## Dependencies
 
-Go standard library only (`crypto/sha256`, `encoding/hex`,
-`encoding/json`, `fmt`, `reflect`, `time`). No internal package imports —
+Go standard library only (`crypto/sha256`, `encoding/hex`, `encoding/json`, `fmt`, `reflect`, `time`). No internal package imports —
 this is deliberate; see Purpose above.
 
 ## Depended on by
@@ -66,7 +62,7 @@ Four files, and no others (`rg -l '"github.com/eshu-hq/eshu/go/internal/facts/en
   `encode.IntPtrFromMap` and `encode.JSONShapeMap` to build its payloads.
 - `go/internal/facts/semantic/encode.go` — calls `encode.StringPtr`,
   `encode.IntPtr` and `encode.JSONShapeMap` in place of the unexported
-  `stringPtr`/`intPtr` helpers it used before the move (issue #6951).
+  `stringPtr`/`intPtr` helpers it used before the move.
 
 ## Telemetry
 
@@ -78,8 +74,7 @@ no instrumentation of their own.
 - `StableID` panics if `json.Marshal` fails on the identity map. Callers
   must not pass identity maps containing non-serializable values — this
   behavior is unchanged from the pre-move `facts.StableID`.
-- `StableID`'s normalization (UTC RFC3339Nano for `time.Time`, sorted map
-  keys via `json.Marshal`) is a deduplication contract. Changing it
+- `StableID`'s normalization (UTC RFC3339Nano for `time.Time`, sorted map keys via `json.Marshal`) is a deduplication contract. Changing it
   changes which facts are considered "same as before" across every caller
   that reaches it through `facts.StableID`, not just direct callers of
   this package.

@@ -56,9 +56,9 @@ time.
 - `Query(rawQuery, marker string) string` — returns `rawQuery` with the value of
   every credential-named parameter replaced by `marker`. Names, other
   parameters, their order, and the **original separator bytes** all survive.
-- `Sentinel`, `BoundaryCase`, `BoundaryCases()` — the shared conformance corpus,
+- `Sentinel`, `BoundaryCase`, `BoundaryCases` — the shared conformance corpus,
   described below.
-- `TailSentinel`, `DifferentialCase`, `DifferentialCases()` — the generated
+- `TailSentinel`, `DifferentialCase`, `DifferentialCases` — the generated
   cross-product that compares the two walks to **each other** rather than to a
   written-down expectation. Also below.
 - `Authority(value)` / `CarriesUserinfo(value)` — the userinfo question for
@@ -71,12 +71,11 @@ time.
 `url.Parse` only surfaces userinfo inside an authority, and a value only has an
 authority after `//`. `svc:PASSWORD@h.internal:5432/tool` — the same shape an
 operator produces by omitting `https://` — parses as scheme `svc` with the
-password in `Opaque` and `User == nil`, and `String()` round-trips it verbatim.
+password in `Opaque` and `User == nil`, and `String` round-trips it verbatim.
 Every sanitizer that tested `parsed.User` after a plain parse read that password
 as no credential at all.
 
-`Authority` re-parses `"//"+value` when the opaque body is authority-shaped (an
-`@` ahead of its first `/`) and lets net/url decide what userinfo is; the `@`
+`Authority` re-parses `"//"+value` when the opaque body is authority-shaped (an `@` ahead of its first `/`) and lets net/url decide what userinfo is; the `@`
 test only selects which values are worth re-asking about, which is why
 `mcp:tool/name` and `pkg:npm/lodash@4.17.21` are never rewritten — read as an
 authority they would refuse values that were never credentials.
@@ -102,8 +101,7 @@ Consumers: `cli/report`'s `targetAuthority` (the refusal), and the collector
 sanitizers in `securityalerts`, `servicecatalog`, `registry/oci`,
 `vulnerabilityintelligence`, `kuberneteslive`, `registry/package`
 (+ `registry/package/runtime`), `sbom/runtime`, and `cicdrun`
-(both its deployment-URL sanitizer and the envelope `stripSensitiveURL` every
-source_ref passes through), which drop a non-hierarchical value that carries
+(both its deployment-URL sanitizer and the envelope `stripSensitiveURL` every source_ref passes through), which drop a non-hierarchical value that carries
 userinfo instead of re-stringing it. `sdk/go/collector`'s `validateSourceURI`
 applies the same rule with its own copy of the opaque-authority test and of
 the parse-reason classifier — the sdk module cannot import this one. An
@@ -127,7 +125,7 @@ with an empty value (`?token=`). Neither has a value to remove, and writing
 
 ## The shared corpus, and why it lives in a production package
 
-`BoundaryCases()` is one table driven through **both** walks: `cmd/eshu`'s
+`BoundaryCases` is one table driven through **both** walks: `cmd/eshu`'s
 `TestRedactEndpointBoundaryCorpus` and `reportbundle`'s
 `TestRedactFreeTextBoundaryCorpus`. Neither package can import the other's
 unexported functions, so the table is what they share.
@@ -152,7 +150,7 @@ because a corpus that covered every separator and wrote each one literally is
 what let `?a=1%3Btoken%3D…` through while `?a=1;token=…` was pinned.
 `TestBoundaryCasesCoverTheEncodedSpelling` and `TestBoundaryCasesVaryTheHexCase`
 fail if that stops being true — but only after both were repaired, and the
-repair is the point. Each was satisfiable by a row nothing is ever removed from,
+repair is the point. Each was satisfiable by a row nothing is ever removed,
 so both now ask `BoundaryCase.ProvesRemoval`: a row with a credential and no
 recorded exemption. The hex-case guard also matched
 `%[0-9a-fA-F]*[a-f][0-9a-fA-F]*`, which is not anchored to a two-digit escape
@@ -175,8 +173,7 @@ opening-position row.
 A row a walk provably cannot handle records **why**, in `EndpointKeepsSecret` /
 `FreeTextKeepsSecret`. Three rows carry a reason today, covering two cases:
 
-- **URL userinfo** (`http://u:<credential>@h/x`, and the same URL with a query
-  beside it) — the token left of the `:` is the username, which no sensitive-key
+- **URL userinfo** (`http://u:<credential>@h/x`, and the same URL with a query beside it) — the token left of the `:` is the username, which no sensitive-key
   rule matches, so only the endpoint walk closes it. Two rows.
 - a **double-encoded** separator (`%253D`) — neither walk reaches it, and that
   row is where widening the unwrap to a loop would have to be argued. It is the
@@ -188,7 +185,7 @@ rather than quietly widening what the corpus permits.
 
 The corpus ships in the production package rather than a test-only sibling
 because it is the contract, not a fixture: it is what "these two walks agree"
-means, and putting it beside the constant they share is what keeps the two from
+means, and putting it beside the constant they share is what keeps the two
 being edited apart. It is a few hundred bytes of string constants.
 
 ## The differential, and why the corpus was not enough
@@ -200,7 +197,7 @@ value, and the free-text walk cut one in half at an escaped space, quote or tab
 inside an already-encoded pair. Neither cell had a row, because neither was
 known.
 
-`DifferentialCases()` crosses the axes instead of enumerating the cases — the
+`DifferentialCases` crosses the axes instead of enumerating the cases — the
 key name, how the pair's own `=` was spelled, which byte the escape stands for,
 where in the value it sits, and what follows the pair. Each generated value
 carries a second sentinel *after* the escape, so truncation shows up as one
@@ -237,8 +234,7 @@ has:** `198` inputs hold `TailSentinel`.
 Each level is there because a weakening walked past the one above it, and both
 were run rather than imagined:
 
-- 114 rows carry two removable fragments (492 over 378 rows, two at most per
-  row). Demote the second to `Outside` and both row totals sit exactly where
+- 114 rows carry two removable fragments (492 over 378 rows, two at most per row). Demote the second to `Outside` and both row totals sit exactly where
   they were, while the removal assertions drop `492` → `378` and outside goes
   `300` → `414`.
 - Declare `Sentinel` twice in the "inside the value" position instead of
@@ -319,8 +315,7 @@ split to find — and that is the same credential as
 introduced for.
 
 So every read of a separator here goes through the shared escape helpers in
-`github.com/eshu-hq/eshu-sdk/collector/urlredact` (re-exported via
-`sdk_reexport.go`), which unwrap **exactly one layer**, in either hex case.
+`github.com/eshu-hq/eshu-sdk/collector/urlredact` (re-exported via `sdk_reexport.go`), which unwrap **exactly one layer**, in either hex case.
 `Query` copies the escape through in the spelling it arrived in; the operator's
 endpoint is not rewritten.
 
@@ -399,7 +394,7 @@ byte, so the position axis had no coverage at all while the depth axis looked
 thorough.
 
 The cost is **over-removal**: `?token=x%26repo=demo` loses the `repo=demo`,
-because a benign parameter after an escaped separator cannot be told apart from
+because a benign parameter after an escaped separator cannot be told apart
 the tail of a credential containing an `&`. Losing a parameter is the side to
 err on when the alternative is shipping half a credential.
 

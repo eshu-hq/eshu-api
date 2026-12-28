@@ -1,8 +1,7 @@
 # Reference: Postgres roles for eshu-api
 
 `eshu-api` connects to Postgres through three cohesive least-privilege
-roles, plus one optional append-only audit role
-(`eshu-hq/eshu-api#889`). Deployment charts (see `eshu-hq/eshu-deploy#88`)
+roles, plus one optional append-only audit role. Deployment charts
 provision the logins below and apply the `GRANT` blocks on this page.
 The blocks are rendered from the grant censuses in `internal/pgpools`
 by `pgpools.RenderRoleSQL`; `TestPostgresRolesDocMatchesRender` in that

@@ -7,8 +7,8 @@ three ordered security layers before any execution attempt reaches a backend.
 ## Status
 
 **DEFAULT-OFF.** The Guard refuses every query until `enabled=true` is passed at
-construction. Enabling requires the security review tracked in issues **#1755**,
-**#1900**, and **#1902** to be completed and signed off. Do not enable the Guard
+construction. Enabling requires the security review tracked in issues ****,
+****, and **** to be completed and signed off. Do not enable the Guard
 in any production path until that review is closed.
 
 ## Security Architecture (3 layers)
@@ -83,8 +83,7 @@ caller query
 - **Dollar-quote stacked-statement bypass**: `$$; DELETE FROM …$$` was
   misidentified as a dollar-quoted string and masked the `DELETE`, hiding the
   stacked statement from the statement counter. Fixed by the dollar-quote tag
-  scanner in normalize.go (digit-leading `$N$` treated as a positional parameter,
-  not a quote opener).
+  scanner in normalize.go (digit-leading `$N$` treated as a positional parameter, not a quote opener).
 - **SELECT INTO table bypass**: `SELECT * INTO new_table FROM …` creates a table
   inside an otherwise SELECT-shaped query. Fixed by adding `INTO` to sqlDenylist.
 - **Sequence-mutation bypass**: `SELECT nextval('seq')` and `setval('seq',…)` are
@@ -109,24 +108,24 @@ makes it safe to return directly to the caller for logging and user display.
 
 `Caps` controls four limits:
 
-| Field             | Default   | Purpose                                                   |
+| Field | Default | Purpose |
 |-------------------|-----------|-----------------------------------------------------------|
-| MaxRows           | 1000      | Truncate result sets to prevent memory bloat.             |
-| MaxBytes          | 1 MiB     | Byte budget for results (wired by API layer).             |
-| Timeout           | 5s        | Cancel long-running queries.                              |
-| MaxQueryLen       | 8192 B    | Reject oversized query strings up-front.                  |
-| MaxPlanCost       | 1000.0    | Reject plans whose planner cost estimate exceeds budget.  |
-| MaxEstimatedRows  | 100,000   | Reject plans whose row estimate exceeds budget.           |
+| MaxRows | 1000 | Truncate result sets to prevent memory bloat. |
+| MaxBytes | 1 MiB | Byte budget for results (wired by API layer). |
+| Timeout | 5s | Cancel long-running queries. |
+| MaxQueryLen | 8192 B | Reject oversized query strings up-front. |
+| MaxPlanCost | 1000.0 | Reject plans whose planner cost estimate exceeds budget. |
+| MaxEstimatedRows | 100,000 | Reject plans whose row estimate exceeds budget. |
 
-`NewGuard` with a zero `Caps` automatically promotes to `DefaultCaps()`.
+`NewGuard` with a zero `Caps` automatically promotes to `DefaultCaps`.
 
 ## Non-Goals (v1)
 
 - **Tenant scope-predicate injection**: ensuring that a query only returns rows
   scoped to the authenticated tenant is the responsibility of the API layer
-  (issue #3263). The Guard enforces read-only safety; it does not add `WHERE
+  . The Guard enforces read-only safety; it does not add `WHERE
   tenant_id = ?` predicates. This is the primary unsolved security problem that
-  blocks Tier-2 enablement; see the security-review design package #3302.
+  blocks Tier-2 enablement; see the security-review design package.
 - **Cypher execution**: Cypher graph queries against NornicDB require a graph
   backend client that is not wired in v1. `NewPostgresReadOnlyExecutor` returns
   an error immediately for `DialectCypher`.
@@ -137,7 +136,7 @@ makes it safe to return directly to the caller for logging and user display.
 
 ```go
 // Construct once, keep alive for the lifetime of the service.
-// enabled=false until the security review (#1755/#1900/#1902) is complete.
+// enabled=false until the security review is complete.
 guard := sandbox.NewGuard(
     sandbox.NewPostgresReadOnlyExecutor(db),
     sandbox.DefaultCaps(),
@@ -156,9 +155,9 @@ if !decision.Allowed {
 
 ## Related Issues
 
-- **#3250** — Ask Eshu Tier 2 epic
-- **#3261** — This package (sandbox)
-- **#3263** — API layer: scope-predicate injection (still open)
-- **#3302** — Tier-2 enablement gate; cost gating now lives in this package
+- **** — Ask Eshu Tier 2 epic
+- **** — This package (sandbox)
+- **** — API layer: scope-predicate injection (still open)
+- **** — Tier-2 enablement gate; cost gating now lives in this package
   (EXPLAIN in the same read-only tx as execution), per its design doc
-- **#1755**, **#1900**, **#1902** — Security review gate (required before enabling)
+- ****, ****, **** — Security review gate (required before enabling)

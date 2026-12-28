@@ -2,8 +2,7 @@
 
 Versioned admission-contract port for the shared replay idempotency
 ledger (`admin_replay_requests`) that the acknowledgement, replay,
-reopen, and recover-generations routes share (Refs
-`eshu-hq/eshu#8872`). The API handler keeps the claim/complete semantics
+reopen, and recover-generations routes share. The API handler keeps the claim/complete semantics
 below and calls this port; the core-owned Postgres admin store satisfies
 it. Canonical mutations persist through explicit core admission;
 `eshu-api` never takes a direct ledger handle.
@@ -45,8 +44,7 @@ frozen method set; the wiring identity test pins the exact injected
 port, and the core-owned admin store covers the port at compile time. A
 breaking change to the ledger shape fails the frozen test until the
 list is deliberately updated; bump
-`ReplayLedgerAdmissionContractVersion` alongside (manually — the bump is
-convention, the frozen list is the enforcement), and this repository
+`ReplayLedgerAdmissionContractVersion` alongside (manually — the bump is convention, the frozen list is the enforcement), and this repository
 records the new pin before consuming it.
 
 ## Native dispatch (tier C-a: the ledger half of the family PR)

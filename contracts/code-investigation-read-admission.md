@@ -1,12 +1,10 @@
 # CodeContentInvestigationReadAdmission v0 (core pin record)
 
-Refs eshu-hq/eshu#9669. W6c 2 core pin, per the arbiter supplemental
-ruling on eshu-hq/eshu-api#98 (§2B, APPROVED for exactly the W6c 2:
-`POST /api/v0/code/structure/inventory`,
-`POST /api/v0/code/topics/investigate`). Minted core-side at
-`81b756fd84` (merge `eshu-hq/eshu#10688`); the satellite records this
+. W6c 2 core pin, per the reviewer supplemental
+ruling on (§2B, APPROVED for exactly the W6c 2: `POST /api/v0/code/structure/inventory`, `POST /api/v0/code/topics/investigate`). Minted core-side at
+`81b756fd84`; the satellite records this
 pin here. A satellite PR consuming an unminted pin is invalid.
-Arbiter review of this pin precedes satellite termination of the W6c
+Review of this pin precedes satellite termination of the W6c
 investigation legs.
 
 ## Shape
@@ -33,8 +31,7 @@ Enforcement (all in go/internal/query/codequery):
 
 - `code_content_investigation_read_admission_contract_test.go` —
   frozen method-set test plus version pin
-  (`TestCodeContentInvestigationReadAdmissionContractIsVersioned` —
-  exactly 3 methods), with the satisfiability witness and the seeded
+  (`TestCodeContentInvestigationReadAdmissionContractIsVersioned` — exactly 3 methods), with the satisfiability witness and the seeded
   re-signed rejection
   (`TestCodeContentInvestigationReadAdmissionRejectsResignedMethod`).
 - `code_content_investigation_read_admission_wire_shapes_test.go` —
@@ -54,8 +51,7 @@ Enforcement (all in go/internal/query/codequery):
 
 Reachability notes, recorded not silently assumed: the empty grant
 is a blocked page built, not zero-valued — the inventory branch
-answers an allocated empty `results` slice (a grantless caller is
-indistinguishable from an empty index); the topic
+answers an allocated empty `results` slice (a grantless caller is indistinguishable from an empty index); the topic
 `ErrCodeTopicDeadlineTruncated` deadline carries its bounded partial
 rows alongside the marker error with `deadline_truncated` set, while
 every other failure drops the rows.
@@ -69,8 +65,7 @@ every other failure drops the rows.
 - Every other content read (search, list, file, entity, secrets): a
   new content method is adopted only by deliberate re-declaration
   plus a frozen-list update.
-- The grant checks (`codeContentGrantScope` plus the repository
-  selector), the fixed failure messages, and `QueryProfile` are
+- The grant checks (`codeContentGrantScope` plus the repository selector), the fixed failure messages, and `QueryProfile` are
   handler behavior, not port shape.
 - No constructor, selector, or ReadStore surface.
 
@@ -80,5 +75,5 @@ Depend on the shape, not a constructor: serve both routes' reads
 through the guarded Postgres content reader the way `cmd/api`
 wiring builds it today, preserving the empty-grant blocked page and
 the deadline-partial semantics exactly. A satellite PR consuming
-this pin for any other backend pairing is invalid without arbiter
+this pin for any other backend pairing is invalid without reviewer
 review.

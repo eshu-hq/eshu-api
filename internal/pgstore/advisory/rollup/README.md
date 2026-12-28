@@ -1,7 +1,7 @@
 # advisory/rollup
 
 Postgres storage layer for the precomputed advisory catalog read model
-(`advisory_catalog_rollup`, migration 375, #11492).
+(`advisory_catalog_rollup`, migration 375).
 
 ## Ownership
 
@@ -15,8 +15,7 @@ This package owns:
   `advisory_catalog_rollup_scope_keys`, `advisory_catalog_rollup_state`, and
   draining `advisory_catalog_dirty_scopes`.
 - `IsReady` for gating rollup reads against `advisory_catalog_rollup_state`
-  (`contract_version = ContractVersion AND backfill_complete = TRUE` and no
-  higher contract version present, treating SQLSTATE `42P01` as unready).
+  (`contract_version = ContractVersion AND backfill_complete = TRUE` and no higher contract version present, treating SQLSTATE `42P01` as unready).
 
 ## Write safety and lock order
 
@@ -27,8 +26,7 @@ This package owns:
   guard so unchanged rows avoid heap churn.
 - `DrainDirtyScopes` reads a bounded window of `seq` values ordered by `seq ASC`,
   expands one hop across active GHSA facts and rollup rows for touched
-  `advisory_norm` values (handling `advisory_id`/`ghsa_id` vs `cve_id` key
-  flips), commits bounded sorted key batches, and deletes only the exact
+  `advisory_norm` values (handling `advisory_id`/`ghsa_id` vs `cve_id` key flips), commits bounded sorted key batches, and deletes only the exact
   observed `seq` values after commit so concurrent uncommitted `BIGSERIAL` rows
   are never dropped.
 - `RunFullSweep` streams active grouped rows after the persisted `sweep_cursor`,
@@ -38,18 +36,15 @@ This package owns:
 
 ## Invalidation contract and freshness bound
 
-- Dirty-scope capture runs only on `ingestion_scopes` (`active_generation_id`
-  updates and deletes) and `scope_generations` (`status` transitions), with zero
+- Dirty-scope capture runs only on `ingestion_scopes` (`active_generation_id` updates and deletes) and `scope_generations` (`status` transitions), with zero
   triggers on `fact_records` to avoid hot-path write amplification. Migration
-  426 (#12104) widens both capture functions so any scope kind carrying
+  426 widens both capture functions so any scope kind carrying
   `vulnerability.cve`, `vulnerability.affected_package`, or
-  `vulnerability.known_exploited` facts (or holding existing keys in
-  `advisory_catalog_rollup_scope_keys`) is marked dirty on activation,
+  `vulnerability.known_exploited` facts (or holding existing keys in `advisory_catalog_rollup_scope_keys`) is marked dirty on activation,
   rotation, retirement, and deletion, while `scope_kind =
   'vulnerability_intelligence'` keeps its zero-probe fast path.
 - This relies on per-generation immutability for vulnerability-intelligence
-  producers (`vulnerability.cve`, `vulnerability.affected_package`,
-  `vulnerability.known_exploited`): normal collector publishes activate a new
+  producers (`vulnerability.cve`, `vulnerability.affected_package`, `vulnerability.known_exploited`): normal collector publishes activate a new
   generation and rotate `active_generation_id`.
 - Any out-of-band same-generation in-place payload overwrite via
   `ON CONFLICT (domain_family, fact_id) DO UPDATE` that does not rotate the active generation

@@ -4,12 +4,11 @@
 
 `internal/query/security/cloudtrail` implements `GET /api/v0/security/cloudtrail/activity`
 over active-generation `aws_cloudtrail_activity_summary` facts stored in
-PostgreSQL (Arbiter Ruling 4, `eshu-hq/eshu#12858`).
+PostgreSQL (Review 4).
 
 ## Ownership boundary
 
-This package owns request validation (`finding_uid`, `account_id`, `region`,
-`anchor_kind`, `anchor_value`, `limit`, `offset`), scoped-token grant
+This package owns request validation (`finding_uid`, `account_id`, `region`, `anchor_kind`, `anchor_value`, `limit`, `offset`), scoped-token grant
 isolation, typed `factschema.DecodeAWSCloudTrailActivitySummary` decoding,
 `NOT_OBSERVED` reason classification (`permission_denied` vs `uncollected`),
 pagination, and query-layer telemetry. It does not execute AWS SDK calls or

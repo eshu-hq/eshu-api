@@ -1,6 +1,6 @@
 # query/terraform/catalog
 
-Serves the Terraform provider and module catalog HTTP read surfaces (`#12225`):
+Serves the Terraform provider and module catalog HTTP read surfaces:
 
 - `GET /api/v0/terraform/providers` (`terraform_catalog.providers.list`, MCP `list_terraform_providers`)
 - `GET /api/v0/terraform/modules` (`terraform_catalog.modules.list`, MCP `list_terraform_modules`)

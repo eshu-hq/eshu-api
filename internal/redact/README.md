@@ -37,7 +37,7 @@ does not persist raw input or emit telemetry.
   constructs a caller-owned versioned sensitive-key classifier.
 - `RuleSet.Classify(source string, schemaTrust SchemaTrust, fieldKind FieldKind)
   Decision` — returns `preserve`, `redact`, or `drop` for a field path.
-- `HostedGovernanceRegistry() Registry` — returns the central hosted
+- `HostedGovernanceRegistry Registry` — returns the central hosted
   redaction matrix for facts, logs, metric labels, status, graph properties,
   API/MCP bodies, console surfaces, audit events, docs examples, and onboarding
   artifacts.

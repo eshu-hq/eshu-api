@@ -1,7 +1,6 @@
 # Code-flow W6a relay-leg termination
 
-W6a Code-flow 4, terminated (Refs `eshu-hq/eshu#9669`, satellite
-`eshu-hq/eshu-api#98`). `POST /api/v0/code/flow/cfg-summary`,
+W6a Code-flow 4, terminated. `POST /api/v0/code/flow/cfg-summary`,
 `/pdg-summary`, `/reaching-def`, `/taint-path` terminate dest-side
 inside the W6a wave gate, ahead of the generic proxy.
 
@@ -9,14 +8,12 @@ inside the W6a wave gate, ahead of the generic proxy.
 
 `CodeFlowReadAdmission v0`, recorded in
 `contracts/code-flow-read-admission.md` at the core merge
-(`eshu-hq/eshu#10552`, source `e504e328a7`). The lane consumes only
+(source `e504e328a7`). The lane consumes only
 this narrow pin: the four routes' bounded reads ride `ListCodeFlow`
 (Kind `cfg_summary`, `pdg_summary`, `reaching_def`, `taint_path`).
 The lane cites no shared-port pin, and no other family may cite this
-pin as coverage. The grant check (plus the scoped repository
-selector), the unsupported-language short-circuit, the fixed failure
-messages (`"code-flow read failed"`, `"code-flow store is
-unavailable"`), and QueryProfile stay handler behavior, not port
+pin as coverage. The grant check (plus the scoped repository selector), the unsupported-language short-circuit, the fixed failure
+messages (`"code-flow read failed"`, `"code-flow store is unavailable"`), and QueryProfile stay handler behavior, not port
 shape — core judges them on the forwarded call.
 
 ## Serving
@@ -29,12 +26,10 @@ shape — core judges them on the forwarded call.
   across both negotiated shapes for all four routes.
 - Credential classes dest cannot resolve fail closed locally at the
   wave gate with 401, zero core contact, and nil relay dispatches
-  (post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1`
-  they resolve locally):
+  (post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1` they resolve locally):
   - scoped API tokens (`Bearer [REDACTED]`, any non-key bearer),
   - OIDC bearers (`Bearer eyJ...` carrying an OIDC `iss`),
-  - browser sessions (`eshu_session` / `__Host-eshu_session`
-    cookies)
+  - browser sessions (`eshu_session` / `__Host-eshu_session` cookies)
   (`TestCodeFlowWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
@@ -47,17 +42,14 @@ shape — core judges them on the forwarded call.
 - `TestCodeFlowWaveFrozen`: the wave is exactly the four pinned
   Code-flow POSTs; nothing else may enter it silently.
 - `TestCodeFlowWaveRegisteredNative` (+ slash spellings): shared-key
-  calls file their dispatch on the native lane (`viaNative`,
-  `local_503` when unconfigured) ahead of the `/api/` dispatch
+  calls file their dispatch on the native lane (`viaNative`, `local_503` when unconfigured) ahead of the `/api/` dispatch
   catch-all, with zero core contact.
 - `TestCodeFlowAuthorizerCountersPinned`: one allow judgment on the
   `code_flow` family per terminated call; the deny branch stays
-  observable (`TestCodeFlowDenyBranchShapePinned` pins its 403
-  shape with zero core contact).
+  observable (`TestCodeFlowDenyBranchShapePinned` pins its 403 shape with zero core contact).
 - Latency: `BenchmarkCodeFlowTerminatedPOST` vs
   `BenchmarkCodeFlowOffPOST` bound the gate + authorizer overhead;
-  post-P8 both legs answer locally with zero core contact (see
-  `docs/internal/code-flow-latency.md` for the measured run).
+  post-P8 both legs answer locally with zero core contact (see `docs/internal/code-flow-latency.md` for the measured run).
 - Spec scope: the routes are mounted native operations; mounted
   180 -> 184, disclosed absences 11 -> 15.
 
@@ -71,15 +63,13 @@ a re-shaped satellite subset would break the verbatim-port rule
 `scripts/check-parity.sh` gates. The routes are therefore disclosed
 spec absences (same posture the setup and Compare lanes record),
 pinned by `TestSpec_CodeFlowStaysDisclosedAbsent`. A follow-up
-spec-port lane claims the keys (plus the `CodeFlowRequest` /
-`CodeFlowResponse` schemas) when it ports the fragment entry-shaped;
+spec-port lane claims the keys (plus the `CodeFlowRequest` / `CodeFlowResponse` schemas) when it ports the fragment entry-shaped;
 until then the served document is unchanged by this lane.
 
 ## Rollback
 
 Revert-to-relay: remove the `s.registerCodeFlowWave(mux)` call in
-`routes()` (or the wave/gate/terminate/test files with this
-contract), and the four Code-flow POSTs return to the generic relay
+`routes` (or the wave/gate/terminate/test files with this contract), and the four Code-flow POSTs return to the generic relay
 behind RequireAuth; the spec absences stay disclosed either way. The
 document stays unchanged, no data migrates, and no other family
 moves.

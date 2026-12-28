@@ -3,11 +3,10 @@
 `query/cloud/catalog` holds query-side static lookup tables for cloud
 surfaces without importing `internal/collector/...`:
 
-1. **Supported cloud resource-type catalog (#12360):** every AWS
+1. **Supported cloud resource-type catalog:** every AWS
    `(service_kind, resource_type)` pair plus the six Cloudflare
-   `CloudResource`-projected kinds in deterministic `(provider, service_kind,
-   resource_type)` order.
-2. **AWS cloud relationship verb catalog (#12361):** the closed set of
+   `CloudResource`-projected kinds in deterministic `(provider, service_kind, resource_type)` order.
+2. **AWS cloud relationship verb catalog:** the closed set of
    materialized `AWS_*` cloud topology relationship verbs used for query-side
    verb validation before Cypher interpolation.
 
@@ -18,9 +17,8 @@ HTTP, no SQL, no Cypher.
 
 - **Resource types:** `GET /api/v0/cloud/resource-types` and `GET
   /api/v0/cloud/resources/summary` with `include_catalog=true` merge these
-  entries as zero-count rows over observed grouped counts fetched first from
-  Neo4j (unscoped non-origin fast path) or the Postgres owner ledger (scoped
-  callers and `management_origin` filters). Catalog rows carry no tenant data,
+  entries as zero-count rows over observed grouped counts fetched first
+  Neo4j (unscoped non-origin fast path) or the Postgres owner ledger (scoped callers and `management_origin` filters). Catalog rows carry no tenant data,
   so they never widen a scoped grant. The AWS half (`aws_snapshot_*.go`) is the
   canonical query-side static catalog of AWS `(service_kind, resource_type)`
   pairs emitted by the `eshu-collector-aws-cloud` satellite. The Cloudflare side
@@ -36,11 +34,10 @@ HTTP, no SQL, no Cypher.
 
 ## Exported surface
 
-- `ProviderAWS`, `ProviderCloudflare`: closed provider values (`"aws"`,
-  `"cloudflare"`).
+- `ProviderAWS`, `ProviderCloudflare`: closed provider values (`"aws"`, `"cloudflare"`).
 - `Entry{Provider, ServiceKind, ResourceType}`: one supported cloud resource
   type.
-- `AllEntries() []Entry`: full resource-type catalog in canonical sort order.
+- `AllEntries []Entry`: full resource-type catalog in canonical sort order.
 - `LookupAWSRelationshipVerb(verb string) (string, bool)`: resolves any casing
   of a known `AWS_*` verb to its canonical mixed-case graph token.
 
@@ -49,7 +46,7 @@ HTTP, no SQL, no Cypher.
 Depends on standard library packages (`slices`, `strings`), the generated
 snapshot literals (`aws_snapshot_*.go`, `aws_relationship_verbs_*.go`), and
 `internal/facts/cloud` (Cloudflare fact-kind constants) only. It must never
-import the collector, reducer, storage, or MCP layers: consumers bridge from
+import the collector, reducer, storage, or MCP layers: consumers bridge
 here, and the snapshots keep the collector tree out of the `go/cmd`
 dependency closure.
 
@@ -59,4 +56,4 @@ None; this package holds static read-only catalogs and lookup tables.
 
 ## Verification
 
-Run `(cd go && go test -race -count=1 ./internal/query/cloud/catalog)`.
+Run `(cd go && go test -race -count=1./internal/query/cloud/catalog)`.

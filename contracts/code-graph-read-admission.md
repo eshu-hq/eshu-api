@@ -1,12 +1,10 @@
 # CodeGraphReadAdmission v0 (core pin record)
 
-Refs eshu-hq/eshu#9669. Wave-7 G-a core pin, per the arbiter Wave-7
-ruling on eshu-hq/eshu#9669 (SPLIT, APPROVED for exactly the G-a 4:
-`POST /api/v0/code/call-chain`, `/call-chain/compare`,
-`/call-graph/metrics`, `/routes/callers`). Minted core-side at
-`0fd6db6` (merge of `eshu-hq/eshu#10645`); the satellite records this
+. G-a core pin, per the reviewer
+ruling on (SPLIT, APPROVED for exactly the G-a 4: `POST /api/v0/code/call-chain`, `/call-chain/compare`, `/call-graph/metrics`, `/routes/callers`). Minted core-side at
+`0fd6db6`; the satellite records this
 pin in a follow-up. A satellite PR consuming an unminted pin is
-invalid. Arbiter review of this pin precedes satellite termination of
+invalid. Review of this pin precedes satellite termination of
 the G-a legs.
 
 ## Shape
@@ -40,13 +38,11 @@ Enforcement (all in go/internal/query/codequery):
 
 - `code_graph_read_admission_contract_test.go` — frozen method-set
   test plus version pin
-  (`TestCodeGraphReadAdmissionContractIsVersioned` — exactly 3
-  methods: `Run`, `RunSingle`, `SearchEntitiesByName`), with the
+  (`TestCodeGraphReadAdmissionContractIsVersioned` — exactly 3 methods: `Run`, `RunSingle`, `SearchEntitiesByName`), with the
   satisfiability witness
   (`codeGraphReadAdmissionWitness` must implement the pin) and the
   seeded rejection RED half
-  (`TestCodeGraphReadAdmissionRejectsResignedMethod` — a witness
-  with a re-signed `RunSingle` MUST NOT implement the pin).
+  (`TestCodeGraphReadAdmissionRejectsResignedMethod` — a witness with a re-signed `RunSingle` MUST NOT implement the pin).
 
 ## Census (per route per method)
 
@@ -70,25 +66,23 @@ unchanged.
 
 ## Explicitly OUT (not widened by this pin)
 
-- relationships/story (G-b, `eshu-hq/eshu-api#122`): the story
+- relationships/story (G-b): the story
   resolution and evidence reads stay outside this pin.
 - complexity/quality, bundles, cypher/visualize: sibling-family reads
   with their own contracts.
-- structure/inventory, language-query, and graph/entities (W8b #101):
+- structure/inventory, language-query, and graph/entities (W8b):
   sibling surfaces, never adopted here.
 - Every other `GraphQuery`/`ContentStore` method: this pin adopts the
   three listed reads only; a new shared-port method is adopted only
   by deliberate re-declaration plus a frozen-list update.
 - Grant checks (`codeGrantAccessFilter`, `codeContentGrantScope`),
   the unsupported-language short-circuit, the fixed failure messages,
-  endpoint disambiguation, and `QueryProfile` (handler behavior, not
-  port shape: there is no method set to freeze).
+  endpoint disambiguation, and `QueryProfile` (handler behavior, not port shape: there is no method set to freeze).
 
 ## Satellite consumption
 
 Depend on the shape, not a constructor: serve the four routes' reads
 through the existing graph reader (satisfying `Run`/`RunSingle`)
-plus the guarded Postgres content reader (satisfying
-`SearchEntitiesByName`), the same pair `cmd/api` wiring builds
+plus the guarded Postgres content reader (satisfying `SearchEntitiesByName`), the same pair `cmd/api` wiring builds
 today. A satellite PR consuming this pin for any other backend pair
-is invalid without arbiter review.
+is invalid without review.

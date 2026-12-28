@@ -2,7 +2,7 @@
 
 Serves `POST /api/v0/ownership/resolve`: bounded batch resolution of 1..100
 cloud/OCI resource or repository selectors to their owning Git repositories
-and CODEOWNERS defaults/overrides (issue #12463).
+and CODEOWNERS defaults/overrides.
 
 ## Request window
 
@@ -24,8 +24,7 @@ inside a larger one-shot batch.
 
 ## Multi-resource selectors
 
-When one selector anchors more than one distinct physical resource (same bare
-name in several accounts), `resolveSelector` returns `status: "ambiguous"`,
+When one selector anchors more than one distinct physical resource (same bare name in several accounts), `resolveSelector` returns `status: "ambiguous"`,
 `reason: "ambiguous_resource_selector"` before collapsing claims by repository,
 even if all resources share one owner or some have none. `candidates` holds one
 entry per resource and winning-tier owner, sorted by label/UID and capped at
@@ -35,18 +34,15 @@ single visible resource resolves as before, so no existence oracle is added.
 ## Ownership and boundaries
 
 - `capabilities.go` — declares `Capability` (`ownership.resource.resolve`) and
-  its authoritative-graph `Support()` row (registered in
-  `go/internal/query/contract/capability_matrix_ext.go`).
+  its authoritative-graph `Support` row (registered in `go/internal/query/contract/capability_matrix_ext.go`).
 - `types.go` — request/response DTOs, closed status/confidence/match_basis
   constants, and the optional `ServiceCatalogBatchReader` port.
 - `cypher.go` — bounded batched Cypher builders anchored on indexed properties
-  (`CloudResource.{uid,arn,resource_id,name}`, `OciRegistryRepository.uid`,
-  `Repository.id`, `CodeownerTeam.ref`) with zero `UNWIND` variable reuse.
+  (`CloudResource.{uid,arn,resource_id,name}`, `OciRegistryRepository.uid`, `Repository.id`, `CodeownerTeam.ref`) with zero `UNWIND` variable reuse.
 - `handler.go` — HTTP route mounting, profile gate, strict JSON and 1..100
   bounds validation, the limit/offset page window, empty-grant zero-backend-read fast path, and 5-leg batch
-  orchestration (`<= 5` backend queries per 100-item batch, plus at most 2
-  more when Leg 1b runs).
-- `tfstate_fallback.go` — Leg 1b Terraform-state ARN fallback (#12977): one
+  orchestration (`<= 5` backend queries per 100-item batch, plus at most 2 more when Leg 1b runs).
+- `tfstate_fallback.go` — Leg 1b Terraform-state ARN fallback: one
   bounded batched active-state ARN index lookup plus one batched
   backend-ownership resolution for unanchored ARN selectors, merged as
   tier-16 `terraform_state_arn` claims with scoped grant filtering before
@@ -88,10 +84,7 @@ single visible resource resolves as before, so no existence oracle is added.
 - Handler span `query.ownership_resolve` (`telemetry.SpanQueryOwnershipResolve`)
   with `http.route = "POST /api/v0/ownership/resolve"`,
   `eshu.capability = "ownership.resource.resolve"`, and low-cardinality batch
-  outcome counts for the returned page (`eshu.ownership.requested`,
-  `eshu.ownership.resolved`, `eshu.ownership.ambiguous`,
-  `eshu.ownership.unresolved`) and the page window (`eshu.ownership.limit`,
-  `eshu.ownership.offset`, `eshu.ownership.selectors_total`).
+  outcome counts for the returned page (`eshu.ownership.requested`, `eshu.ownership.resolved`, `eshu.ownership.ambiguous`, `eshu.ownership.unresolved`) and the page window (`eshu.ownership.limit`, `eshu.ownership.offset`, `eshu.ownership.selectors_total`).
 - Span event `ownership.codeowners_edge_cap_truncated` when Leg 4 hits the
   10,000-edge hydration ceiling.
 - Query latency and error signals are observed via the standard HTTP/OTel

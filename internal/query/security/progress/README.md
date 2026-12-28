@@ -3,21 +3,17 @@
 ## Purpose
 
 Serves scan-lapse-safe longitudinal vulnerability remediation diffs and
-automated Jira ticket verification verdicts (`#12458`, Refs `#12453`):
+automated Jira ticket verification verdicts:
 
 - `GET /api/v0/security/remediation/progress`
   (`security.remediation.progress`, MCP tool `get_security_remediation_progress`)
 
 ## Ownership boundary
 
-Owns HTTP query parsing, scoped grant enforcement (empty-grant short-circuit
-with zero backend reads), active-generation Postgres adapters for
+Owns HTTP query parsing, scoped grant enforcement (empty-grant short-circuit with zero backend reads), active-generation Postgres adapters for
 `remediation.WorkItemReader` (`work_item_adapter.go`) and
 `remediation.RegressionReader` (`regression_adapter.go`), truth/omissions
-assembly, MCP `ResourceOnly` escaped wire-byte response budgeting (trimming
-`scan_lapse_warnings` before primary `deltas`, `ticket_verdicts`, and
-`unticketed_exposures` sections with explicit `total_scan_lapse_warnings` and
-`scan_lapse_warnings_truncated` tracking), and handler OTel telemetry.
+assembly, MCP `ResourceOnly` escaped wire-byte response budgeting (trimming `scan_lapse_warnings` before primary `deltas`, `ticket_verdicts`, and `unticketed_exposures` sections with explicit `total_scan_lapse_warnings` and `scan_lapse_warnings_truncated` tracking), and handler OTel telemetry.
 Longitudinal diffing and ticket verification algorithms live in
 `internal/security/remediation`. Work-item fact payloads decode through
 `internal/storage/postgres/facts/payload` (exact-int64).

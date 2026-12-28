@@ -9,8 +9,7 @@ Owns `Route`, `MaxBodyBytes`, `Request`, `Mount`, and `ServeHTTP` for rendering 
 already-fetched `packet.InvestigationEvidencePacket` to JSON, Markdown, or
 HTML. `internal/cli/support` delegates its render endpoint here so
 `go/coreserve` callers share one implementation
-without pulling the heavier CLI-support packages (`answerquality`,
-`reportbundle`, `serviceintel`) into consumers that only mount packet
+without pulling the heavier CLI-support packages (`answerquality`, `reportbundle`, `serviceintel`) into consumers that only mount packet
 rendering.
 
 ## Dependencies
@@ -25,7 +24,7 @@ boundary.
 
 ## Telemetry
 
-None per handler. Callers inherit request duration/error metrics and auth from
+None per handler. Callers inherit request duration/error metrics and auth
 the outer mux and middleware they mount `Route` on.
 
 ## Gotchas / invariants
@@ -37,5 +36,4 @@ the outer mux and middleware they mount `Route` on.
 - `packet.packet_id` is required so an empty request fails with `400` instead of
   rendering a blank packet.
 - Success responses return raw rendered bytes with the format's `Content-Type`
-  (`application/json; charset=utf-8`, `text/markdown; charset=utf-8`, or
-  `text/html; charset=utf-8`), never a `{data, truth, error}` envelope.
+  (`application/json; charset=utf-8`, `text/markdown; charset=utf-8`, or `text/html; charset=utf-8`), never a `{data, truth, error}` envelope.

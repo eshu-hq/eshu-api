@@ -48,7 +48,7 @@ the Go standard library.
 No OTEL telemetry directly. The package emits one `Observation` through an
 optional `Observer` interface. Live adapters must bridge those summaries to
 operator-facing search request duration, mode, result count, truncation, timeout,
-failure class, and candidate truth-level metrics/spans/logs before issue #417
+failure class, and candidate truth-level metrics/spans/logs before
 can be considered complete. Do not use high-cardinality anchor ids as metric
 labels.
 

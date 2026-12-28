@@ -141,8 +141,8 @@ func TestConfigAndIaCSinksStayNonGraphBackedUntilFixpointPathExists(t *testing.T
 		if !strings.Contains(spec.DisplayName, fixture.text) {
 			t.Fatalf("%q display name %q does not record the fixture intent %q", kind, spec.DisplayName, fixture.text)
 		}
-		if !strings.Contains(spec.Provenance, "#3191") || !strings.Contains(spec.Provenance, "non-GraphBacked") {
-			t.Fatalf("%q provenance must cite #3191 and non-GraphBacked status: %q", kind, spec.Provenance)
+		if !strings.Contains(spec.Provenance, "non-GraphBacked") {
+			t.Fatalf("%q provenance must cite non-GraphBacked status: %q", kind, spec.Provenance)
 		}
 	}
 

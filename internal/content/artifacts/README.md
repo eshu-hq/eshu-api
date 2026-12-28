@@ -6,14 +6,13 @@
 stored files (`content_files`) and holds the SQL that reads them. It exists so
 the live query path and a derive that runs when content is written share one
 per-repository function and one definition of each `content_files` statement
-(#7126). A copy of either would drift in `ORDER BY`, the `artifact_type`
+. A copy of either would drift in `ORDER BY`, the `artifact_type`
 mapping, the blank predicate or the extractors, and a stored answer would then
 differ from the live answer for the same content.
 
 ## Ownership boundary
 
-This package owns the extractors (Kustomize, Docker Compose, Terraform and
-Terragrunt HCL with its locals walk, Ansible), the needed-content hydration
+This package owns the extractors (Kustomize, Docker Compose, Terraform and Terragrunt HCL with its locals walk, Ansible), the needed-content hydration
 plan, the per-repository function, the total row order, the name step
 (clean, strip) and the name-scope table, and the six `content_files`
 statements with their row mappers.
@@ -39,7 +38,7 @@ and adapts `querycontract.FileContent` to `File`.
 - `StoredRow`, `NamedRow`, `ApplyStoredNameStep`, `CompareNamedRows`,
   `EqualNamedRows`, `ShadowOutcome*`, `ShadowOutcomes` — the shadow compare
   input, the read-time name step over it, and the multiset equality with its
-  closed outcome alphabet (#8155 PR3c)
+  closed outcome alphabet (PR3c)
 - `ListStatement`, `ListPathsStatement`, `GetFileStatement`,
   `GetFilesStatement`, `GetFileBodiesStatement`, `NonBlankPathsStatement`,
   `FileScanTargets`, `RelativePathScanTargets`, `FileBodyScanTargets`,
@@ -48,7 +47,7 @@ and adapts `querycontract.FileContent` to `File`.
   `ReadChunksInFlight`, `BlankCheckChunkSize`, `SelectHydrationIndexes` — the
   floor, the allowance sentinel, the list window, the statement sizes and the
   single definition of the hydration set
-- `ExtractorVersion` — the version of the stored rows' output; see
+- `ExtractorVersion` — the version of the stored rows' output;
   "Extractor version and its guard" below
 - `IsDockerComposeArtifact`, `IsDockerComposeFilename`,
   `AnsibleInventoryEvidencePath` and its siblings,
@@ -82,8 +81,7 @@ stage log line and the content store's `postgres.query` spans are unchanged.
   (`name_scope.go`). `TestNameScopeTableMatchesTheRowConstructors` reads every
   call of `appendConfigArtifactRow` and `addRow` and every `evidence_kind` row
   literal with `go/parser`, and fails on a kind that is missing, in both
-  families, or not a string literal (a variable, a wrapper parameter, a
-  constructor used as a value). Pass the kind to a constructor as a literal.
+  families, or not a string literal (a variable, a wrapper parameter, a constructor used as a value). Pass the kind to a constructor as a literal.
 - A change to an extractor's output changes what a stored read model holds.
   Run `TestNameFreeRowsEqualBuildWithName` and the hydration differentials,
   and bump `ExtractorVersion` with its pin (`TestExtractorOutputIsPinned`).
@@ -93,7 +91,7 @@ stage log line and the content store's `postgres.query` spans are unchanged.
 - A statement is a constant here, and a plan test in the query package
   explains the exact text the reader sends. Edit the text only with a plan.
 
-## Content is fetched only for the consumed set (#7126)
+## Content is fetched only for the consumed set
 
 The per-repository function `LoadConfigPaths` fetches file content only for
 files an extractor reads. The selection is the first `allowance` candidates in
@@ -104,12 +102,10 @@ is what is read for them:
    kustomization files, Docker Compose artifacts, `terragrunt.hcl`/`.tf`/`.hcl`
    files, and a conventional Ansible playbook name the path rules leave to the
    content heuristic. Its single source is the selectors the extractors branch
-   on (`isKustomizationIndexPath`, `IsDockerComposeArtifact`,
-   `classifyHCLConfigFile`, `ansiblePlaybookReadsContent`); a new extractor
+   on (`isKustomizationIndexPath`, `IsDockerComposeArtifact`, `classifyHCLConfigFile`, `ansiblePlaybookReadsContent`); a new extractor
    branch that reads content must add its selector there.
 2. The other selected files keep an empty `Content`. The loader drops a blank
-   file before building, and a path-only row (var files, Ansible inventory,
-   vars, role and task paths) exists only for a non-blank file, so they get one
+   file before building, and a path-only row (var files, Ansible inventory, vars, role and task paths) exists only for a non-blank file, so they get one
    `Reader.NonBlankPaths` statement per repository. It decides
    `strings.TrimSpace(content) != ""` where the content lives and returns no
    bytes. The paths go in sorted order, `BlankCheckChunkSize` (500) per
@@ -120,10 +116,8 @@ is what is read for them:
    the kustomizations reference; only those are fetched in a second pass.
 
 Both content reads (steps 1 and 3) go through `Reader.ReadFiles`,
-one statement per chunk of 10 paths (`chunkedRead`,
-`hydration_chunked.go`), with at most 8 chunk reads of one
-repository in flight (#7126 PR 2). A repository issues ceil(selected reads /
-10) chunks per read. Repositories are still visited one after another. The statement is `relative_path = ANY($2)`, equality on the repository
+one statement per chunk of 10 paths (`chunkedRead`, `hydration_chunked.go`), with at most 8 chunk reads of one
+repository in flight. A repository issues ceil(selected reads / 10) chunks per read. Repositories are still visited one after another. The statement is `relative_path = ANY($2)`, equality on the repository
 and path key, so it uses the `content_files_repo_path_pattern_idx` index. A
 chunk, not a whole repository, because one statement detoasts its rows on one
 backend: a single statement for a 7.4 MB repository ran 2.4 times slower than
@@ -141,10 +135,9 @@ statement may begin after the failure was recorded. The error returned is that
 of the lowest-numbered failing chunk whatever the interleaving. The earlier
 per-file reader returned whichever failure arrived first.
 
-`HydrateRepositoryCandidateFiles` in the query package (used by the controller,
-runtime, workflow and compose/GitHub Actions loaders for the anchor repository)
+`HydrateRepositoryCandidateFiles` in the query package (used by the controller, runtime, workflow and compose/GitHub Actions loaders for the anchor repository)
 reads the whole window through the same chunked shape as the needed-content
-pass above, at ten paths per statement (the #7951 follow-up). The related
+pass above, at ten paths per statement (the follow-up). The related
 repositories, which dominate the statement count, go through the
 needed-content pass above.
 
@@ -158,9 +151,9 @@ query package's `LoadDeploymentArtifactOverviewWithStats` sums them into the
 stage statistics the repository story and context handlers log on the
 `deployment_artifacts` stage line.
 
-## The allowance and the list window (#7951)
+## The allowance and the list window
 
-Until #7951 the load read only the first 50 candidates of a repository and
+Until the load read only the first 50 candidates of a repository and
 said nothing about the rest. Now `LoadConfigPaths` takes an `allowance`:
 
 - A positive allowance selects that many candidates in list order. The live
@@ -168,7 +161,7 @@ said nothing about the rest. Now `LoadConfigPaths` takes an `allowance`:
   extra-candidate budget, so every repository gets at least the old selection
   and the rows are a superset of the old rows
   (`TestLiftedCapIsMonotoneOverGeneratedTrees`).
-- `AllowanceWholeWindow` (-1) selects every candidate in the window. A
+- `AllowanceWholeWindow` (1) selects every candidate in the window. A
   content-write derive passes it, so stored rows never carry a budget cut.
 - Any other negative allowance is an error, so a miscomputed budget cannot
   read as an unbounded one.
@@ -189,14 +182,12 @@ scan at about 1,171 paths or more, at a size that depends on the table
 statistics. No size gave a sequential scan. The live plan tests in the query
 package (`content_reader_wide_window_live_test.go`) pin 500 and 4,950 paths.
 
-## HCL scan prefilter (#7126)
+## HCL scan prefilter
 
 `extractHCLConfigAssetRows` runs six regular-expression scans per `.tf` /
 `.hcl` file (dependency `config_path`, `read_terragrunt_config`, include
-`path`, `find_in_parent_folders`, `file(`/`templatefile(` and the module
-`source`) plus the locals walk. Each regular expression scans the whole file
-even when it cannot match, and most hydrated HCL (provider lock files, plain
-resource files) holds none of the required literals. The `prefilter`
+`path`, `find_in_parent_folders`, `file(`/`templatefile(` and the module `source`) plus the locals walk. Each regular expression scans the whole file
+even when it cannot match, and most hydrated HCL (provider lock files, plain resource files) holds none of the required literals. The `prefilter`
 subpackage derives, from each pattern's own syntax tree, the literal fragments
 a match must contain; `hclScanPrefilters` builds one set over the six
 patterns and `planHCLScans` skips each scan whose requirement is absent. The
@@ -225,7 +216,7 @@ one on six content shapes at 2, 12 and 86 KB. A change to one of the six
 patterns changes its derived gate; update the pinned derivation and re-run the
 sweep in the same change.
 
-## Extractor version and its guard (#8155)
+## Extractor version and its guard
 
 `ExtractorVersion` (`version.go`) versions the output of the extractors: the
 stored rows `(raw_path, relative_path, evidence_kind, name_scoped)` that a
@@ -247,12 +238,10 @@ A `git revert` of a bump PR is not a rollback: `mayWrite`
 (`storage/postgres/config/artifacts/derive_write.go`) refuses a lower
 extractor version over a state row that a higher-version binary wrote, so
 those repositories stay superseded. To undo an extractor change, revert the
-extractor code and bump forward again (version N+1 with its own pin row; the
-pin history accepts a row whose output equals an older, non-adjacent row).
+extractor code and bump forward again (version N+1 with its own pin row; the pin history accepts a row whose output equals an older, non-adjacent row).
 
 **The guard.** `TestExtractorOutputIsPinned` runs the derive's own call
-(`LoadConfigPaths` with no name, no supplied list and `AllowanceWholeWindow`,
-as in `storage/postgres/config/artifacts/derive.go`) over the committed corpus
+(`LoadConfigPaths` with no name, no supplied list and `AllowanceWholeWindow`, as in `storage/postgres/config/artifacts/derive.go`) over the committed corpus
 in `testdata/guard`, through its own in-memory store. Those call arguments are
 a copy: `TestDeriveCallsLoadConfigPathsWithTheGuardArguments` in that package
 records the arguments the real Deriver passes and fails when they differ. It maps the rows with a
@@ -289,13 +278,12 @@ and prints the row to append. A window-only bump needs no added input: set
 window. `checkExtractorPins` accepts that row, and refuses a bump whose row
 repeats the old digests and the old window.
 
-**What the guard does not see.** The guard fails when a change moves a stored
+**What the guard does not.** The guard fails when a change moves a stored
 row over the frozen corpus. It does not prove that no unbumped change ships.
 Each of these still needs a manual bump when it changes:
 
 - Inputs the corpus lacks. A change that alters rows only for such an input
-  passes the guard (for example, lower-casing the kustomize policy path: no
-  kustomize row in the corpus has upper case). Add that input in the bump
+  passes the guard (for example, lower-casing the kustomize policy path: no kustomize row in the corpus has upper case). Add that input in the bump
   change (procedure below).
 - The derive's `LoadConfigPaths` call arguments in
   `storage/postgres/config/artifacts` (`derive.go`): the repository with an
@@ -309,11 +297,9 @@ Each of these still needs a manual bump when it changes:
   `TestStoredRowsCopiesTheBuildVerbatim` in that package fails on a change to
   the mapping; update the guard's copy and bump in the same change. The S4
   live test compares stored rows with the live path, so it sees a mapping
-  change only where its corpus shows one. Its corpus (the `fx:` and
-  `recorded:` repositories of the snapshot) holds no row with an upper-case
+  change only where its corpus shows one. Its corpus (the `fx:` and `recorded:` repositories of the snapshot) holds no row with an upper-case
   `relative_path`, so it cannot see a lower-casing of that field.
-- The `content_files` statements (`ListStatement`, `GetFilesStatement`,
-  `NonBlankPathsStatement`). `guardStore` re-implements their semantics, so
+- The `content_files` statements (`ListStatement`, `GetFilesStatement`, `NonBlankPathsStatement`). `guardStore` re-implements their semantics, so
   an edit to the SQL is not seen.
 - `artifact_type`. The snapshot holds no `artifact_type`, so a change to an
   extractor branch that reads it is not seen.
@@ -329,32 +315,27 @@ Each of these still needs a manual bump when it changes:
   dropping a file.
 
 **The corpus.** `testdata/guard/fixtures.jsonl` holds the config-artifact
-candidates of the S4 set (each `tests/fixtures` directory and child directory,
-plus the 26 recorded S0 repositories). `testdata/guard/generated.jsonl` holds
+candidates of the S4 set (each `tests/fixtures` directory and child directory, plus the 26 recorded S0 repositories). `testdata/guard/generated.jsonl` holds
 the hydration tests' mutant corpus, `randomTree` seeds 1 to 150, and a small
 supplement for Docker Compose secrets and `read_terragrunt_config`. The
-generator writes a raw Go line citation in a fixture comment (a
-`go/internal` `.go` path, a colon and a line number) with ` line ` in place
+generator writes a raw Go line citation in a fixture comment (a `go/internal` `.go` path, a colon and a line number) with ` line ` in place
 of the colon, because the doc-citations gate refuses a new one under `go/`. At
 version 1 it is 297 repositories, 5,549 files and 2,021 rows, about 1 MB in
 two files under the 1,024 KB large-file hook. The snapshot is frozen, so a
 fixture or helper edit elsewhere cannot move the pin, and the guard's sources
 must not read those inputs (`TestGuardIsSelfContained`). The S4 live test in
-`storage/postgres/config/artifacts` (`TestDeriveStoredRowsEqualLivePathLive`,
-220 repositories through the Deriver against Postgres) stays the broader
+`storage/postgres/config/artifacts` (`TestDeriveStoredRowsEqualLivePathLive`, 220 repositories through the Deriver against Postgres) stays the broader
 stored-equals-live proof. This snapshot is only the version-guard corpus.
 
 **Bump with a new input.** When the guard cannot see a change that alters
-rows (the guard passes, or reports `the output over the guard corpus did not
-change` after the bump), do this in one change:
+rows (the guard passes, or reports `the output over the guard corpus did not change` after the bump), do this in one change:
 
 1. Add an input that shows the change to `supplementSnapshotInputs`
    (`version_snapshot_test.go`), with the extractor change in place.
 2. Regenerate (step 2 below).
 3. Set `ExtractorVersion` to N+1 and append
    `{Version: N+1, CorpusDigest: <new>, OutputDigest: <new>, Window: <current>}`,
-   with the digests the generator logs (the guard's `guard corpus changed`
-   message prints the same row). Leave the older rows as they are.
+   with the digests the generator logs (the guard's `guard corpus changed` message prints the same row). Leave the older rows as they are.
 4. Name the added input in the PR. To check that it shows the change, revert
    only the extractor change at version N+1: the guard must report
    `extractor output changed`.
@@ -363,15 +344,14 @@ change` after the bump), do this in one change:
 that changes no extractor:
 
 1. With the committed snapshot, run
-   `go test ./internal/content/artifacts/ -run TestExtractorOutputIsPinned -count=1`.
+   `go test./internal/content/artifacts/ -run TestExtractorOutputIsPinned -count=1`.
    It must pass. A failure here is an extractor change, so bump instead.
 2. Regenerate:
-   `go test ./internal/content/artifacts/ -run TestRegenerateExtractorCorpus -count=1 -args -update-extractor-corpus`.
+   `go test./internal/content/artifacts/ -run TestRegenerateExtractorCorpus -count=1 -args -update-extractor-corpus`.
    The generator keeps only candidate files and fails unless each
    repository's rows over the kept files equal its rows over every file, and
    unless each repository stays under `ListLimit`, each recorded, mutant and
-   generated file stays under 256 KiB (it drops a `tests/fixtures` file above
-   that bound without a check) and each snapshot file stays under 1,000 KiB.
+   generated file stays under 256 KiB (it drops a `tests/fixtures` file above that bound without a check) and each snapshot file stays under 1,000 KiB.
    Its output is byte-identical on a rerun.
 3. Set the last `extractorPins` row's `CorpusDigest` and `OutputDigest` to the
    values the generator logs, at the same version.
@@ -379,5 +359,4 @@ that changes no extractor:
 ## Related docs
 
 - `docs/internal/design/7126-ingest-time-config-artifacts.md`
-- #7126
 - `go/internal/query/repositoryartifacts/README.md`

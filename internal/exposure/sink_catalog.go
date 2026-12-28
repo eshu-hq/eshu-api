@@ -186,7 +186,7 @@ var sinkCatalog = []SinkSpec{
 		GraphBacked:      true,
 		Provenance:       "reducer/code/shell/handler.go and storage/cypher/edge/writer/shell_exec.go (Function-[:EXECUTES_SHELL]->ShellCommand)",
 	},
-	// Config/IaC sinks are closed-vocabulary #3191 fixtures but intentionally
+	// Config/IaC sinks are closed-vocabulary fixtures but intentionally
 	// non-GraphBacked for now. The current value-flow fixpoint graph loader only
 	// reaches Function-anchored cloud-action permission sinks; it has no
 	// Function-anchored config or IaC materializer path yet.
@@ -195,14 +195,14 @@ var sinkCatalog = []SinkSpec{
 		DisplayName:      "security-relevant config key",
 		BaselineSeverity: SeverityHigh,
 		GraphBacked:      false,
-		Provenance:       "#3191 non-GraphBacked fixture: keep unresolved until a Function-anchored config sink materializer and ValueFlowFixpointEvidenceLoader path exist",
+		Provenance:       "non-GraphBacked fixture: keep unresolved until a Function-anchored config sink materializer and ValueFlowFixpointEvidenceLoader path exist",
 	},
 	{
 		Kind:             SinkIaCMisconfiguration,
 		DisplayName:      "IaC misconfiguration",
 		BaselineSeverity: SeverityHigh,
 		GraphBacked:      false,
-		Provenance:       "#3191 non-GraphBacked fixture: keep unresolved until Terraform/Helm misconfiguration evidence has a Function-anchored materializer and ValueFlowFixpointEvidenceLoader path",
+		Provenance:       "non-GraphBacked fixture: keep unresolved until Terraform/Helm misconfiguration evidence has a Function-anchored materializer and ValueFlowFixpointEvidenceLoader path",
 	},
 }
 
@@ -293,7 +293,7 @@ func predicatesSatisfied(predicates []SinkPredicate, props map[string]string) bo
 // by repointing four Provenance paths stranded by the #6061 reducer moves.
 // #6694 bumps it from 91a71ebd48ef65ff372bda82c38c62d12525192ac9bffbf9ac82c2d0dcdd970e
 // by repointing two Provenance paths stranded by the cypher edge leaf moves.
-const sinkCatalogVersionGolden = "ada8c1555900dc04d6cfc94d23beb6b1a79efb74ee015b87d6f8c57e62100855"
+const sinkCatalogVersionGolden = "f13f30579e05a63e1dddb9ec1da461890ad845bcb59ba16ca95a1ed359954a9e"
 
 // SinkCatalogVersion returns a deterministic content hash over the curated
 // cloud-sink catalog. Any change to the catalog (added, removed, or edited spec,

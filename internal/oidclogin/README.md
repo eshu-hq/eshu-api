@@ -51,13 +51,11 @@ Postgres-store instrumentation live in `cmd/api` and
 
 `CompleteOIDCLogin` wraps every denied/unavailable return with
 `query.SSOLoginDeniedError`, carrying a stable reason classification
-(`state_invalid`, `redirect_mismatch`, `code_exchange_failed`,
-`id_token_invalid`, `nonce_mismatch`, `subject_missing`, `no_group_claim`,
-`no_grants`, `state_store_unavailable`, `grant_resolution_unavailable`).
+(`state_invalid`, `redirect_mismatch`, `code_exchange_failed`, `id_token_invalid`, `nonce_mismatch`, `subject_missing`, `no_group_claim`, `no_grants`, `state_store_unavailable`, `grant_resolution_unavailable`).
 `query.OIDCLoginHandler` uses that classification to record an
 `identity_authentication` governance-audit event for every callback outcome
 — success (`sso_login_authenticated`) and denial alike — closing the gap
-issue #5601 found: an OIDC sign-in previously left no durable, queryable
+ found: an OIDC sign-in previously left no durable, queryable
 trace once its `browser_sessions` row expired.
 
 ## Gotchas / invariants
@@ -76,7 +74,7 @@ session. Other active roles carry the resolved permission-catalog snapshot and
 remain catalog-enforced.
 
 `StaticGrantResolver` never populates `GrantResolution.PolicyRevisionHash`
-(#5038), even when a static config file's `role_grants[].policy_revision_hash`
+, even when a static config file's `role_grants[].policy_revision_hash`
 is set. That field is deprecated and ignored: an operator-supplied value could
 silently drift from the live workspace policy revision hash, and every
 subsequent authenticated request for that session would 401 even though login
@@ -84,7 +82,7 @@ itself succeeded. Leaving the field empty lets the browser-session store
 default it to the live workspace hash at session-create time, matching the
 DB-backed group-mapping resolver's already-safe behavior.
 
-Default tenant (#12774): `WithDefaultTenantID` sets the tenant used for the
+Default tenant: `WithDefaultTenantID` sets the tenant used for the
 DB-backed provider lookup when a login request carries no `tenant_id`. An
 explicit tenant still wins, and an env-file provider keeps its own tenant
 without any default applied. With no default configured, an omitted tenant
@@ -99,6 +97,5 @@ browser-session layer.
 
 ## Related docs
 
-- #3452
 - `docs/public/reference/http-api.md`
 - `docs/public/reference/authorization-catalog.md`

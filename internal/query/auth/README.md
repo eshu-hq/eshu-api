@@ -6,15 +6,15 @@ The request-scoped authorization bounds a query handler enforces: which mode
 authenticated the caller, which tenant and workspace they belong to, and which
 scope and repository ids they may read. Plus the context slot those bounds
 travel in, the permission-catalog predicates a handler asks before serving,
-and (#6642) the read-only sign-in policy and audit-actor classification
+and the read-only sign-in policy and audit-actor classification
 the local-identity and setup family moves need. The browser-session
 cookie/type shapes and session-timeout resolution moved to package
-`session` (`internal/query/auth/session`, #6818 move 4a).
+`session` (`internal/query/auth/session`, move 4a).
 
 ## Ownership boundary
 
 This package owns the `AuthContext` shape, its context key, the
-permission-catalog feature and data-class predicates, and the five #6642
+permission-catalog feature and data-class predicates, and the five
 subjects below. It does not authenticate anyone. Middleware, token
 resolution, session handling, and CSRF enforcement stay in the root query
 package; this holds only what a handler needs to read once a request is
@@ -22,14 +22,14 @@ already authenticated, plus the wire shapes those handlers exchange.
 
 | Subject | File here | What root keeps |
 | --- | --- | --- |
-| Browser session cookies | `auth/session/cookies.go` (#6818 move 4a) | exported const/type aliases and function forwarders |
-| Browser session wire types | `auth/session/browser_types.go` (#6818 move 4a) | exported type aliases and function forwarders |
-| Session timeout resolution | `auth/session/timeouts.go` (#6818 move 4a) | function forwarder |
+| Browser session cookies | `auth/session/cookies.go` (move 4a) | exported const/type aliases and function forwarders |
+| Browser session wire types | `auth/session/browser_types.go` (move 4a) | exported type aliases and function forwarders |
+| Session timeout resolution | `auth/session/timeouts.go` (move 4a) | function forwarder |
 | Read-only sign-in policy | `sign_in_policy.go` | exported type aliases; root keeps the write-side `SignInPolicyUpdateRequest`/`SignInPolicyMutationStore`/sentinel errors, which no hoisted symbol needs |
 | Audit actor classification | `audit_actor.go` | exported type alias and function forwarder |
-| External-provider login contracts | `login_contracts.go` (D13, #9669) | exported type aliases and one function forwarder; root keeps the HTTP handlers, error-to-status writers, and audit emitters |
-| MFA recovery-code issuance | `mfa_recovery.go` (D13, #9669) | constant aliases; the setup wizard delegates generation to `GenerateMFARecoveryCodes` |
-| Group C route ledgers | `scoped_routes*.go`, `browser_session_route_policy.go` (D13 row-2 leaf 2b, #9669) | `BrowserSessionRoutePolicy` alias plus same-named function/var/const forwarders in root (`route_policy_forwarders.go`); root keeps the middleware constructors, the advertised-ledger/class taxonomy, and the audit emitters |
+| External-provider login contracts | `login_contracts.go` (D13) | exported type aliases and one function forwarder; root keeps the HTTP handlers, error-to-status writers, and audit emitters |
+| MFA recovery-code issuance | `mfa_recovery.go` (D13) | constant aliases; the setup wizard delegates generation to `GenerateMFARecoveryCodes` |
+| Group C route ledgers | `scoped_routes*.go`, `browser_session_route_policy.go` (D13 row-2 leaf 2b) | `BrowserSessionRoutePolicy` alias plus same-named function/var/const forwarders in root (`route_policy_forwarders.go`); root keeps the middleware constructors, the advertised-ledger/class taxonomy, and the audit emitters |
 
 `unauthorizedResponse` and `writePermissionDeniedEnvelope` did NOT move
 here -- see [doc.go](doc.go) for why, and `querycontract.WriteUnauthorized` /
@@ -41,8 +41,8 @@ here -- see [doc.go](doc.go) for why, and `querycontract.WriteUnauthorized` /
 `ContextWithAuthContext`, and `CleanedStrings`. The permission-catalog
 surface: `AllowsPermissionFeature`, `AllowsPermissionDataClasses`,
 `PermissionFeatureAskSearch`, and `PermissionDataClassesAskSearch`. The
-#6642 surface: `SignInPolicy`, `SignInPolicyReadStore`,
-`GovernanceAuditAppender`, and `ActorClassForAuth`. The #6642 session
+ surface: `SignInPolicy`, `SignInPolicyReadStore`,
+`GovernanceAuditAppender`, and `ActorClassForAuth`. The session
 surface (`CookieSecureMode` and its constants/validators,
 `BrowserSessionCookieName` and its siblings,
 `DefaultBrowserSessionIdleTimeout`, `DefaultBrowserSessionAbsoluteTimeout`,
@@ -50,15 +50,13 @@ surface (`CookieSecureMode` and its constants/validators,
 `BrowserSessionStore`, `BrowserSessionCreateRecord`,
 `BrowserSessionResponse`, `BrowserSessionAuthResponse`,
 `NormalizeBrowserSessionAuthContext`, `BrowserSessionAuthResponseFor`,
-`ResolveSessionTimeouts`) moved to package `session` (#6818 move 4a).
-The D13 (#9669) surface: `AuthLoginContractsVersion` plus the GitHub/OIDC
-login admission ports (`GitHubLoginService`, `OIDCLoginService` and their
-request/response shapes, sentinels, and refresh windows),
+`ResolveSessionTimeouts`) moved to package `session` (move 4a).
+The D13 surface: `AuthLoginContractsVersion` plus the GitHub/OIDC
+login admission ports (`GitHubLoginService`, `OIDCLoginService` and their request/response shapes, sentinels, and refresh windows),
 `SSOLoginDeniedError`/`SSOLoginDenialReason`,
 `ErrBearerCredentialUnrecognized`, `ScopedTokenResolver`,
 `BrowserSessionResolver`, and the MFA recovery-code contract
-(`MFARecoveryContractsVersion`, `MFARecoveryCodeCount`,
-`MFARecoveryCodeBytes`, `GenerateMFARecoveryCodes`). The D13 row-2 leaf-2b
+(`MFARecoveryContractsVersion`, `MFARecoveryCodeCount`, `MFARecoveryCodeBytes`, `GenerateMFARecoveryCodes`). The D13 row-2 leaf-2b
 surface: `SharedKeyOnlyRoutes`, `PendingRowFilteringRoutes`,
 `HttpOnlySharedKeyOnlyRoutes`, `IsSharedKeyOnlyRoute`,
 `IsPendingRowFilteringRoute`, `ScopedHTTPRouteSupportsTenantFilter`,
@@ -66,11 +64,7 @@ surface: `SharedKeyOnlyRoutes`, `PendingRowFilteringRoutes`,
 `BrowserSessionRoutePolicy`, `BrowserSessionRouteDenialReason`,
 `ScopedBearerRouteDenialReason`, `ScopedRouteNeedsNoCallerGrant`,
 `ScopedRouteNotEnabledReason`, `ScopedRouteAllScopeGrantRequiredReason`, and the test-pinned
-family matchers (`ScopedAuthAdminReadRoute`,
-`ScopedAuthAdminMutationRoute`, `ScopedAuthProfileReadRoute`,
-`ScopedCollectorExtractionReadinessRoute`, `ScopedImpactCompareRoute`,
-`ScopedProviderConfigReadRoute`, `ScopedProviderConfigMutationRoute`,
-`ScopedServiceIntelligenceReportRoute`).
+family matchers (`ScopedAuthAdminReadRoute`, `ScopedAuthAdminMutationRoute`, `ScopedAuthProfileReadRoute`, `ScopedCollectorExtractionReadinessRoute`, `ScopedImpactCompareRoute`, `ScopedProviderConfigReadRoute`, `ScopedProviderConfigMutationRoute`, `ScopedServiceIntelligenceReportRoute`).
 See [doc.go](doc.go).
 
 ## Dependencies
@@ -88,7 +82,7 @@ This package emits no metric, span, or log. It stores and returns a value. Authe
 
 **The context key is defined here and only here.** That is the single most
 important property of this package. If package `query` kept a key type of its
-own, middleware would write under one key while a handler family read under
+own, middleware would write under one key while a handler family read
 another. The code compiles, it type checks, and every scoped request reads as
 unauthenticated at runtime.
 
@@ -114,7 +108,7 @@ it. `AllowsPermissionDataClasses` requires **every** requested class, not any.
 `PermissionFeatureAskSearch` and `PermissionDataClassesAskSearch` live here
 rather than beside a handler because the two handlers that authorize against
 them no longer share a package: the semantic-search family moved to
-`internal/query/semanticsearch` for #6060 while the ask handler stayed in root.
+`internal/query/semanticsearch` for while the ask handler stayed in root.
 Two copies of the strings would authorize against two different names, and a
 caller granted one would be denied by the other.
 

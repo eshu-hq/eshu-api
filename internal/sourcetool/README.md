@@ -5,7 +5,7 @@
 `sourcetool` is the single source of truth for the canonical `source_tool`
 vocabulary — the closed, lowercase-snake token set that identifies which tool
 produced a graph edge (terraform, helm, kustomize, ansible, …) in epic
-[#3997](https://github.com/eshu-hq/eshu/issues/3997). It exists so every
+. It exists so every
 read-side consumer validates filter input against one enum instead of
 hand-duplicating the list.
 
@@ -26,9 +26,7 @@ A reducer test asserts every token that mapping can produce is a member of
 
 ## Dependencies
 
-Standard library only. No internal-package dependencies (deliberately a leaf, so
-the reducer, query, MCP, and console-facing packages can all import it without a
-cycle).
+Standard library only. No internal-package dependencies (deliberately a leaf, so the reducer, query, MCP, and console-facing packages can all import it without a cycle).
 
 ## Telemetry
 

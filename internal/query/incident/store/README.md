@@ -16,7 +16,7 @@ Layout:
   and the incident-specific factschema decode wrappers.
 - `authorizer.go` — the durable owning-repository authorizer.
 - Work-item decoding comes from the shared
-  `internal/query/decode/workitem` leaf (#6623), imported as
+  `internal/query/decode/workitem` leaf, imported as
   `workitemdecode`.
 
 The response types live in `incident/model/`, the query text in
@@ -24,32 +24,29 @@ The response types live in `incident/model/`, the query text in
 CI/CD run, and container image sub-reads behind the runtime evidence arrive
 as injected ports (`WithCatalog`, `WithCICD`, `WithImages`); the query
 root's `NewPostgresIncidentContextStoreWithReadStore` forwarder builds the
-production concretes for both API wirings (its `*sql.DB` twin
-`NewPostgresIncidentContextStore` has no router caller), and a nil port fails
+production concretes for both API wirings (its `*sql.DB` twin `NewPostgresIncidentContextStore` has no router caller), and a nil port fails
 its read loudly instead of thinning the evidence path silently.
 
-Scoped callers see only in-grant evidence (`access.go`, #11848). The
+Scoped callers see only in-grant evidence (`access.go`). The
 handler authorizes the incident through its owning repository, but the
 runtime stage follows the catalog link to any repository, routing matches
 PagerDuty declarations, Terraform state and live services in any repository
 or scope, and review matches pull requests and work items by commit SHA and
 issue key. So:
 
-- The runtime reads bind the grant in SQL before the row limit (`#11852` for
-  image-ref CI/CD and Kubernetes, plus the injected catalog, image, and
-  digest-keyed CI/CD sub-stores), with the Go grant checks kept as defense in
+- The runtime reads bind the grant in SQL before the row limit (for image-ref CI/CD and Kubernetes, plus the injected catalog, image, and digest-keyed CI/CD sub-stores), with the Go grant checks kept as defense in
   depth.
 - Declared routing binds repository and scope grants in SQL before the row
-  limit (`#11852`), with `declaredRoutingRowAllowed` kept as Go defense in
+  limit, with `declaredRoutingRowAllowed` kept as Go defense in
   depth.
 - Applied routing reads nothing for a scoped caller: Terraform state facts
   live in state scopes no grant names. Binding the exact provider object id
   alone is a possible later refinement once its staleness behavior is proven.
 - Observed routing binds the incident anchor's own PagerDuty scope in SQL
-  before the row limit (`#11852`), with `observedRoutingRowAllowed` kept as Go
+  before the row limit, with `observedRoutingRowAllowed` kept as Go
   defense in depth.
 - The review stage binds repository and scope grants in SQL before the row
-  limit (`#11871`): pull requests authorize through a live generation-fenced
+  limit: pull requests authorize through a live generation-fenced
   `repository` fact whose slug matches, and work items through a live
   same-scope, same-generation `work_item.external_link` on
   `provider_work_item_id`. Out-of-grant rows stay invisible.
@@ -74,12 +71,11 @@ limits, and stage telemetry remain unchanged.
 
 ## Move evidence
 
-The family moved here verbatim from the query root (`incident_context_*`
-sources plus the incident-owned `factschema_decode_incident.go` wrappers);
+The family moved here verbatim from the query root (`incident_context_*` sources plus the incident-owned `factschema_decode_incident.go` wrappers);
 only the package clause, the `model` / `incidentsql` / `querycontract`
 qualifications, the destuttered file and constant names, and the
 constructor-to-ports change differ. The work-item decode substrate the
 review reads need was forked verbatim into `decode_workitem.go` with source
-citations (shared with the work-item lane, which owned it then); #6623
+citations (shared with the work-item lane, which owned it then);
 then deleted that fork and repointed this package at the shared
 `internal/query/decode/workitem` leaf with no logic change.

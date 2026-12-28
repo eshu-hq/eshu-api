@@ -1,6 +1,6 @@
-# Content dockerfile-installs and php-config search: local compute (#400, #406)
+# Content dockerfile-installs and php-config search: local compute
 
-Proof section of leaf PR-3b (epic `eshu-hq/eshu-api#69`) for
+Proof section of leaf for
 `POST /api/v0/content/dockerfile-installs/search` and
 `POST /api/v0/content/php-config/search`. The termination contract of the
 two routes stays `contracts/content-search-termination.md`; the design
@@ -11,24 +11,21 @@ ruling, read surface, grants and carve-outs are in
 
 `ESHU_API_CONTENT_DOCKERFILE_INSTALLS_SEARCH_COMPUTE` and
 `ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE`, both off by default. Off runs
-the same terminate handler, which since ADR-0002 Phase P8 (`#818`) writes
+the same terminate handler, which since ADR-0002 Phase P8 writes
 the local 503 with zero core contact (there is no forward leg). On, the shared-key leg is answered by the
 pinned coreserve library mux over the content reader pool
 (`api/content_local.go`) with zero core calls, and a missing piece answers
 the local 503, never a forward. Foreign-credential and credential-less
-callers answer the local 401 at the gate with zero core contact (post-P8
-there is no relay leg), unchanged. Rollback for local compute is the flag.
+callers answer the local 401 at the gate with zero core contact (post-P8 there is no relay leg), unchanged. Rollback for local compute is the flag.
 
 The declared header and framing deltas of
-`contracts/content-point-reads-wave.md` ("Local compute (dark, ...)") hold
+`contracts/content-point-reads-wave.md` ("Local compute (dark,...)") hold
 for these two routes: `/api/v1/` answers carry neither `Deprecation`
 nor `Sunset` on any leg — flag-off 503 or flag-on local answer
-(`eshu-hq/eshu-api#715`; `api/v1alias.go:19-93` strips both headers
-from every `/api/v1/` answer, pinned by the `v1 alias` subtest) — and
+(`api/v1alias.go:19-93` strips both headers from every `/api/v1/` answer, pinned by the `v1 alias` subtest) — and
 since ADR-0002 Phase P8
-(`#818`) both the flag-off 503 leg and the flag-on local leg are local
-writes with no flush (OFF via `writeError` through `writeJSON`, ON via
-the local library lane): the flag-off 503
+ both the flag-off 503 leg and the flag-on local leg are local
+writes with no flush (OFF via `writeError` through `writeJSON`, ON via the local library lane): the flag-off 503
 carries `Content-Length` with no `Transfer-Encoding` for ordinary
 requests (it echoes the caller's correlation ID — `X-Correlation-ID`
 or `X-Request-ID`, whitespace-trimmed (`api/auth.go` `CorrelationID`) —
@@ -49,8 +46,7 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
   `TestContentFlippedRoutesLive`.
 - Library differential over the manifest role, trailing slash included:
   `TestContentDifferentialLive`.
-- dockerfile-installs rows: package trimming, the 256-byte cap (ASCII and
-  two-byte runes), spaces and control characters, `limit` -1, 0, 1, 50,
+- dockerfile-installs rows: package trimming, the 256-byte cap (ASCII and two-byte runes), spaces and control characters, `limit` -1, 0, 1, 50,
   51, `repo_id` with `repo_ids`, cursor shape, the scope-hash mismatch on
   package and on repository, 404 and 409 selectors, store errors.
 - php-config rows: exactly one of `directive` or `mode`, directive and
@@ -73,17 +69,14 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
 - No governance-audit row: the wiring guarantee is
   `TestContentMuxDepsCarryNoResolverOrAudit`; the live counts are
   observations.
-- Signals: `TestContentFlippedTelemetryLive` (lane span, library
-  `postgres.query` spans, reader `content read` store spans, `local_ok`
-  series, request-body canaries over logs, metrics and spans). The
-  canaries include a cursor `start_line` past `int4` on both routes; see
+- Signals: `TestContentFlippedTelemetryLive` (lane span, library `postgres.query` spans, reader `content read` store spans, `local_ok` series, request-body canaries over logs, metrics and spans). The
+  canaries include a cursor `start_line` past `int4` on both routes;
   the store-error record below.
 - Panics: no corpus row panics the pinned library on either route.
 
 ## Latency
 
-`TestContentEntityPagesLatencyTable` (manual, gated on `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane
-runs it). Measured at commit `de6e267119f7`, before this branch was rebased; no non-test Go
+`TestContentEntityPagesLatencyTable` (manual, gated on `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane runs it). Measured at commit `de6e267119f7`, before this branch was rebased; no non-test Go
 file of this leaf has changed since (its non-test Go patch is identical), and `main` gained the
 files and entities search flip underneath it. The cells were not re-measured. Host: 16-vCPU
 arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, other idle containers up.
@@ -113,12 +106,11 @@ connections. At 16 callers on 4 connections local p50 and p95 are also lower on 
 callers on the default 2 connections the relay's p50 is lower than the local lane's on both routes
 in both runs above, and the p95 order differs between runs. That p50 order is not stable: an earlier
 relay-first run at the same commit (1-minute load 1.9), left out of the table with its pair because
-the other run of that pair overlapped another test binary, had the relay higher there (p50 0.518
-against 0.420 ms and 0.557 against 0.409 ms). The local lane queues on its reader pool at 16
+the other run of that pair overlapped another test binary, had the relay higher there (p50 0.518 against 0.420 ms and 0.557 against 0.409 ms). The local lane queues on its reader pool at 16
 callers; the reference pool (30 open, 10 idle) never waited. Loopback relay, tiny corpus: this says
 nothing about production latency.
 
-Pool sizing: `eshu-hq/eshu-api#720`.
+Pool sizing:.
 
 ## Live enablement
 
@@ -129,30 +121,28 @@ and until the ruled condition in the store-error section below is met.
   core-api; otherwise every enveloped content answer differs from core's
   in `truth.profile`.
 - **Latency and pool.** Before any content flag goes on live, record on
-  #69 the chosen `ESHU_API_CONTENT_READ_MAX_CONNS` with pool-budget
+   the chosen `ESHU_API_CONTENT_READ_MAX_CONNS` with pool-budget
   arithmetic showing it fits after the read-only re-census, and a harness
   run at that ceiling, at expected peak concurrent content callers per
   replica, on a representative corpus, giving local and relay p50/p95 and
   reader `WaitCount`/`WaitDuration` per operation
-  ([ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563)).
+  .
 
 ## Store-error record: a cursor `start_line` past `int4`
 
 This was a declared log carve-out at coreserve v0.8.1 and earlier. It
 ended with the coreserve v0.8.2 pin (parent `96d23482bb2d`, which
-contains the eshu-hq/eshu#12068 fix for
-[eshu-hq/eshu#12063](https://github.com/eshu-hq/eshu/issues/12063)), and
+contains the fix for
+), and
 its section and its test, `TestContentStoreErrorLogCarveOutLive`, were
 removed in that bump.
 
 - **Trigger.** A cursor `start_line` larger than 2147483647 on either
-  route (the dockerfile-installs cursor object, or the decoded php-config
-  cursor). pgx refuses to encode the argument, before PostgreSQL sees it.
+  route (the dockerfile-installs cursor object, or the decoded php-config cursor). pgx refuses to encode the argument, before PostgreSQL sees it.
   Status, headers and body equal the forward's: a fixed 500 on both
   sides (`TestContentOverflowStoreRecordLive`).
 - **eshu-api, flag on.** The pinned bounded connector still writes one
-  `postgres.store.error` record, now at `WARN` (a statement that fails
-  client-side), and its `postgres_store.error` withholds the driver
+  `postgres.store.error` record, now at `WARN` (a statement that fails client-side), and its `postgres_store.error` withholds the driver
   text: `driver error text withheld; types=...`. On eshu-api the number
   reaches no dest log line, metric or exported span.
 - **core-api, the forward.** At the pin core-api's content pool is not
@@ -166,8 +156,7 @@ removed in that bump.
   passes. `TestContentOverflowStoreRecordLive` pins the record itself:
   exactly one `postgres.store.error` per request, `WARN`, empty
   SQLSTATE, text starting `driver error text withheld; types=`. At the
-  v0.8.1 parent it fails on both routes (level `ERROR`, the number in
-  the text). It also fails if the 500 body carries the number or a
+  v0.8.1 parent it fails on both routes (level `ERROR`, the number in the text). It also fails if the 500 body carries the number or a
   string value of the request, or if a span `exception.message` in the
   call's window is not the connector's fixed `postgres store statement
   failed` (the handler may prefix it). It fails too if the forward
@@ -176,20 +165,16 @@ removed in that bump.
   number.
   `TestContentPointReadOverflowLive` is the proof for the point reads
   below.
-- **Point reads.** `files/lines` (`start_line` and `end_line` past `int4`,
-  answering `200` with at least one `postgres.query` span) plus `files/read`
-  and `entities/read` (which reject unknown `start_line`/`end_line` fields
-  pre-SQL with `400` under `v0.9.7` / `eshu#12278` strict JSON decoding and
-  emit zero `postgres.query` spans) write no store record, and the number
+- **Point reads.** `files/lines` (`start_line` and `end_line` past `int4`, answering `200` with at least one `postgres.query` span) plus `files/read`
+  and `entities/read` (which reject unknown `start_line`/`end_line` fields pre-SQL with `400` under `v0.9.7` / strict JSON decoding and emit zero `postgres.query` spans) write no store record, and the number
   reaches no dest log line, `slog.Default` line, metric or span.
 - **Live enablement.** Binding
-  [eshu-api#69 ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7403888736),
+  ,
   verbatim:
 
-  > No content search flag (`ESHU_API_CONTENT_FILES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_DOCKERFILE_INSTALLS_SEARCH_COMPUTE`, `ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE`) is turned on in any environment until eshu-api `main` pins a `go/coreserve` tag whose parent contains the eshu-hq/eshu#12063 fix, the log carve-out section and its test are removed in that bump, and the deployed build's boot probe answers compatible against the target database's migration ledger. Until then a shared-key caller can write `ERROR` records that quote a cursor integer.
+  > No content search flag (`ESHU_API_CONTENT_FILES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_DOCKERFILE_INSTALLS_SEARCH_COMPUTE`, `ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE`) is turned on in any environment until eshu-api `main` pins a `go/coreserve` tag whose parent contains the fix, the log carve-out section and its test are removed in that bump, and the deployed build's boot probe answers compatible against the target database's migration ledger. Until then a shared-key caller can write `ERROR` records that quote a cursor integer.
 
-  This bump pins the `go/coreserve/v0.8.2` tag (eshu-hq/eshu
-  d798d26acc), whose parent contains the fix, and removes the section
+  This bump pins the `go/coreserve/v0.8.2` tag (eshu-hq/eshu d798d26acc), whose parent contains the fix, and removes the section
   and its test. Once it is on eshu-api `main`, the open part is the
   deployed build's boot probe answering compatible against the target
   database's ledger (446 migrations at this pin).

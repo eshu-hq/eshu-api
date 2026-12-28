@@ -7,13 +7,13 @@ retry-idempotent record of authorization decisions (allow/deny/unavailable)
 the API, MCP server, workflow coordinator, and admin CLI make, plus the
 bounded reads and aggregate summaries built on top of it. It is not a login
 flow or session store; those stay in the parent `postgres` package until the
-identity steps of #6693.
+identity steps of.
 
 ## Ownership boundary
 
 This package owns the `governance_audit_events` table, its DDL and indexes,
 `Append`'s validation and content-hash event-id derivation, the
-operator-authorized `List` and its unknown-enum tolerance (#6574), and
+operator-authorized `List` and its unknown-enum tolerance, and
 `Summary`/`SummaryForTenant`/`DeleteExpired`. The `governanceaudit` package
 (`internal/governanceaudit`) owns the `Event`/`Summary` domain types and the
 `NormalizeEvent`/`NormalizeStoredEvent`/`UnknownEnums` validators this
@@ -32,9 +32,8 @@ successful MCP/API read.
   readback uses this query-only capability; authorization audit appends remain
   on the writer-backed `GovernanceAuditStore`.
 - `GovernanceAuditQuery` — the bounded filter `List`/`SummaryForTenant` accept
-  (`OperatorAuthorized`, event/actor/scope/decision filters, time bounds,
-  `Limit`, `OrderDesc`, `TenantID`).
-- `GovernanceAuditEventsSchemaSQL()` returns the private sink's DDL.
+  (`OperatorAuthorized`, event/actor/scope/decision filters, time bounds, `Limit`, `OrderDesc`, `TenantID`).
+- `GovernanceAuditEventsSchemaSQL` returns the private sink's DDL.
 - `ErrGovernanceAuditQueryUnauthorized` — `List`'s rejection when
   `OperatorAuthorized` is unset.
 
@@ -45,14 +44,12 @@ See `doc.go` for the godoc contract.
 - `internal/storage/postgres/db` for the shared `ExecQueryer`/`Rows`
   contracts.
 - `internal/governanceaudit` for the `Event`/`Summary` domain types and the
-  write/read validators (`NormalizeEvent`, `NormalizeStoredEvent`,
-  `UnknownEnums`).
+  write/read validators (`NormalizeEvent`, `NormalizeStoredEvent`, `UnknownEnums`).
 
 ## Telemetry
 
 None in this package. `List`'s unknown-enum WARN
-(`governance audit list kept a value this build does not know; this pod is
-likely on an older build than the writer`, #6574) is a structured log through
+(`governance audit list kept a value this build does not know; this pod is likely on an older build than the writer`) is a structured log through
 the injected `*slog.Logger` (default `slog.Default`), not a metric or span:
 one line per affected field per call, with `field`, `rows`, and `values`
 (sorted, comma-joined, shape-checked tokens already validated safe to log).
@@ -72,7 +69,7 @@ queue-depth/drop metrics for the async write path in front of this store.
   call returns `ErrGovernanceAuditQueryUnauthorized` without ever issuing a
   query. `TenantID` scopes the result to one tenant and excludes
   global/NULL-tenant events; leave it empty for the shared-operator view that
-  sees everything (#3717).
+  sees everything.
 - `List` tolerates (rather than fails on) an `event_type`, `actor_class`,
   `scope_class`, or `decision` value this build's registry does not know —
   `governanceaudit.NormalizeStoredEvent` returns it verbatim — but still
@@ -84,7 +81,7 @@ queue-depth/drop metrics for the async write path in front of this store.
 - Do not import the parent `postgres` package: that is an import cycle. Root
   keeps `governance_audit_store_test.go`'s
   `TestBootstrapDefinitionsIncludeGovernanceAuditEvents` because it asserts
-  root's `BootstrapDefinitions()`/`orderedBootstrapDefinitionNames` bootstrap
+  root's `BootstrapDefinitions`/`orderedBootstrapDefinitionNames` bootstrap
   registry; it exercises this package through `auditstore.NewGovernanceAuditStore`
   and `auditstore.GovernanceAuditQuery`.
 

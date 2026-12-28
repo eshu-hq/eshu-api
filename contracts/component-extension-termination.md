@@ -1,15 +1,11 @@
 # Component-extensions satellite termination
 
-Satellite termination of the 2 component-extension reads (Refs
-`eshu-hq/eshu#9669`, satellite `eshu-hq/eshu-api#101`, Wave-1b ruling:
-PROCEED on both legs). The wave table lives in
+Satellite termination of the 2 component-extension reads (satellite, ruling: PROCEED on both legs). The wave table lives in
 `api/compext_wave.go`; the serving contract in
 `api/compext_terminate.go`; the router registration in
-`api/router.go` (`registerCompextWave`, ahead of the generic
-proxy). The scope-honesty label rides this record: the dest
+`api/router.go` (`registerCompextWave`, ahead of the generic proxy). The scope-honesty label rides this record: the dest
 authorizer covers the shared-key (AllScopes) identity only, and core
-re-judges every forwarded call as backstop (tenant scope, permission
-catalog, governance mode — where the live 403s come from).
+re-judges every forwarded call as backstop (tenant scope, permission catalog, governance mode — where the live 403s come).
 
 ## Pins
 
@@ -17,8 +13,7 @@ One deliberate core pin, recorded byte-identical at the core HEAD
 `9bf29e53` and verified in-lane with zero drift since its mint
 (`git diff 38954799bb origin/main` empty on the pin file). The
 vendored `.go` port plus the frozen method-set contract test are
-whole-file byte-identical at that HEAD (gated in
-`scripts/check-parity.sh`); the `-read-wire-shapes.txt` excerpt
+whole-file byte-identical at that HEAD (gated in `scripts/check-parity.sh`); the `-read-wire-shapes.txt` excerpt
 carries the version-const stanza, the interface, and the in-scope
 route list, line-verbatim from the pin file at the same HEAD.
 
@@ -35,8 +30,7 @@ OUT of the pin.
 ## FS conditions (carried forward from the ruling, unchanged)
 
 - Dest never reads a dest-local `ESHU_COMPONENT_HOME`; core reads its
-  own registry on the forwarded call. (`TestCompextTerm_LaneFileHygiene`
-  fails the lane on any `ESHU_COMPONENT_HOME` sighting.)
+  own registry on the forwarded call. (`TestCompextTerm_LaneFileHygiene` fails the lane on any `ESHU_COMPONENT_HOME` sighting.)
 - Parity drives all three branches: home unconfigured (503), home
   configured with components (200 + diagnostics 200/404), and
   policy-gated rows.

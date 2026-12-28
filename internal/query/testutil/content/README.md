@@ -2,10 +2,9 @@
 
 ## Purpose
 
-The content half of `testutil`, nested under it for #6642: the
+The content half of `testutil`, nested under it for: the
 content-read test doubles. The fake `database/sql` driver
-(`OpenReaderTestDB`, `ReaderQueryResult`, the query assertions, and the column
-helpers) peeled out to `internal/testutil/contentreader` for #6818 move 5.
+(`OpenReaderTestDB`, `ReaderQueryResult`, the query assertions, and the column helpers) peeled out to `internal/testutil/contentreader` for move 5.
 See `doc.go` for the godoc contract and `../README.md` for the consumer counts
 and split history that stay with the parent.
 
@@ -23,9 +22,7 @@ what remains here are the store doubles.
 
 - `FakePortContentStore` — the content-read double. Satisfies
   `querycontract.ContentStore` plus the narrow optional ports package `query`
-  type-asserts a store against (documentation read models, repository entry
-  points and deployment evidence, relationship evidence, service-story target
-  support). It answers from fixture slices; the zero value is usable.
+  type-asserts a store against (documentation read models, repository entry points and deployment evidence, relationship evidence, service-story target support). It answers from fixture slices; the zero value is usable.
 - `SortEntityContentByLocation` and `FilterLanguageRepos` — the two ordering
   and grant-filtering helpers `FakePortContentStore` shares across its reads,
   exported because a family's own double needs the same ordering and the same
@@ -61,7 +58,7 @@ issuing a read nobody declared fails instead of passing.
 `FakePortContentStore` works the same way `graph.FakeGraphReader` does, at a
 larger scale: root's `fakePortContentStore` keeps the original lowercase fields
 for the 93 root files that build one with a composite literal, out of 125 that
-name it and 124 that consume it. Every method forwards through one `promoted()`
+name it and 124 that consume it. Every method forwards through one `promoted`
 converter. Adding a fixture field means touching that converter once rather
 than each of the 41 methods.
 
@@ -78,7 +75,7 @@ while guarding nothing.
 
 Failure counts below are top-level test functions; run totals are `=== RUN`
 lines pinned to a named `origin/main` commit. Re-measure with a full
-`go test ./internal/query/`, never `-run`.
+`go test./internal/query/`, never `-run`.
 
 `FakePortContentStore` was proven the same way. Zeroing `RepositoryCoverage`
 fails **12** root tests, and zeroing `DocumentationFindings` fails **4**.
@@ -96,8 +93,7 @@ path and every one of them would still have passed.
 One mutation found a gap rather than proving anything, which is the only kind
 of evidence that finds an unguarded predicate. Dropping the `entity_type`
 filter from `ListRepoEntitiesByType` failed no root test: the tests covering
-that predicate build their own doubles (`boundedK8sFakeContentStore`,
-`truncationFakeContentStore`, `entityContextFakeContentStore`) rather than this
+that predicate build their own doubles (`boundedK8sFakeContentStore`, `truncationFakeContentStore`, `entityContextFakeContentStore`) rather than this
 one.
 
 That gap is closed. `content/port_store_test.go` now pins both halves of the
@@ -136,7 +132,7 @@ agreeing. Only a panic-style mutation hides this, which is why the mutation
 proof used sentinel returns: a panic aborts at the first failure and reports one
 either way.
 
-Measure that set with a full `go test ./internal/query/`, never with
+Measure that set with a full `go test./internal/query/`, never with
 `-run` naming the tests you expect.
 
 ### The same shape, applied to the content-reader driver
@@ -154,7 +150,7 @@ lives only here.
 
 Proven the same way: deleting the default-answer dispatch from this package
 fails **16** root tests; keeping the defaults but not consuming the queue head
-fails **26**. Both measured with a full `go test ./internal/query/ -count=1 -v`,
+fails **26**. Both measured with a full `go test./internal/query/ -count=1 -v`,
 8324 tests run, against a baseline of 0 failures -- the same 8324-test run the
 `FakeStatusReader` proof in the parent README cites, so every count in this
 file comes from one base rather than from whichever base its section was

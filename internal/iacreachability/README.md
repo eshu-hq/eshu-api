@@ -10,45 +10,32 @@ that flags IaC artifacts operators may be able to remove.
 The package consumes file content already shaped by upstream collectors. It
 does not read repositories, render templates, or write graph nodes.
 
-## Where this fits in the pipeline
+## Pipeline and flow
 
 ```mermaid
 flowchart LR
-  A["Collector-indexed\nfile content"] --> B["AnalyzeContext / Analyze\n(analyzer.go, references.go, compose.go)"]
-  B --> C["[]Row\nReachability + Finding"]
-  C --> D["CleanupRows\noperator filter"]
-  D --> E["Cleanup-truth handler\ninternal/query/iac"]
+  A["Indexed repo files"] --> B["discoverArtifacts"]
+  A --> C["buildReferenceIndex"]
+  B --> D["Classify reachability"]
+  C --> D
+  D --> E["Sorted Row slice"]
+  E --> F["CleanupRows filter"]
+  F --> G["internal/query/iac handler"]
 ```
 
-`AnalyzeContext` is called from `MaterializeIaCReachability` in
-`internal/storage/postgres` after pre-filtering candidate files with
-`RelevantFile`. `Analyze` delegates to `AnalyzeContext(context.Background(), ...)`.
+`AnalyzeContext` is called after pre-filtering candidate files with
+`RelevantFile`. `Analyze` delegates to `AnalyzeContext(context.Background,...)`.
 `StreamAnalyzer` is used by the dead-IaC content fallback in `internal/query/iac`
 to classify batched file loads without retaining raw `File.Content` strings
 across batches.
-
-## Internal flow
-
-```mermaid
-flowchart TB
-  A["AnalyzeContext / Analyze\nfilesByRepo + Options"] --> B["discoverArtifacts\nterraform modules\nhelm charts\nansible roles\nkustomize overlays\ncompose services"]
-  A --> C["buildReferenceIndex\nrecordTerraformReferences\nrecordHelmReferences\nrecordAnsibleReferences\nrecordKustomizeReferences\nrecordComposeReferences"]
-  B --> D["artifact slice"]
-  C --> E["referenceIndex\nused + ambiguous maps"]
-  D & E --> F{"artifact in used?"}
-  F -- yes --> G["Row: ReachabilityUsed\nFindingInUse\nconfidence 0.99"]
-  F -- no: in ambiguous? --> H["Row: ReachabilityAmbiguous\nFindingAmbiguousDynamic\nconfidence 0.40"]
-  F -- no: neither --> I["Row: ReachabilityUnused\nFindingCandidateDead\nconfidence 0.75"]
-  G & H & I --> J["sort by ID\n[]Row"]
-```
 
 ## Lifecycle / workflow
 
 `AnalyzeContext` receives a `context.Context`, `filesByRepo` — a
 `map[string][]File` keyed by repository ID — and an `Options` that carries a
-`Families` filter and `IncludeAmbiguous` flag. It polls `ctx.Err()` across
+`Families` filter and `IncludeAmbiguous` flag. It polls `ctx.Err` across
 artifact discovery, reference indexing, and row classification and returns
-`nil, ctx.Err()` promptly if the context is canceled or expires.
+`nil, ctx.Err` promptly if the context is canceled or expires.
 
 Artifact discovery (`discoverArtifacts`) walks every file path looking for
 structural signals: a `modules/<name>/` directory segment means a Terraform
@@ -77,10 +64,10 @@ rows and optionally `ReachabilityAmbiguous` rows, sorted by `ID`.
 ## Exported surface
 
 - `AnalyzeContext(ctx, filesByRepo, opts)` — context-aware entry: discover
-  artifacts and classify each by reachability, returning `ctx.Err()` on
+  artifacts and classify each by reachability, returning `ctx.Err` on
   cancellation (`analyzer.go`)
 - `Analyze(filesByRepo, opts)` — convenience wrapper delegating to
-  `AnalyzeContext(context.Background(), filesByRepo, opts)` (`analyzer.go`)
+  `AnalyzeContext(context.Background, filesByRepo, opts)` (`analyzer.go`)
 - `NewStreamAnalyzer(opts)` / `StreamAnalyzer` (`DiscoverPath`,
   `DiscoverComposeFile`, `AddFile`, `Finalize`) and `IsComposePath(relativePath)`
   — incremental batch analyzer producing identical `[]Row` to `AnalyzeContext`
@@ -108,13 +95,12 @@ rows and optionally `ReachabilityAmbiguous` rows, sorted by `ID`.
 - `gopkg.in/yaml.v3` — Compose document parsing in `compose.go`. This is the
   only external dependency.
 
-No ESHU-internal packages are imported.
+No internal packages are imported.
 
 ## Telemetry
 
 This package does not emit metrics, spans, or structured logs. The
-cleanup-truth handler in `internal/query/iac` and `MaterializeIaCReachability`
-in `internal/storage/postgres` own call-site instrumentation.
+cleanup-truth handler in `internal/query/iac` owns call-site instrumentation.
 
 ## Operational notes
 
@@ -139,13 +125,12 @@ in `internal/storage/postgres` own call-site instrumentation.
 
 ## Extension points
 
-- **Add a new artifact family** → add a discovery function following the
+- **Add a new artifact family** — add a discovery function following the
   pattern of `terraformModuleArtifact` or `helmChartArtifact`, add a
   reference recorder following `recordTerraformReferences`, wire both into
   `discoverArtifacts` and `buildReferenceIndex`, and extend `RelevantFile` to
-  cover the new file extensions. Add a constant to the `Families` map key
-  documentation.
-- **Adjust family scope** → pass a non-nil `Options.Families` map to
+  cover the new file extensions.
+- **Adjust family scope** — pass a non-nil `Options.Families` map to
   `Analyze` to restrict processing to a subset of families. The `familyEnabled`
   predicate gates all discovery and reference recording on this map.
 
@@ -155,7 +140,7 @@ in `internal/storage/postgres` own call-site instrumentation.
   containing reference to be recorded as ambiguous, not used. There is no
   partial resolution.
 - Ansible role reachability is two-step: a role is only classified as `in_use`
-  if a playbook that references it is itself reached by a `ansible-playbook`
+  if a playbook that references it is itself reached by an `ansible-playbook`
   invocation found in the content. Roles in unreached playbooks are treated
   as unused.
 - Kustomize path references must look like overlay or base paths
@@ -165,10 +150,3 @@ in `internal/storage/postgres` own call-site instrumentation.
   and path would collide; the `appendUniqueArtifact` deduplication prevents
   this within a single `Analyze` call but does not prevent cross-call
   duplicates if the caller merges results.
-
-## Related docs
-
-- `docs/public/architecture.md` — pipeline and ownership table
-- `docs/public/reference/http-api.md` — cleanup-truth HTTP surface
-- `go/internal/relationships/README.md` — complement: evidence-based
-  relationship extraction

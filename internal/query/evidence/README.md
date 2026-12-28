@@ -8,22 +8,19 @@ evidence-bundle composer, and the deployable-unit packet route, all served
 through `Handler.Mount`. It also publishes the `EvidenceCitationHandle`
 alias for the canonical evidence-citation handle wire shape, so sibling
 packages can compose derived answer and report views without redefining or
-weakening the handle contract the evidence-citation endpoint resolves. See
+weakening the handle contract the evidence-citation endpoint resolves.
 `doc.go` for the contract.
 
 ## Ownership boundary
 
 Owns the handler (`handler.go`), the citation synthesis
 (`citation.go`, `citation_unified.go`, `content_entity_access_batch.go`),
-the admission decision family (`admission_decisions.go`,
-`admission_decision_store.go`, `admission_decision_types.go`), the live
+the admission decision family (`admission_decisions.go`, `admission_decision_store.go`, `admission_decision_types.go`), the live
 bundle composer (`bundle_live.go`), the deployable-unit packet route behind
 its responder seam (`deployable_unit_packet.go`), and the handle alias
 (`citation_public.go`). The relationship read model
-(`ContentReader.RelationshipEvidenceByResolvedID` in root's
-`evidence_read_model.go`) and the citation file batch
-(`ContentReader.EvidenceCitationFiles` in root's
-`content_reader_evidence_citation.go`) stay with the content/read family;
+(`ContentReader.RelationshipEvidenceByResolvedID` in root's `evidence_read_model.go`) and the citation file batch
+(`ContentReader.EvidenceCitationFiles` in root's `content_reader_evidence_citation.go`) stay with the content/read family;
 this package reaches them through the `RelationshipEvidenceReadModelStore`
 and `EvidenceCitationFileStore` ports. The packet envelope
 (`BuildDeployableUnitPacket` and the refusal composer) stays in the root

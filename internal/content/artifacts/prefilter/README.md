@@ -7,14 +7,14 @@ a sound necessary condition on text: the literal fragments any match must
 contain. A caller asks `Set.Evaluate(text)` before running the expression and
 skips it when the answer is false. Go's regexp engine scans the whole text even
 when no match exists, so a cheap literal check removes the cost for the
-majority of inputs that cannot match (#7126).
+majority of inputs that cannot match.
 
 ## Contract
 
 - **Sound for every input.** A false answer proves the expression has no match
   in the text, including text that is empty, huge, multi-line, CRLF, NUL
   bearing, or invalid UTF-8. A true answer claims nothing.
-- **Derived, never listed.** The only input is `Regexp.String()`. There is no
+- **Derived, never listed.** The only input is `Regexp.String`. There is no
   token table to keep in step with a pattern. A fragment is required only
   when the pattern's own syntax forces it.
 - **Case folding follows Go.** A `(?i)` fragment accepts the Unicode
@@ -33,8 +33,7 @@ majority of inputs that cannot match (#7126).
 
 ## How the derivation works
 
-Each node is analyzed as either *exact* (it matches one of a small set of
-strings) or *need* (a boolean AND/OR condition over literals). Concatenation
+Each node is analyzed as either *exact* (it matches one of a small set of strings) or *need* (a boolean AND/OR condition over literals). Concatenation
 joins neighbouring exact nodes into one literal, so `(?:file|templatefile)\(`
 becomes `file(` OR `templatefile(`. A concatenation of non-exact parts ANDs the
 literals of each part. An alternation ORs its branches, and one branch with no
@@ -61,12 +60,10 @@ small slices per call.
 ## Proof
 
 - `TestGateIsSoundOverFixturePatterns` and `TestGateIsSoundOverRandomPatterns`:
-  generated matches, edits (fold swaps, boundary breaks, CRLF, truncation,
-  invalid UTF-8) and noise over fixture and grammar-generated patterns.
+  generated matches, edits (fold swaps, boundary breaks, CRLF, truncation, invalid UTF-8) and noise over fixture and grammar-generated patterns.
 - `FuzzGateIsSound`: `go test -fuzz FuzzGateIsSound` searches for a violation.
 - `TestHarnessKillsEveryMutantAndPassesTheControl`: seeded RED/GREEN pair. The
-  control is clean; each deliberately weakened gate (ASCII-only fold, flipped
-  flags, dropped or required alternatives, invented boundaries) is killed.
+  control is clean; each deliberately weakened gate (ASCII-only fold, flipped flags, dropped or required alternatives, invented boundaries) is killed.
 
 ## Ownership boundary
 

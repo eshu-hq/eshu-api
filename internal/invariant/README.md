@@ -23,9 +23,9 @@ package can assert without an import cycle.
 - `Never(cond, name, attrs...)` — forbids `cond`; same mode behavior.
 - `Name` — the closed assertion-name type. Production call sites pass one of
   the exported `Name*` constants in `names.go`, never a raw string.
-  `AllNames()` enumerates the full set; `names_test.go` proves the constants,
+  `AllNames` enumerates the full set; `names_test.go` proves the constants,
   this README, and the telemetry metrics/coverage docs agree.
-- `ViolationReporter` — `func(name string, attrs ...any)` callback invoked on
+- `ViolationReporter` — `func(name string, attrs...any)` callback invoked on
   the production path. The parameter stays `string` (not `Name`) so
   `go/internal/telemetry` can provide the reporter without importing this
   package.
@@ -43,7 +43,7 @@ None. Standard library only (`log/slog`, `sync/atomic`, `testing`, `fmt`).
 - Metrics: `eshu_dp_runtime_invariant_violations_total` (label `invariant`) —
   incremented by `telemetry.RecordInvariantViolation`, wired through
   `telemetry.InvariantReporter` via `SetViolationReporter` in each runtime
-  main. Issue #12388 names the series
+  main. names the series
   `eshu_runtime_invariant_violations_total`; it is registered under the frozen
   `eshu_dp_` prefix the telemetry contract and coverage gate require.
 - Spans: none.
@@ -58,17 +58,14 @@ None. Standard library only (`log/slog`, `sync/atomic`, `testing`, `fmt`).
   coverage docs (`names_test.go` enforces all of it).
 - `attrs` ride on the log record only, never on the counter.
 - Passing checks are a single branch: no allocation, no log, no reporter call.
-- Production binaries must wire the reporter (one line per main, see
-  `telemetry.InvariantReporter`); until then violations log without counting.
+- Production binaries must wire the reporter (one line per main, see `telemetry.InvariantReporter`); until then violations log without counting.
 
 ## Call sites
 
 - `go/internal/storage/postgres/projector_queue_scan.go`
-  (`ProjectorQueue.claimOnce`, reached from `cmd/projector`, `cmd/ingester`,
-  and `cmd/bootstrap-index`): `postgres.projector_claim_attempt_positive` —
+  (`ProjectorQueue.claimOnce`, reached from `cmd/projector`, `cmd/ingester`, and `cmd/bootstrap-index`): `postgres.projector_claim_attempt_positive` —
   the claimed-row `attempt_count` positivity check: it detects a zero
-  post-claim count (the claim statement increments `attempt_count`, so a
-  claimed row carries at least 1). A lost increment on a row that already
+  post-claim count (the claim statement increments `attempt_count`, so a claimed row carries at least 1). A lost increment on a row that already
   had `attempt_count > 0` stays invisible here — this is not a
   monotonicity boundary.
 - `go/internal/semanticqueue/lifecycle.go` (`Retry`):

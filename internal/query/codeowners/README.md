@@ -3,8 +3,7 @@
 ## Purpose
 
 Owns the `Handler` HTTP surface: `GET /api/v0/codeowners/ownership`, the
-bounded graph-backed read of Phase 3 `DECLARES_CODEOWNER` edges (issue #5419
-Phase 4, #12460), pure rule summarization (`SummarizeRules`), and the
+bounded graph-backed read of Phase 3 `DECLARES_CODEOWNER` edges (Phase 4), pure rule summarization (`SummarizeRules`), and the
 `effective_owner` + `default_owners` resolved by
 `resolveEffectiveRepositoryOwner`.
 
@@ -14,11 +13,9 @@ Phase 4, #12460), pure rule summarization (`SummarizeRules`), and the
 
 Single-repository reads accept canonical repository IDs, repository names, or
 `org/repo` slugs (via `selector.ResolveExactForAccess`), run one bounded graph
-read per page (three disjoint branch reads merged into global `(order_index,
-pattern, owner_ref)` order when a keyset cursor is present), and resolve
+read per page (three disjoint branch reads merged into global `(order_index, pattern, owner_ref)` order when a keyset cursor is present), and resolve
 `effective_owner` and `default_owners` under the same 10s read budget. Bulk
-reads (when `repository_id` is omitted) support optional `repository_ids` (max
-100), optional `owner_ref` (anchored on the `CodeownerTeam.ref` unique index),
+reads (when `repository_id` is omitted) support optional `repository_ids` (max 100), optional `owner_ref` (anchored on the `CodeownerTeam.ref` unique index),
 and fleet-wide keyset pagination over `after_repository_id`.
 
 ## Ownership boundary
@@ -27,9 +24,7 @@ This package owns the handler, the ownership row and effective-owner
 values crossing it, the paginated/cursor Cypher builders, the
 manifest-vs-codeowners precedence resolver, and the capability-support
 constructor the family TestMain registers. The service-catalog correlation
-port the resolver reads lives in `querycontract` (shared with the staying
-service-catalog handler, catalog enrichment, freshness, and
-incident-context reads); the Postgres store *implementation* stays in root
+port the resolver reads lives in `querycontract` (shared with the staying service-catalog handler, catalog enrichment, freshness, and incident-context reads); the Postgres store *implementation* stays in root
 package `query` and satisfies the port through root's compatibility
 aliases.
 
@@ -45,7 +40,7 @@ there. `cmd/api` and `the MCP satellite` construct the handler as
 ## Precedence contract
 
 `resolveEffectiveRepositoryOwner` implements the manifest-vs-codeowners
-contract (issue #5419 Phase 4, #12460), in order:
+contract (Phase 4), in order:
 
 1. A service-catalog manifest declaration wins when
    `ListServiceCatalogCorrelations` returns a row for the repository with
@@ -59,14 +54,13 @@ contract (issue #5419 Phase 4, #12460), in order:
    co-owners in `default_owners` and the deterministic first owner in
    `effective_owner.owner_ref`. Only when no catch-all rule exists does it
    fall back to the highest-`order_index` non-wildcard rule, resolved by the
-   dedicated single-clause descending `LIMIT 1` read (`LastMatchOwnerCypher`,
-   never the paginated ascending list).
+   dedicated single-clause descending `LIMIT 1` read (`LastMatchOwnerCypher`, never the paginated ascending list).
 3. Otherwise the zero-value `EffectiveRepositoryOwner` and empty
    `default_owners` -- not an error.
 
 `SummarizeRules(rows []OwnershipRow) RuleSummary` exports the pure rule
 summarization logic (`DefaultCodeowners`, `FallbackOwners`,
-`PathOverrideOwners`, `HasCodeowners`, `EffectiveDefaultOwners()`) for reuse
+`PathOverrideOwners`, `HasCodeowners`, `EffectiveDefaultOwners`) for reuse
 by bulk reads and downstream repository/service context surfaces.
 
 A nil correlation store skips step 1 and a nil graph reader skips step 2,
@@ -81,8 +75,7 @@ non-canonical name/slug selectors resolve through
 bulk `repository_ids` selectors short-circuit canonical IDs in memory and batch
 non-canonical selectors into at most one catalog lookup plus one bounded graph
 lookup under `access.GraphPredicate("r")`, and ungranted repositories receive
-the bounded empty page (empty `ownership`, empty `default_owners`, no
-`next_cursor`, zero `effective_owner`) without leaking existence. In bulk mode,
+the bounded empty page (empty `ownership`, empty `default_owners`, no `next_cursor`, zero `effective_owner`) without leaking existence. In bulk mode,
 grantless callers return an empty page without touching Neo4j, `repository_ids`
 omits ungranted selectors, and graph queries bind `access.GraphPredicate("repo")`.
 
@@ -90,13 +83,10 @@ omits ungranted selectors, and graph queries bind `access.GraphPredicate("repo")
 
 Every export names a caller or downstream contract. In brief: the handler
 (`Handler`, via the root `CodeownersOwnershipHandler` alias); the row,
-summary, bulk-summary, and effective-owner values (`OwnershipRow`,
-`PathOverrideRow`, `RuleSummary`, `RepositoryOwnershipSummary`,
-`EffectiveRepositoryOwner`); `SummarizeRules`; the `EffectiveOwnerSource*`
+summary, bulk-summary, and effective-owner values (`OwnershipRow`, `PathOverrideRow`, `RuleSummary`, `RepositoryOwnershipSummary`, `EffectiveRepositoryOwner`); `SummarizeRules`; the `EffectiveOwnerSource*`
 provenance labels; the single-repo and bulk Cypher builders
-(`OwnershipCyphers`, `LastMatchOwnerCypher`, `BulkOwnershipReposByOwnerCypher`,
-`BulkOwnershipReposCypher`, `BulkOwnershipEdgesForReposCypher`); and the
-`OwnershipSupport` capability constructor the family TestMain registers. See
+(`OwnershipCyphers`, `LastMatchOwnerCypher`, `BulkOwnershipReposByOwnerCypher`, `BulkOwnershipReposCypher`, `BulkOwnershipEdgesForReposCypher`); and the
+`OwnershipSupport` capability constructor the family TestMain registers.
 `doc.go` for the godoc-rendered contract.
 
 ## Dependencies
@@ -110,12 +100,10 @@ Internal packages, all of them leaves that never import root package
 - `internal/query/selector` -- canonical repository selector resolution
   (ID, name, `org/repo` slug, path, remote URL) under scoped access bounds.
 - `internal/query/tracing` -- handler span plumbing.
-- `internal/query/auth` -- auth context bounds (tests only: the
-  scoped-leak double).
+- `internal/query/auth` -- auth context bounds (tests only: the scoped-leak double).
 
 Plus `internal/telemetry` (span names). The tracer and span helper are a
-family-local copy of root's `handler_tracing.go` (mirroring
-`supply/chain/handler_tracing.go`); `handler_tracing_test.go` pins the copy's
+family-local copy of root's `handler_tracing.go` (mirroring `supply/chain/handler_tracing.go`); `handler_tracing_test.go` pins the copy's
 emitted span against the tracing package's operator contract so drift fails
 loudly.
 
@@ -132,15 +120,14 @@ and `eshu.codeowners.first_repo_overflow` attributes. Span name, capability
 string, attribute keys, and the tracer seed (`tracing.HandlerTracer`) are
 unchanged by the move.
 
-## Move evidence (#6060 lane A L2)
+## Move evidence (lane A L2)
 
 This package was created by moving eight files out of root package `query`
 (`git mv`, no logic changes) plus the shared service-catalog correlation
-port's promotion to `querycontract` (root keeps aliases; see the lane
-handoff for why a copy was not an option). The two assertions below are
+port's promotion to `querycontract` (root keeps aliases; see the lane handoff for why a copy was not an option). The two assertions below are
 structural rather than promissory -- each names what a reader can check.
 
-## Naming (#6642 Part D)
+## Naming (Part D)
 
 Rules 2 and 4 of `docs/internal/naming.md` destutter this leaf: file names
 no longer repeat the `codeowners` package word, and the three exports that
@@ -176,9 +163,7 @@ Cypher text, and telemetry are unchanged -- only spellings moved.
   the same `limit <= 200` and 10s read budget, cap `repository_ids <= 100`
   (batched selector resolution with a 1,000-row graph cap), probe bulk edge
   hydration with `10,000 + 1` edges and trim overflowing multi-repo pages to
-  complete repositories (`truncated: true` + `next_cursor`, or exact
-  `LastMatchOwnerCypher` resolution when the first repository alone exceeds
-  10,000 edges), and enforce fail-closed scoped grants on every path.
+  complete repositories (`truncated: true` + `next_cursor`, or exact `LastMatchOwnerCypher` resolution when the first repository alone exceeds 10,000 edges), and enforce fail-closed scoped grants on every path.
 - The empty page for out-of-grant callers must not read either store:
   probing the stores would let a scoped caller distinguish "out of grant"
   from "granted but empty" and use either path to probe ungranted
@@ -189,13 +174,11 @@ Cypher text, and telemetry are unchanged -- only spellings moved.
   nothing errors -- callers compare `effective_owner.source` across
   responses and would simply read the wrong source.
 
-## Failed reads (#7674)
+## Failed reads
 
 A failed graph read on `GET /api/v0/codeowners/ownership` answers a fixed
-message per step (`codeowners ownership graph read failed`, `resolve
-effective repository owner failed`), never the backend error text. Each step
-runs `tracing.WriteGraphReadError` first (fence or graph-availability
-verdicts answer 503/504), then `tracing.WriteServerFailure`: `500` with the
+message per step (`codeowners ownership graph read failed`, `resolve effective repository owner failed`), never the backend error text. Each step
+runs `tracing.WriteGraphReadError` first (fence or graph-availability verdicts answer 503/504), then `tracing.WriteServerFailure`: `500` with the
 error on the handler span, or `499` when the caller canceled the request.
 `server_failure_test.go` covers both steps.
 

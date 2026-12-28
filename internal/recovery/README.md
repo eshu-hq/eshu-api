@@ -6,7 +6,7 @@
 the facts-first write plane. `Handler.ReplayFailed` resets dead-lettered or
 failed projector or reducer work items back to pending so they re-enter the
 queue. `Handler.DrainBacklog` is the safe dead-letter backlog drain for issue
-#3560: it defaults to the transient `retry_exhausted` bucket, refuses
+: it defaults to the transient `retry_exhausted` bucket, refuses
 manual-review (poison) classes sourced from `internal/projector` triage, and
 reports backlog depth before replaying so an operator can watch a drain make
 progress. `Handler.Refinalize` re-enqueues projector work for an explicit list of
@@ -45,9 +45,7 @@ content write.
 
 ## Ownership boundary
 
-Owns the replay and refinalize value contracts (`ReplayFilter`,
-`RefinalizeFilter`, `CollectorGenerationReplayFilter`, `ReplayResult`,
-`RefinalizeResult`, `CollectorGenerationReplayResult`) and the `Handler` that
+Owns the replay and refinalize value contracts (`ReplayFilter`, `RefinalizeFilter`, `CollectorGenerationReplayFilter`, `ReplayResult`, `RefinalizeResult`, `CollectorGenerationReplayResult`) and the `Handler` that
 drives them through a `ReplayStore`. The store is implemented in
 `internal/storage/postgres`. This package never touches Postgres, the graph
 backend, or any network connection directly.
@@ -58,28 +56,23 @@ backend, or any network connection directly.
 - Stage constants: `StageProjector` (`"projector"`), `StageReducer`
   (`"reducer"`).
 - `ReplayFilter` — filter for failed-item replay: `Stage` (required),
-  `ScopeIDs` (empty means all), `FailureClass`, `ExcludeFailureClasses` (durable
-  classes the store must never select, applied store-side), `Limit`.
+  `ScopeIDs` (empty means all), `FailureClass`, `ExcludeFailureClasses` (durable classes the store must never select, applied store-side), `Limit`.
 - `ReplayResult` — outcome of a replay call: `Stage`, `Replayed` count,
   `WorkItemIDs`.
 - `DrainableClass` — string alias for a failure class the drain may replay
   without operator force; `DrainableClassRetryExhausted` (`"retry_exhausted"`)
   is the safe transient default.
 - `DrainFilter` — safe drain filter: `Stage` (required), `ScopeIDs`,
-  `FailureClass` (defaults to `retry_exhausted`; a manual-review class is
-  refused), `Limit`.
+  `FailureClass` (defaults to `retry_exhausted`; a manual-review class is refused), `Limit`.
 - `DrainResult` — outcome of a drain: `Stage`, `Replayed`,
   `BacklogDepthBefore`, `WorkItemIDs`.
 - `UnsafeReplayFailureClasses` — the sorted durable failure classes that must
-  not be replayed blindly (`input_invalid`, `unsafe_payload`, and the
-  manual-review triage classes). It is the one source of that set: the admin
+  not be replayed blindly (`input_invalid`, `unsafe_payload`, and the manual-review triage classes). It is the one source of that set: the admin
   replay endpoint refuses these classes without force, and the supply-chain
-  impact holder fan-out does not reopen a dead letter in one of them (#11147).
+  impact holder fan-out does not reopen a dead letter in one of them.
 - `UnsafeReplayFailureClassGuidance` — a copy of the same set mapped to the
   operator guidance the admin refusal returns.
-- `RefinalizeFilter` — filter for scope re-projection: `ScopeIDs` (a non-empty
-  list) or `AllScopes` (every recoverable scope: active with an active generation, or
-  failed with a newest non-superseded generation).
+- `RefinalizeFilter` — filter for scope re-projection: `ScopeIDs` (a non-empty list) or `AllScopes` (every recoverable scope: active with an active generation, or failed with a newest non-superseded generation).
   Exactly one of the two.
 - `RefinalizeResult` — outcome of a refinalize call: `Enqueued` count,
   `ScopeIDs`, plus the five rebuild-reset counts `ReducerWorkDeleted`,
@@ -87,14 +80,12 @@ backend, or any network connection directly.
   `SharedProjectionAcceptanceCleared`.
   Those five are how an
   operator tells a rebuild that will restore the whole graph from one that will
-  come back with only its source-local layer; see
+  come back with only its source-local layer;
   `docs/public/operate/graph-rebuild-from-facts.md`. `Skipped` reports the
   scopes left out, and `DeltaActive` the re-enqueued scopes whose generation is
-  a delta (#7797).
+  a delta.
 - `DeltaActiveScopes` / `DeltaActiveScopesReport` — the delta-active report
-  and its wire form, by the closed outcomes `reindex_requested` (a git
-  default-branch scope; the refinalize recorded a per-repository reindex
-  watermark in its transaction) and `reindex_unsupported`. A delta generation
+  and its wire form, by the closed outcomes `reindex_requested` (a git default-branch scope; the refinalize recorded a per-repository reindex watermark in its transaction) and `reindex_unsupported`. A delta generation
   carries only its changed files, so after a graph wipe those scopes stay
   incomplete until a full generation activates. `Report` always returns
   non-nil maps; `Detail` is `DeltaActiveDetail` when the total is non-zero.
@@ -104,9 +95,7 @@ backend, or any network connection directly.
 - `DeltaActiveGeneration` / `LogDeltaActive` — one delta-active pair
   (scope, generation, outcome) and the bounded log writer for a committed
   refinalize: the first `DeltaActiveScopeSampleLimit` pairs log at WARN, the
-  rest at INFO with the same fields, then one summary WARN ("refinalize
-  re-projected delta generations; ... see the response's delta_active_scopes
-  for samples") with `delta_active_total`, `reindex_requested`,
+  rest at INFO with the same fields, then one summary WARN ("refinalize re-projected delta generations;... see the response's delta_active_scopes for samples") with `delta_active_total`, `reindex_requested`,
   `reindex_unsupported`, `per_scope_warn_limit`, and `per_scope_info_count`. The postgres recovery store calls it after commit.
 - `IsGitDefaultBranchScope` / `GitRepositoryScopePrefix` — the one predicate
   for "this scope id names a git default-branch repository scope", the only
@@ -122,11 +111,10 @@ backend, or any network connection directly.
   `FailureClass`, `Limit`.
 - `CollectorGenerationReplayResult` — outcome of a collector generation replay
   request: `Replayed` count and `GenerationIDs`.
-- Filter bounds (#10203) — every filter's `Validate` also caps `ScopeIDs` at
+- Filter bounds — every filter's `Validate` also caps `ScopeIDs` at
   1000 entries and a positive `Limit` at 10000, and rejects a negative
   `Limit`, before any store call. `Limit` 0 keeps its existing meaning
-  (unlimited for replay and drain, store-chosen default for collector
-  generations); `RefinalizeFilter` has no `Limit`, so only the scope cap
+  (unlimited for replay and drain, store-chosen default for collector generations); `RefinalizeFilter` has no `Limit`, so only the scope cap
   applies there.
 - `ReplayStore` — interface the `Handler` calls: `ReplayFailedWorkItems`,
   `CountDeadLetterBacklog`, and `RefinalizeScopeProjections`, plus
@@ -137,8 +125,7 @@ backend, or any network connection directly.
   `store` is nil.
 - `Handler.ReplayFailed(ctx, filter)` — validates filter, delegates to
   `ReplayStore.ReplayFailedWorkItems`.
-- `Handler.DrainBacklog(ctx, filter)` — validates the drain filter (refusing
-  manual-review classes), reads `CountDeadLetterBacklog` for the before-depth,
+- `Handler.DrainBacklog(ctx, filter)` — validates the drain filter (refusing manual-review classes), reads `CountDeadLetterBacklog` for the before-depth,
   then replays only the drainable rows with the manual-review exclusion applied
   store-side.
 - `Handler.Refinalize(ctx, filter)` — validates filter, delegates to
@@ -169,8 +156,7 @@ invokes `Handler`.
 - `ReplayFilter.Stage` must be `StageProjector` or `StageReducer`; any other
   value fails `Validate` and the call returns an error before touching the
   store.
-- `DrainBacklog` refuses a manual-review (`projection_bug`,
-  `resource_exhausted`) `FailureClass` before any store read or write, so an
+- `DrainBacklog` refuses a manual-review (`projection_bug`, `resource_exhausted`) `FailureClass` before any store read or write, so an
   operator cannot drain poison by naming its class. An unscoped drain still
   carries the manual-review exclusion to the store, so a broad selector can
   never replay a poison row. Replaying those classes requires the forced admin
@@ -181,13 +167,13 @@ invokes `Handler`.
   Postgres facts after a restore, when the operator has no scope list. It is a
   separate field rather than an "empty means all" reading of `ScopeIDs`, so a
   caller bug that drops the scope list cannot turn into a full re-projection of
-  the deployment. See
+  the deployment.
   [Rebuild the graph from facts](../../../docs/public/operate/graph-rebuild-from-facts.md).
 - `CollectorGenerationReplayFilter.CollectorKind` is required and must not be
   blank. Collector generation replay is intentionally source-level because the
   original fact stream is not durable when the commit boundary fails before
   queue rows exist.
-- `Handler.time()` returns UTC unconditionally. Test assertions against the
+- `Handler.time` returns UTC unconditionally. Test assertions against the
   `now` value passed to the store must use UTC.
 - Recovery is queue replay, not direct graph mutation. After a replay, the
   projector or reducer re-runs the normal write pipeline including graph writes,

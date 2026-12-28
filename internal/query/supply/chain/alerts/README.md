@@ -21,20 +21,15 @@ the `reducer_security_alert_reconciliation` fact
 
 - `store.go` -- `PostgresStore`, `Queryer` (its constructor parameter port),
   the list read, the provider-repository-scope lookup, the row decoder, and
-  the small payload-shaping helpers (`packageMissingEvidence`,
-  `sourceFreshness`, `mapVal`, `StringMapVal`, `stringMapSliceVal`).
+  the small payload-shaping helpers (`packageMissingEvidence`, `sourceFreshness`, `mapVal`, `StringMapVal`, `stringMapSliceVal`).
 - `queries.go` -- `listQuery`, the list read's SQL text.
-- `aggregates.go` -- `PostgresAggregateStore`, `AggregateQueryer` (its
-  constructor parameter port), the count and inventory reads, and
+- `aggregates.go` -- `PostgresAggregateStore`, `AggregateQueryer` (its constructor parameter port), the count and inventory reads, and
   `inventoryGroupExpression`, the dimension-to-SQL-expression switch.
-- `aggregate_queries.go` -- the aggregate SQL text (`aggregateRollupQuery`
-  using single-pass `GROUPING SETS`, `inventoryQueryTemplate`,
-  `sourceFreshnessGroupExpr`) built on the shared unexported
-  `aggregateRankingCTE` (which materializes `candidate_facts` from
-  `fact_records` before joining `ingestion_scopes` and `scope_generations`).
+- `aggregate_queries.go` -- the aggregate SQL text (`aggregateRollupQuery` using single-pass `GROUPING SETS`, `inventoryQueryTemplate`, `sourceFreshnessGroupExpr`) built on the shared unexported
+  `aggregateRankingCTE` (which materializes `candidate_facts` from `fact_records` before joining `ingestion_scopes` and `scope_generations`).
 - `grant_scope.go` -- `shardGrantMatch8` and `shardGrantMatch11`, the grant
   disjuncts that let a scoped token granted an org target's base scope id read
-  its shard scopes' rows (#9019): a row whose `scope_id` carries
+  its shard scopes' rows: a row whose `scope_id` carries
   `shard.Marker` matches when the text before the first marker equals a
   granted id. Exact by construction (a base never holds the marker), and
   measured at about one more grant-array comparison per ungranted shard row
@@ -47,8 +42,7 @@ the `reducer_security_alert_reconciliation` fact
 ## Move evidence
 
 The family moved here verbatim from the query root
-(`security_alert_reconciliation*.go`, #6642, split off the #6060 lane A
-supplychain move); only the package clause, the `supplychain` /
+(`security_alert_reconciliation*.go`, split off the lane A supplychain move); only the package clause, the `supplychain` /
 `querycontract` qualifications, and the destuttered type, constructor, and
 helper names differ. All SQL text and `inventoryGroupExpression` stay
 unexported: this package's tests pin them in-package
@@ -59,8 +53,7 @@ unexported: this package's tests pin them in-package
 moved from the root scope/aggregates tests, bodies verbatim, names
 requalified). `Queryer` and `AggregateQueryer` are exported because they are
 the constructor parameter types root's forwarders in
-`compat_supply_chain.go` (and, through those, the API
-wiring) must be able to name; `StringMapVal` is exported because root's
+`compat_supply_chain.go` (and, through those, the API wiring) must be able to name; `StringMapVal` is exported because root's
 `sbom_attestation_attachments.go` and `sbom_attestation_attachment_rows.go`
 still call it, through the `stringMapVal` forward in
 `compat_supply_chain.go`.

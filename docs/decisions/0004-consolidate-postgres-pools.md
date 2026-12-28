@@ -1,6 +1,6 @@
 # ADR-0004: Consolidate 56 Per-Lane Postgres Pools Into 3 Roles (+1 Audit)
 
-- **Status:** Accepted (`eshu-hq/eshu-api#889`, epic `eshu-hq/eshu#13254`)
+- **Status:** Accepted
 - **Date:** 2026-12-24
 
 ## Context
@@ -65,7 +65,7 @@ another slice of the primary's connection budget.
 - Deployments provision 3 logins (4 with audit isolation) instead of
   56, and each replica costs the primary at most 24 connections at the
   defaults instead of 121. Deployment charts apply the rendered
-  grants from the reference page (`eshu-hq/eshu-deploy#88`).
+  grants from the reference page.
 - Any manifest still setting a legacy per-lane DSN or ceiling fails
   boot immediately with the replacement named; operators must move to
   the cohesive variables in the same roll that upgrades the binary.

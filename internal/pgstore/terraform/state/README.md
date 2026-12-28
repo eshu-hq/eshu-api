@@ -17,8 +17,7 @@ the row-scan/assembly logic that turns them into
 rows. It owns no schema, DDL, or write path: the underlying
 `ingestion_scopes`, `scope_generations`, and `fact_records` tables belong to
 the root package and the collectors that populate them. The parent
-`postgres` package (`status.go`, still in root until its own `#6693` status
-leaf) owns rendering this evidence into `statuspkg.RawSnapshot`.
+`postgres` package (`status.go`, still in root until its own status leaf) owns rendering this evidence into `statuspkg.RawSnapshot`.
 
 ## Exported surface
 
@@ -29,15 +28,12 @@ leaf) owns rendering this evidence into `statuspkg.RawSnapshot`.
 - `TerraformStateAdminEvidence` — `LastSerials` and `RecentWarnings`.
 
 - `SummaryEntries(ctx, queryer)` runs the two statements (limit: `tfstate.MaxRecentWarnings`, the constant the digest covers) with the live
-  decoder and returns the rows as summary entries (`serial` and `warning`
-  sections) for the `terraform_state` summary model; `DecodeSummaryEntries`
+  decoder and returns the rows as summary entries (`serial` and `warning` sections) for the `terraform_state` summary model; `DecodeSummaryEntries`
   turns stored entries back into a `TerraformStateAdminEvidence`;
-  `SummarySourceSHA256()` is the writer's digest (encoding tag, both statement
-  texts, and the per-locator limit). The entries hold the Go-decoded rows, so a
+  `SummarySourceSHA256` is the writer's digest (encoding tag, both statement texts, and the per-locator limit). The entries hold the Go-decoded rows, so a
   decoded stored row equals the live read by construction.
 
-Everything else (`listTerraformStateLastSerials`,
-`listTerraformStateRecentWarnings`, the two query constants) is
+Everything else (`listTerraformStateLastSerials`, `listTerraformStateRecentWarnings`, the two query constants) is
 family-private.
 
 See `doc.go` for the godoc contract.
@@ -74,6 +70,6 @@ observability for the call.
 
 ## Verification
 
-From `go/`, run `go test ./internal/storage/postgres/... -count=1` and
-`go vet ./internal/storage/postgres/...`. From the repository root, run
+From `go/`, run `go test./internal/storage/postgres/... -count=1` and
+`go vet./internal/storage/postgres/...`. From the repository root, run
 `scripts/verify-package-docs.sh`.

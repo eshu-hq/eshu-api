@@ -4,10 +4,9 @@
 
 `searchhybrid` is a pure-Go hybrid retrieval backend over the curated design-430
 search-document lane. It indexes `searchdocs.Document` records and serves bounded
-keyword (BM25), semantic (vector), and hybrid (Reciprocal Rank Fusion of BM25 and
-vector) retrieval through the `searchretrieval.Backend` port, with no hosted API
-dependency inside this package. It is the issue #2237 retrieval implementation
-that the design-430 benchmark (#2235) evaluates against the Postgres baseline
+keyword (BM25), semantic (vector), and hybrid (Reciprocal Rank Fusion of BM25 and vector) retrieval through the `searchretrieval.Backend` port, with no hosted API
+dependency inside this package. It is the retrieval implementation
+that the design-430 benchmark evaluates against the Postgres baseline
 and NornicDB.
 
 ## Ownership boundary
@@ -27,15 +26,14 @@ See `doc.go` for the godoc-rendered package contract.
 - `Embedder` — the optional embedding port. This package never performs hosted
   calls; governed adapters live outside this package.
 - `Options` — index configuration (document cap, embedder, BM25 `K1`/`B`, RRF `k`).
-- `VectorRetrievalMode` — semantic retrieval selection (`Auto`, `Exact`, or
-  `Approximate`) while keeping exact cosine as the correctness baseline.
+- `VectorRetrievalMode` — semantic retrieval selection (`Auto`, `Exact`, or `Approximate`) while keeping exact cosine as the correctness baseline.
 - `Index` / `NewIndex` — a bounded in-memory index with `Size`, `Overflow`, and
   `HasEmbedder` accessors.
 - `Backend` — implements `searchretrieval.Backend` for keyword, semantic, and
   hybrid retrieval. `Backend.RankAll` ranks every in-scope indexed document in
   hybrid mode for request-local re-rankers (`find_code`, content search) whose
   page can exceed the public retrieval limit of 100; it is bounded by the
-  index's `MaxDocuments` cap instead (#7746).
+  index's `MaxDocuments` cap instead.
 - `DocumentText` / `DocumentContentHash` — shared searchable-text and hash
   helpers for persisted vector builders.
 - `DocumentTerms` / `QueryTerms` / `MaxBodyTerms` — shared symmetric lexical
@@ -43,8 +41,7 @@ See `doc.go` for the godoc-rendered package contract.
   in-memory BM25 index so all BM25 lanes filter the same code+prose stopwords.
   `DocumentTerms` keeps every non-stopword identity/symbol term from `Title`,
   `Path`, and `Labels` uncapped and deterministically bounds `ContextText`-only
-  body terms to `MaxBodyTerms` (`128`, ordered by frequency DESC, non-numeric
-  before pure-digit, term ASC) (#11944).
+  body terms to `MaxBodyTerms` (`128`, ordered by frequency DESC, non-numeric before pure-digit, term ASC).
 - `TermKey` — bounded deterministic term identity for persisted BM25 lookup
   keys.
 
@@ -68,7 +65,7 @@ documents, and returns up to `limit+1` candidates so the runner can detect and
 report truncation. Ordering is deterministic for fixed inputs: ties break by
 document id, matching the runner's normalization. BM25 sums each document's
 per-term contributions in sorted term order, never Go map-iteration order, so
-score bits are identical on every request served by one binary (#7746).
+score bits are identical on every request served by one binary.
 `RankAll` shares the same
 ranking core with a fusion pool of the whole index and returns every ranked
 in-scope document, not `limit+1`.
@@ -90,8 +87,7 @@ and an amd64 replica (fused sites found with `go build -gcflags=-S` on arm64):
 - **Approximate vector retrieval** (`angularVectorSignature`): the projection
   `dot` is inexact even for hash-embedder vectors, and its sign sets a bucket
   bit. A projection near zero can flip a bit, so approximate retrieval
-  (`VectorRetrievalApproximate`, or `VectorRetrievalAuto` at 256 or more
-  documents) can select a different candidate set, not only different scores.
+  (`VectorRetrievalApproximate`, or `VectorRetrievalAuto` at 256 or more documents) can select a different candidate set, not only different scores.
   The request-local `find_code` and content re-rankers stay below 256 documents
   and use exact cosine.
 

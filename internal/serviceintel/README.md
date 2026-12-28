@@ -64,8 +64,7 @@ closed `InvestigationBasis`:
 | `unsupported_lane` | section's evidence lane is unavailable | the section's fallback call |
 | `high_impact_relationship` | caller flagged a high-impact relationship | `get_relationship_evidence` |
 
-Each suggestion carries a reason, an evidence basis (the concrete signal it came
-from), a bounded next call, and an expected truth class sourced from the section
+Each suggestion carries a reason, an evidence basis (the concrete signal it came), a bounded next call, and an expected truth class sourced from the section
 truth or the linked playbook — never invented. The list is de-duplicated by a
 stable id, bounded, and empty when no section carries a supporting basis.
 
@@ -83,12 +82,8 @@ See `doc.go` for the godoc contract. The package exports `Compose`, the
 `Report` / `ReportSection` / `ReportInput` / `SectionInput` shapes, the
 `SectionKind` and `SectionStatus` enums, `ReportSubject`, `NextCall`, the
 `SuggestedInvestigation` / `InvestigationBasis` guided-investigation surface,
-`FromServiceStory` (adapts a `get_service_story` dossier into a `ReportInput`:
-subject + identity / code_to_runtime / deployment_config sections),
-`FromSupplyChainInventory` (adapts a `get_supply_chain_impact_inventory` response
-into the `supply_chain` section), and `FromIncidentEvidence` (adapts durable
-service-scoped incident records — `IncidentRecord` — into the
-`incidents_support` section), so callers build reports from real route evidence.
+`FromServiceStory` (adapts a `get_service_story` dossier into a `ReportInput`: subject + identity / code_to_runtime / deployment_config sections),
+`FromSupplyChainInventory` (adapts a `get_supply_chain_impact_inventory` response into the `supply_chain` section), and `FromIncidentEvidence` (adapts durable service-scoped incident records — `IncidentRecord` — into the `incidents_support` section), so callers build reports from real route evidence.
 
 ## Dependencies
 

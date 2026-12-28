@@ -3,7 +3,7 @@
 ## Purpose
 
 `go/internal/query/codedivergence` owns the code-divergence finding
-contract: parallel_implementation.exact and .renamed findings assembled
+contract: parallel_implementation.exact and.renamed findings assembled
 from fingerprint equality groups.
 
 ## Where this fits
@@ -27,8 +27,7 @@ reason and asserts the sum tracks. No hidden terms.
 
 ## Suppression catalogue
 
-Every rule is a named function with its own regression test (a pair it must
-suppress and a near-miss it must not), and assembly reports per-rule counts:
+Every rule is a named function with its own regression test (a pair it must suppress and a near-miss it must not), and assembly reports per-rule counts:
 
 - `below_floor` — under the 50-token floor
 - `generated_file` — protobuf outputs, `.generated.` infixes, generated trees
@@ -43,7 +42,7 @@ Finding ids derive from (repo_id, kind, fingerprint): stable across
 generations. Truth level is always `derived`. The grouping path never reads
 `source_cache`.
 
-## Convention outliers (#6839)
+## Convention outliers
 
 `parallel_implementation.convention_outlier` findings select cohort members
 missing a call the cohort majority makes. Cohorts come in trust order —
@@ -54,8 +53,7 @@ its source. Selection (`SelectOutliers`) admits one verdict per callee at or
 above the share floor with at least one non-caller; confidence inherits the
 weakest majority CALLS edge and inferred-edge majorities are labelled.
 Outliers reaching the callee through a wrapper carry the
-`outlier_wrapper_mediated` ambiguity signal (coordinate: the wrapper_bypass
-surface owns the canonical-wrapper verdict). Cohorts above the member cap
+`outlier_wrapper_mediated` ambiguity signal (coordinate: the wrapper_bypass surface owns the canonical-wrapper verdict). Cohorts above the member cap
 truncate in entity-id order and report the cutoff; nothing samples
 silently. On the findings page the track emits after the stat-ranked
 stream is exhausted, in limit-bounded slices through the same offset

@@ -23,15 +23,15 @@ measure their backend and then feed versioned records through this package.
 See `doc.go` for the godoc-rendered package contract.
 
 - `Evidence` is the versioned benchmark record.
-- `QuerySuite` is the versioned #417 semantic retrieval suite contract.
+- `QuerySuite` is the versioned semantic retrieval suite contract.
 - `RetrievalProof` compares the Postgres baseline with a NornicDB hybrid
-  retrieval candidate for #417.
+  retrieval candidate for.
 - `BackendRun`, `CorpusSummary`, `LatencySummary`, `StartupSummary`,
-  `RetrievalMetrics`, and `Recommendation` capture the required #1264 evidence.
+  `RetrievalMetrics`, and `Recommendation` capture the required evidence.
 - `ValidateEvidence` enforces required backend identity, corpus shape, failure
   classes, accuracy metrics, truth scope, and recommendation.
 - `ValidateQuerySuite` enforces the 15-case query-suite baseline shape.
-- `ValidateRetrievalProof` enforces the #417 recall, p95, false-canonical,
+- `ValidateRetrievalProof` enforces the recall, p95, false-canonical,
   observation-summary, and explicit stopped-evidence guardrails.
 - `ScoreQueryResults` computes recall, precision, nDCG, and false canonical
   claim count from ranked `searchdocs.Document` results.
@@ -49,22 +49,22 @@ See `doc.go` for the godoc-rendered package contract.
 - `ValidateProtocolRecommendation` checks whether a protocol expansion
   recommendation has baseline hybrid proof, explicit user value, fallback
   behavior, and preserved API/MCP authorization.
-- `LinkPredictionEvaluation` is the versioned #420 diagnostic relationship
+- `LinkPredictionEvaluation` is the versioned diagnostic relationship
   candidate evidence record.
 - `ScoreLinkPredictionEvaluation` scores recorded NornicDB stream-procedure
   candidates without calling NornicDB or writing graph state.
 - `ValidateLinkPredictionEvaluation` enforces candidate shape, positive /
   negative / ambiguous coverage, candidate truth levels, zero canonical claims,
   relationship-gap improvement, and telemetry counts by algorithm and decision.
-- `RerankProtocolEvaluation` is the versioned issue #421 gate tying rerank and
+- `RerankProtocolEvaluation` is the versioned gate tying rerank and
   protocol evidence to the same measured hybrid baseline, or recording why the
   phase stopped before evaluation.
-- `ValidateRerankProtocolEvaluation` rejects issue #421 evidence without a
+- `ValidateRerankProtocolEvaluation` rejects evidence without a
   shared baseline, rerank record, protocol recommendation, or accepted stop
   reason.
 - `RequiredFailureClasses` returns the operator-visible failure classes every
   benchmark must report.
-- `ProductionGateThresholdsFor` and `EvaluateProductionGate` are the issue #2677
+- `ProductionGateThresholdsFor` and `EvaluateProductionGate` are the
   hybrid-retrieval production admission gate: separate local-deterministic and
   production-provider thresholds (recall, precision, nDCG, p95, vector coverage)
   and a `production_ready` / `local_proof_passed` / `degraded` / `rejected`
@@ -91,12 +91,12 @@ cost; live telemetry bridges must not promote document ids, query ids, or graph
 handles into high-cardinality metric labels. Protocol recommendation records
 carry only low-cardinality candidate, decision, impact, and risk categories;
 live telemetry bridges must keep protocol-specific identifiers in evidence
-records or logs, not metric labels. #417 retrieval proofs also carry
+records or logs, not metric labels. retrieval proofs also carry
 low-cardinality observation summaries for mode, query count, result-count bounds,
-truncation, timeout, candidate truth-level counts, and failure classes. #1298
+truncation, timeout, candidate truth-level counts, and failure classes.
 stopped evidence carries only the query suite and accepted stop reason; live
 adapters still need to emit runtime observation summaries before claiming
-measured retrieval value. #420 link-prediction evaluation records carry
+measured retrieval value. link-prediction evaluation records carry
 low-cardinality candidate generation counts by `algorithm` and `decision`; live
 adapters must keep graph handles, source handles, target handles, and shared
 neighbors in evidence records, logs, or spans, never metric labels.
@@ -106,28 +106,28 @@ neighbors in evidence records, logs, or spans, never metric labels.
 - Benchmarks compare Postgres content search against curated NornicDB search
   documents, not whole-graph BM25 or vector search.
 - Semantic retrieval suites must contain at least 15 scoped queries before they
-  can be used as #417 baseline evidence, and every query limit must stay at or
+  can be used as baseline evidence, and every query limit must stay at or
   below 100.
-- #417 retrieval proof must show NornicDB hybrid recall improves the Postgres
+- retrieval proof must show NornicDB hybrid recall improves the Postgres
   content-search baseline, or the proof is rejected before any recommendation
   can use it.
-- An accepted stop reason records why the #417 benchmark did not run. It must
-  reference #417, cannot be mixed with measured runs or latency evidence, and
+- An accepted stop reason records why the benchmark did not run. It must
+  reference, cannot be mixed with measured runs or latency evidence, and
   does not prove recall improvement, latency, or NornicDB adoption readiness.
 - Hybrid p95 latency must stay within the recorded threshold or carry an
   accepted reason that names why the threshold was exceeded.
 - `truth_scope.level` must remain `derived`, and `truth_scope.basis` must name
   a known search-document evidence basis. Search rank, semantic similarity, and
   link prediction never become canonical graph truth.
-- #420 link-prediction candidates must use `candidate` or `semantic_candidate`
+- link-prediction candidates must use `candidate` or `semantic_candidate`
   truth levels in the internal proof record. These are not public envelope
   truth levels in this package.
-- #420 candidates must include algorithm, score, source handle, target handle,
+- candidates must include algorithm, score, source handle, target handle,
   evidence context, freshness, reason, decision, and an explicit non-canonical
   truth level.
-- #420 accepts only diagnostic stream-procedure evidence. Auto-TLP materializes
+- accepts only diagnostic stream-procedure evidence. Auto-TLP materializes
   edges and is rejected by validation.
-- #420 evidence must include positive, negative, and ambiguous candidates,
+- evidence must include positive, negative, and ambiguous candidates,
   improve relationship-gap discovery over the recorded baseline, and keep false
   canonical claim count at zero.
 - Decay scoring can change ranking metadata, but required evidence must remain
@@ -144,10 +144,10 @@ neighbors in evidence records, logs, or spans, never metric labels.
 - Protocol recommendations are decision gates only. They must preserve API/MCP
   authorization, include fallback behavior, and show measured or explicitly
   deferred user value before any live protocol integration is proposed.
-- Issue #421 can proceed only when rerank and protocol evidence reference the
-  same measured `nornicdb_hybrid` baseline. If #417 has not produced measured
-  hybrid evidence, the only valid #421 record is an accepted stop reason that
-  names the #417 blocker.
+- can proceed only when rerank and protocol evidence reference the
+  same measured `nornicdb_hybrid` baseline. If has not produced measured
+  hybrid evidence, the only valid record is an accepted stop reason that
+  names the blocker.
 - NornicDB runs must record the effective search flags and both clean-volume and
   preserved-volume startup behavior.
 - Backend and mode pairs are fixed: Postgres and NornicDB BM25 use `keyword`,

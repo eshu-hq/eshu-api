@@ -2,26 +2,22 @@
 
 ## Purpose
 
-This package owns `repository_selection_observations` (#7625): per git
+This package owns `repository_selection_observations`: per git
 repository scope and per selector, whether the newest complete GitHub org or
 GitLab group listing, or an explicit configured repository list, still selects
 the repository. The git collector's `membership.Observer` reads and writes it
 once per githubOrg or gitlabGroup cycle (once per owner for an explicit list),
 on shard 0 only. The rows are evidence; nothing deletes, hides, or retires a
 scope because of them. The only rows this package deletes are observation
-rows that stayed expired for a grace (`membership.ExpiredObservationGrace`,
-7 days) past their own liveness window (#7774). A `not_listed` row, which
+rows that stayed expired for a grace (`membership.ExpiredObservationGrace`, 7 days) past their own liveness window. A `not_listed` row, which
 the mass-miss guard reads, is deleted only when its selector is abandoned:
 every cycle advances the selector's `repository_selectors.last_cycle_at`
-marker (migration 200, #7840), and the sweep reclaims the row only when
+marker (migration 200), and the sweep reclaims the row only when
 that marker is missing or older than the row's window plus grace.
 
 ## Ownership boundary
 
-This package owns the table DDL text (kept byte-identical by a test to the
-DDL that follows the leading comment block of migration
-`166_repository_selection_observations.sql`; the embedded migration
-is the bootstrap source of truth), the org partition read of
+This package owns the table DDL text (kept byte-identical by a test to the DDL that follows the leading comment block of migration `166_repository_selection_observations.sql`; the embedded migration is the bootstrap source of truth), the org partition read of
 `ingestion_scopes`, the selector read, and the batched upsert.
 `go/internal/collector/repo/git/membership` owns the evaluation, the
 `Store` interface this type implements, and every operator signal.
@@ -32,8 +28,8 @@ native selector, which observes in githubOrg, gitlabGroup, and explicit mode.
 
 - `ObservationStore` with `NewObservationStore(database db.ExecQueryer)`.
 - `KnownScopes`, `Observations`, `UpsertObservations`,
-  `UpsertClassifications` (#8454), `DeleteExpiredObservations`,
-  `UpsertSelectorCycle` (#7840).
+  `UpsertClassifications`, `DeleteExpiredObservations`,
+  `UpsertSelectorCycle`.
 
 See `doc.go` for the godoc contract.
 
@@ -46,14 +42,13 @@ See `doc.go` for the godoc contract.
 
 None of its own. Store errors return to `membership.Observer`, which logs
 `git_repository_selection_store_failed` with `failure_class`
-(`known_scopes_read`, `observations_read`, `upsert`, `classification_upsert`
-for a failed verdict write, which leaves the outcome `evaluated`) and counts
+(`known_scopes_read`, `observations_read`, `upsert`, `classification_upsert` for a failed verdict write, which leaves the outcome `evaluated`) and counts
 `eshu_dp_collector_repository_selection_evaluations_total{outcome="store_error"}`.
 A sweep error logs `failure_class=expired_sweep` without changing the outcome,
 the rows deleted count on
 `eshu_dp_collector_repository_selection_observations_deleted_total`, and the
 reclaimed `not_listed` subset counts on
-`eshu_dp_collector_repository_selection_not_listed_reclaimed_total` (#7840).
+`eshu_dp_collector_repository_selection_not_listed_reclaimed_total`.
 A failed marker write logs `failure_class=selector_cycle_upsert`, also
 without changing the outcome. The collector cycle continues.
 
@@ -78,14 +73,13 @@ without changing the outcome. The collector cycle continues.
   `liveness_window_seconds`, so a row at the boundary or with a longer window
   stays. A `not_listed` row (`$4`, bound to `membership.StateNotListed`) is
   deleted only when its selector's `repository_selectors` marker is missing
-  or older than the row's window plus grace (#7840): deleting the row of a
+  or older than the row's window plus grace: deleting the row of a
   selector that still cycles could make the mass-miss guard count an
   already-confirmed missing scope as newly unlisted and trip forever. Each
   batch is one statement selected `FOR UPDATE OF o SKIP LOCKED`, so a row an
   upsert holds is skipped. `FOR UPDATE` rechecks the expiry predicate
   against the newest row version, so a row renewed before the lock is kept;
-  the marker side reads the statement snapshot (see the query comment for
-  the revive-in-the-same-instant bound). An upsert that collides with an
+  the marker side reads the statement snapshot (see the query comment for the revive-in-the-same-instant bound). An upsert that collides with an
   in-flight delete waits, then inserts a fresh row. The live test covers all
   of these and fails the `not_listed`, window, boundary, grace, and lock-wait
   mutants.
@@ -139,9 +133,7 @@ predicate combines two columns with an interval, and an expression index on
 
 The `github_org` host filter (`AND ($2 = '' OR lower(split_part(payload->>'remote_url', '/', 3)) = $2)`)
 was measured before and after on PostgreSQL 18.6 with 20,000
-`ingestion_scopes` rows, 12,000 of them git repository scopes (owner `acme`:
-900 github.com, 100 gitlab.com, 50 ghe.corp; the rest across 200 owners and
-three hosts), migration 001 and 091 indexes, prepared statements, warm runs.
+`ingestion_scopes` rows, 12,000 of them git repository scopes (owner `acme`: 900 github.com, 100 gitlab.com, 50 ghe.corp; the rest across 200 owners and three hosts), migration 001 and 091 indexes, prepared statements, warm runs.
 With git repository scopes the majority, the planner picks a sequential scan
 for both forms:
 
@@ -156,8 +148,7 @@ stays as a per-row filter that is always true, with the same plan shape. The
 plan shape and buffers do not change; the read runs once per org cycle on
 shard 0. No new index.
 
-Re-measured after amendment 1 changed the row shape (`state_since`,
-`state_cycle_count`, `liveness_window_seconds`): PostgreSQL 18.6, migration
+Re-measured after amendment 1 changed the row shape (`state_since`, `state_cycle_count`, `liveness_window_seconds`): PostgreSQL 18.6, migration
 164's DDL, 36,000 background rows (12,000 scopes x 3 selectors), the exact
 production upsert as a prepared statement for a new selector's 1,000-row
 batch (scripts and raw output kept with the PR evidence):
@@ -187,16 +178,14 @@ confirmation and the aggregate rules in Go, so the collector gauge and the
 `not_selected` verdict share one definition. A lookup error fails the whole
 freshness read; the API answers 500 instead of a verdict missing evidence.
 
-After amendment 1 the shipped live read (36,000 rows, 3 selectors per scope,
-one expired) is an index scan on `repository_selection_observations_pkey`
+After amendment 1 the shipped live read (36,000 rows, 3 selectors per scope, one expired) is an index scan on `repository_selection_observations_pkey`
 with the window as a residual filter: 2 rows returned, 1 removed by the
-filter, 4 shared buffers, 0.028-0.030 ms; a missing scope 0.021 ms (3
-buffers). The rows per scope are bounded by the selectors that ever observed
+filter, 4 shared buffers, 0.028-0.030 ms; a missing scope 0.021 ms (3 buffers). The rows per scope are bounded by the selectors that ever observed
 it. No new index: the primary key prefix serves the lookup.
 
 ### Latest generation read
 
-When rules (a)-(c) hold, the freshness reader issues
+When rules -(c) hold, the freshness reader issues
 `repositoryFreshnessLatestGenerationQuery`
 (`SELECT MAX(observed_at) FROM scope_generations WHERE scope_id = $1`) for
 rule (d). PostgreSQL 18.6, 12,000 scopes and 739,838 generations shaped like
@@ -214,25 +203,22 @@ No new index. The read serves one repository per request and only for a scope
 that already has confirmed exclusion evidence, so a selected or pending scope
 never pays for it.
 
-### Probe verdicts (#8454)
+### Probe verdicts
 
 Migration 199 adds three nullable columns to
-`repository_selection_observations`: `upstream_classification` (CHECK
-`transferred`, `renamed`, `still_present`, `not_found_or_inaccessible`),
+`repository_selection_observations`: `upstream_classification` (CHECK `transferred`, `renamed`, `still_present`, `not_found_or_inaccessible`),
 `successor_slug`, and `classified_at`. `UpsertClassifications` writes one
 selector's probe verdicts in one statement: only `not_listed` rows advance,
 and only when the stored `classified_at` is older than the probe time, so a
 lagging replica never overwrites a newer verdict. The evaluation upsert
-clears all three columns whenever it writes any other state (mirrored by
-`membership.project`), so a relisted scope never carries a stale verdict.
+clears all three columns whenever it writes any other state (mirrored by `membership.project`), so a relisted scope never carries a stale verdict.
 The reads (`Observations`, `ReadLiveScopeObservations`) return the verdict
 with the row; `TestObservationStoreClassificationLive` pins the round trip,
 the stale guard, the relist clear, and the CHECK against real PostgreSQL 18.
 
 One PK probe per verdict row, 0.087 ms for the batch at QA shape; the batch
 is capped at 25 rows per cycle. No new index: the primary key serves the
-write. Migration 199 re-ran cleanly on the seeded schema (idempotent
-`ADD COLUMN IF NOT EXISTS` plus a guarded CHECK add), the way bootstrap
+write. Migration 199 re-ran cleanly on the seeded schema (idempotent `ADD COLUMN IF NOT EXISTS` plus a guarded CHECK add), the way bootstrap
 re-applies every migration on every boot.
 
 ## Verification

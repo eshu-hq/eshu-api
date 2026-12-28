@@ -3,9 +3,8 @@
 ## Purpose
 
 Deterministically classifies EC2 managed host operating system lifecycles
-(`platform_name` and `platform_version`) into closed EOL statuses (`eol`,
-`support-ending`, `supported`, `unknown`) for `GET /api/v0/cloud/ssm-host-inventory`
-and `GET /api/v0/cloud/ssm-host-inventory/summary` (`#12458`, Refs `#12453`).
+(`platform_name` and `platform_version`) into closed EOL statuses (`eol`, `support-ending`, `supported`, `unknown`) for `GET /api/v0/cloud/ssm-host-inventory`
+and `GET /api/v0/cloud/ssm-host-inventory/summary`.
 
 ## Ownership boundary
 

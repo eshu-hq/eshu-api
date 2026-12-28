@@ -1,12 +1,10 @@
 # CodeHardcodedSecretReadAdmission v0 (core pin record)
 
-Refs eshu-hq/eshu#9669. W6c 1 core pin, per the arbiter supplemental
-ruling on eshu-hq/eshu-api#98 (§2C, isolated least-privilege,
-APPROVED for exactly the one W6c secret read: `POST
-/api/v0/code/security/secrets/investigate`). Minted core-side at
-`81b756fd84` (merge `eshu-hq/eshu#10688`); the satellite records this
+. W6c 1 core pin, per the reviewer supplemental
+ruling on (§2C, isolated least-privilege, APPROVED for exactly the one W6c secret read: `POST /api/v0/code/security/secrets/investigate`). Minted core-side at
+`81b756fd84`; the satellite records this
 pin here. A satellite PR consuming an unminted pin is invalid.
-Arbiter review of this pin precedes satellite termination of the
+Review of this pin precedes satellite termination of the
 secret leg.
 
 ## Shape
@@ -37,8 +35,7 @@ Enforcement (all in go/internal/query/codequery):
 
 - `code_hardcoded_secret_read_admission_contract_test.go` — frozen
   method-set test plus version pin
-  (`TestCodeHardcodedSecretReadAdmissionContractIsVersioned` —
-  exactly 2 methods), with the satisfiability witness and the seeded
+  (`TestCodeHardcodedSecretReadAdmissionContractIsVersioned` — exactly 2 methods), with the satisfiability witness and the seeded
   re-signed rejection
   (`TestCodeHardcodedSecretReadAdmissionRejectsResignedMethod`).
 - `code_hardcoded_secret_read_admission_wire_shapes_test.go` —
@@ -63,15 +60,13 @@ secret-line text never crosses this pin.
 
 ## Explicitly OUT (not widened by this pin)
 
-- Topic and structural-inventory investigation (sibling W6c pin,
-  §2B).
+- Topic and structural-inventory investigation (sibling W6c pin, §2B).
 - `Run`, `RunSingle`, and every other graph method: this pin is
   Postgres-content only.
 - Every other content read (search, list, file, entity, topic): a
   new content method is adopted only by deliberate re-declaration
   plus a frozen-list update.
-- The grant checks (`codeContentGrantScope` plus the repository
-  selector), the source-label response shaping, the fixed failure
+- The grant checks (`codeContentGrantScope` plus the repository selector), the source-label response shaping, the fixed failure
   messages, and `QueryProfile` are handler behavior, not port shape.
 - No constructor, builder, selector, or ReadStore surface.
 
@@ -81,4 +76,4 @@ Depend on the shape, not a constructor: serve the route's read
 through the guarded Postgres content reader the way `cmd/api`
 wiring builds it today, preserving the redaction and the
 source-label shaping exactly. A satellite PR consuming this pin for
-any other backend pairing is invalid without arbiter review.
+any other backend pairing is invalid without review.

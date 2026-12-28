@@ -2,13 +2,12 @@
 
 `admissionstore.AdmissionDecisionStore` persists shared reducer admission
 decisions against the `admission_decisions` and `admission_decision_evidence`
-tables. It is one #6693 leaf split out of `go/internal/storage/postgres`
+tables. It is one leaf split out of `go/internal/storage/postgres`
 (the "root" package).
 
 ## Purpose
 
-Correlation reducer domains (deployable-unit, package-supply-chain, cloud
-inventory, and others) each decide whether a candidate anchor/target pair is
+Correlation reducer domains (deployable-unit, package-supply-chain, cloud inventory, and others) each decide whether a candidate anchor/target pair is
 eligible for a canonical graph or content write. That decision — admitted,
 rejected, ambiguous, stale, missing evidence, permission hidden, unsupported,
 or unsafe — plus the evidence behind it, is shared, cross-domain state: the
@@ -31,10 +30,8 @@ not import the parent `postgres` package.
 
 - `AdmissionDecisionStore` / `NewAdmissionDecisionStore` -- the write-capable store, backed by `db.ExecQueryer`.
 - `AdmissionDecisionReader` / `NewAdmissionDecisionReader` -- bounded decision and evidence reads through `db.Queryer` with no write method.
-- `EnsureSchema` -- applies `AdmissionDecisionSchemaSQL()` (the
-  `admission_decisions` and `admission_decision_evidence` DDL).
-- `UpsertDecision` / `InsertEvidence` -- write one decision (validated against
-  the closed `AdmissionDecisionState` vocabulary) or a batch of evidence rows.
+- `EnsureSchema` -- applies `AdmissionDecisionSchemaSQL` (the `admission_decisions` and `admission_decision_evidence` DDL).
+- `UpsertDecision` / `InsertEvidence` -- write one decision (validated against the closed `AdmissionDecisionState` vocabulary) or a batch of evidence rows.
 - `ListDecisions` / `ListEvidence` -- bounded reads; `ListDecisions` requires a
   non-empty domain, scope id, and generation id, and both clamp their `Limit`
   between 1 and 500.
@@ -45,9 +42,7 @@ not import the parent `postgres` package.
 
 ## Dependencies
 
-`database/sql`, `context`, `encoding/json`, `fmt`, `strings`, `time` (standard
-library), plus this repo's `internal/storage/postgres/db` (the `ExecQueryer`
-contract) and, in tests only, `internal/storage/postgres/fake`
+`database/sql`, `context`, `encoding/json`, `fmt`, `strings`, `time` (standard library), plus this repo's `internal/storage/postgres/db` (the `ExecQueryer` contract) and, in tests only, `internal/storage/postgres/fake`
 (`fake.Result`).
 
 ## Telemetry

@@ -4,7 +4,7 @@
 
 Serves bounded, tenant-scoped AWS Trusted Advisor checks and flagged resource
 reads over `cloud_trusted_advisor_checks_current` and
-`cloud_trusted_advisor_resources_current` (`#12458`, Refs `#12453`):
+`cloud_trusted_advisor_resources_current`:
 
 - `GET /api/v0/security/trusted-advisor/checks/summary`
   (`security.trusted_advisor.checks.summary`, MCP `count_trusted_advisor_checks`)

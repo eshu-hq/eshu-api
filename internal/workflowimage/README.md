@@ -12,12 +12,12 @@ step, and command kind. It never returns raw shell commands.
 
 `ExtractGitHubActionsDeployTargets` classifies `aws lambda update-function-code`
 commands in GitHub Actions `run:` steps into Lambda deploy-target evidence
-(#12978). `--function-name <value>` and `--function-name=<value>` resolve
+. `--function-name <value>` and `--function-name=<value>` resolve
 `$NAME`, `${NAME}`, `"$NAME"`, and `${{ env.NAME }}` only against static
 literal workflow/job/step `env:` bindings, with inner scopes shadowing outer
-ones. A `${{ ... }}` expression other than `env.NAME`, command or backtick
+ones. A `${{... }}` expression other than `env.NAME`, command or backtick
 substitution, `${NAME:-x}`-style operators, a single-quoted `'$NAME'`, an
-unbound or opaque (`env: ${{ ... }}`) scope, a script-local reassignment, or a
+unbound or opaque (`env: ${{... }}`) scope, a script-local reassignment, or a
 `$GITHUB_ENV` write in an earlier step leaves the target unresolved
 (`workflow_deploy_target_unresolved` with a reason) so no false deploy edge can
 be derived. Resolved rows (`workflow_deploy_target`) carry the function name,
