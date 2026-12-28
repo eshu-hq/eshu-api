@@ -30,7 +30,7 @@ metadata:
   name: sample-service-api
 spec:
   rules:
-    - host: sample-service-api.qa.example.com
+    - host: sample-service-api.qa.acme.example
 `,
 			"deploy/prod/ingress.yaml": `
 apiVersion: networking.k8s.io/v1
@@ -39,7 +39,7 @@ metadata:
   name: sample-service-api
 spec:
   rules:
-    - host: sample-service-api.production.example.com
+    - host: sample-service-api.production.acme.example
 `,
 			"specs/index.yaml": `
 openapi: 3.0.3
@@ -47,7 +47,7 @@ info:
   title: Catalog API
   version: v1
 servers:
-  - url: https://sample-service-api.qa.example.com
+  - url: https://sample-service-api.qa.acme.example
 paths:
   /catalog:
     get:
@@ -75,8 +75,8 @@ app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec))
 		gotHostnames = append(gotHostnames, row.Hostname)
 	}
 	wantHostnames := []string{
-		"sample-service-api.production.example.com",
-		"sample-service-api.qa.example.com",
+		"sample-service-api.production.acme.example",
+		"sample-service-api.qa.acme.example",
 	}
 	if !slices.Equal(gotHostnames, wantHostnames) {
 		t.Fatalf("hostnames = %#v, want %#v", gotHostnames, wantHostnames)
@@ -123,7 +123,7 @@ app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec))
 	if got, want := spec.OperationIDCount, 3; got != want {
 		t.Fatalf("api_specs[0].OperationIDCount = %d, want %d", got, want)
 	}
-	if got, want := spec.Hostnames, []string{"sample-service-api.qa.example.com"}; !slices.Equal(got, want) {
+	if got, want := spec.Hostnames, []string{"sample-service-api.qa.acme.example"}; !slices.Equal(got, want) {
 		t.Fatalf("api_specs[0].Hostnames = %#v, want %#v", got, want)
 	}
 	if len(spec.Endpoints) != 2 {
@@ -177,13 +177,13 @@ func TestExtractObservedHostnamesFiltersCodeLikeDottedIdentifiers(t *testing.T) 
 	content := `
 const server = "console.log"
 module.exports = {
-  origin: "https://sample-service-api.qa.example.com",
+  origin: "https://sample-service-api.qa.acme.example",
   logger: "module.exports",
 }
 `
 
 	got := extractObservedHostnames(content)
-	want := []string{"sample-service-api.qa.example.com"}
+	want := []string{"sample-service-api.qa.acme.example"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("extractObservedHostnames() = %#v, want %#v", got, want)
 	}
