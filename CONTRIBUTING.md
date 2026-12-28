@@ -29,8 +29,12 @@ make ci
   `golangci-lint fmt --diff ./...`, `go mod tidy -diff`, and enforces the
   500-line cap on every tracked `.go` file.
 - `make test` — builds all packages and runs `go test ./... -count=1`.
-- `make race` — runs `scripts/check-coverage-split.sh` under `-race` and
-  enforces the repository coverage floors.
+- `make race` — runs `scripts/check-coverage-split.sh` under `-race`, uploads
+  a coverprofile (14-day retention), posts the last 30 `go tool cover -func`
+  lines to the job summary, and enforces the monotonic `Makefile` coverage
+  floors: `SATELLITE_COVERAGE_FLOOR ?= 96.5` (immutable; may only rise),
+  `MOVED_COVERAGE_FLOOR ?= 76.4` (may only rise), and combined
+  `COVERAGE_FLOOR ?= 78.3` (may only rise).
 
 `make verify` runs the fast pre-push formatting and test helper
 (`scripts/prepush-go-test.sh --with-fmt`). `make pre-pr` and `make pre-push`
@@ -41,9 +45,12 @@ Note that CI-only lanes (`shell`, `image`, `govulncheck`, `gosec`, and
 
 ## CI lanes
 
-`.github/workflows/ci.yml` classifies changed paths and runs only the lanes
-affected by a pull request. `ci-complete` aggregates all required lanes and is
-the single status check required on `main`.
+`.github/workflows/ci.yml` is a thin caller delegating shared Go lanes to the
+pinned reusable `eshu-hq/.github/.github/workflows/go-collector-ci.yml@f52630d858905cb54afa00125fb87b6bb5555cd1 # v2`.
+It classifies changed paths and runs only the lanes affected by a pull request.
+`ci-complete` aggregates all required lanes and is the single status check
+required on `main`. `internal/ciworkflow/` is the frozen test source enforcing
+these lane names, image digests, and fail-on-skip invariants.
 
 | PR changes | Lanes that run |
 | --- | --- |
@@ -63,8 +70,21 @@ are parsed by unit tests (`api/version_test.go` and
 
 Live PostgreSQL (`ESHU_TEST_PG_DSN`) and Neo4j (`ESHU_TEST_NEO4J_URI`) tests
 skip automatically when those variables are unset, so `make ci` runs offline.
-CI runs them against disposable PostgreSQL 18.7 and Community Neo4j containers
-and fails if any proof skips.
+CI runs them against disposable containers and **fails if any proof skips**
+(fail-on-skip invariant enforced by `internal/ciworkflow/`).
+
+The 20 PostgreSQL lanes (`live-postgres`, `live-postgres-supplychain`,
+`live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`,
+`live-postgres-status`, `live-impact`, `live-postgres-content`,
+`live-postgres-search`, `live-postgres-w8bnarrow-pg`, `auth-g2-fixtures`,
+`auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`,
+`auth-g5b-fixtures`, `auth-g6a-fixtures`, `auth-g6b-fixtures`,
+`auth-g6c-fixtures`, `auth-g6d-fixtures`, `auth-g7a-fixtures`, and
+`auth-g7b-fixtures`) share the pinned PostgreSQL 18.7 image
+`ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71`.
+The Neo4j lane (`live-neo4j`) and dual-store jobs (`live-postgres-status`,
+`live-impact`) share the pinned Community Neo4j image
+`ghcr.io/eshu-hq/ci-neo4j-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f`.
 
 To run the live PostgreSQL proofs locally against a disposable superuser
 container (tests create and drop scratch databases and least-privilege roles):
@@ -98,13 +118,14 @@ docker rm -f eshu-api-neo4j
 - **Whole-repo lint**: `golangci-lint` runs across the entire tree without
   baselines or `--new-from-rev`. Any rule exclusion in `.golangci.yml` must
   document its reason inline.
-- **Monotonic coverage floors**: `COVERAGE_FLOOR`, `SATELLITE_COVERAGE_FLOOR`
-  (pinned at `>= 96.5%`), and `MOVED_COVERAGE_FLOOR` in `Makefile` may only
-  increase.
-- **Live proof registration**: Every test reading `ESHU_TEST_PG_DSN` or
-  `ESHU_TEST_NEO4J_URI` must read it inside a top-level `Test*Live` function
-  in a package selected by exactly one live CI job. Automated workflow tests
-  in `internal/ciworkflow/` enforce this invariant.
+- **Monotonic coverage floors**: `COVERAGE_FLOOR ?= 78.3`,
+  `SATELLITE_COVERAGE_FLOOR ?= 96.5` (immutable; may only rise), and
+  `MOVED_COVERAGE_FLOOR ?= 76.4` in `Makefile` may only increase.
+- **Live proof registration (fail-on-skip)**: Every test reading
+  `ESHU_TEST_PG_DSN` or `ESHU_TEST_NEO4J_URI` must read it inside a top-level
+  `Test*Live` function in a package selected by exactly one live CI job, and
+  CI fails if any registered live proof skips. Automated workflow tests in
+  `internal/ciworkflow/` enforce this invariant.
 - **Pure-Go root module**: Root `go.mod` must remain buildable with
   `CGO_ENABLED=0` and carry zero `github.com/eshu-hq/eshu/go` or parser/CGo
   dependencies. `tools/corebootstrap/` remains isolated in its own nested
