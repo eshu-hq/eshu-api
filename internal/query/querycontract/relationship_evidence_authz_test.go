@@ -5,7 +5,7 @@ package querycontract
 
 import "testing"
 
-// relationshipEvidenceTargetAttributableVerbs is the pinned 23-verb
+// relationshipEvidenceTargetAttributableVerbs is the pinned 24-verb
 // classification the contract owns: every verb in the relationships catalog
 // with the target-attribution bit the catalog used to carry on
 // relationshipVerbEntry.targetAttributable before #6642 promoted it here.
@@ -33,6 +33,7 @@ var relationshipEvidenceTargetAttributableVerbs = []struct {
 	{verb: "USES_WORKFLOW", want: false},
 	{verb: "SATISFIED_BY", want: true},
 	{verb: "READS_REMOTE_STATE", want: true},
+	{verb: "TRACKS_STATE", want: true},
 	{verb: "RUNS_ON", want: false},
 	{verb: "AWS_lambda_function_uses_image", want: false},
 	{verb: "DEPENDS_ON", want: true},
@@ -50,8 +51,8 @@ var relationshipEvidenceTargetAttributableVerbs = []struct {
 // UPPER-CASED key no matter how the caller spells it.
 func TestRelationshipVerbTargetAttributablePinsCatalog(t *testing.T) {
 	t.Parallel()
-	if len(relationshipEvidenceTargetAttributableVerbs) != 23 {
-		t.Fatalf("pinned verb table has %d entries, want 23 (one per catalog verb)", len(relationshipEvidenceTargetAttributableVerbs))
+	if len(relationshipEvidenceTargetAttributableVerbs) != 24 {
+		t.Fatalf("pinned verb table has %d entries, want 24 (one per catalog verb)", len(relationshipEvidenceTargetAttributableVerbs))
 	}
 	for _, tt := range relationshipEvidenceTargetAttributableVerbs {
 		t.Run(tt.verb, func(t *testing.T) {
@@ -266,6 +267,8 @@ var testCloudStaticRelationshipVerbs = []string{
 	"CAN_REACH_LATERALLY",
 	"USES_PROFILE",
 	"HAS_ROLE",
+	"APPLIED_AS",
+	"READS_CLOUD_RESOURCE",
 }
 
 func TestCloudStaticRelationshipVerbsAreTargetUnattributable(t *testing.T) {

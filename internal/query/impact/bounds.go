@@ -306,12 +306,12 @@ func maxResourceToCodeDepth(rows []map[string]any) int {
 	return max
 }
 
-// normalizeResourceToCodeBounds defaults and clamps max_depth (default 8,
+// normalizeResourceToCodeBounds defaults and clamps max_depth (default 3,
 // cap 20; the <= 0 default makes a < 1 floor unreachable), normalizes limit,
 // and rejects an out-of-range offset for trace_resource_to_code.
 func normalizeResourceToCodeBounds(maxDepth, limit, offset int) (int, int, error) {
 	if maxDepth <= 0 {
-		maxDepth = 8
+		maxDepth = 3
 	}
 	if maxDepth > 20 {
 		maxDepth = 20

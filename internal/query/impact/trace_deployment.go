@@ -6,6 +6,7 @@ package impact
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract/evidence"
 
@@ -16,6 +17,8 @@ import (
 
 type traceDeploymentChainRequest struct {
 	ServiceName               string `json:"service_name"`
+	WorkloadID                string `json:"workload_id"`
+	ServiceID                 string `json:"service_id"`
 	DirectOnly                bool   `json:"direct_only"`
 	MaxDepth                  int    `json:"max_depth"`
 	IncludeRelatedModuleUsage bool   `json:"include_related_module_usage"`
@@ -123,8 +126,18 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if req.ServiceName == "" {
-		querycontract.WriteError(w, http.StatusBadRequest, "service_name is required")
+	req.ServiceName = strings.TrimSpace(req.ServiceName)
+	req.WorkloadID = strings.TrimSpace(req.WorkloadID)
+	req.ServiceID = strings.TrimSpace(req.ServiceID)
+	selector := req.WorkloadID
+	if selector == "" {
+		selector = req.ServiceID
+	}
+	if selector == "" {
+		selector = req.ServiceName
+	}
+	if selector == "" {
+		querycontract.WriteError(w, http.StatusBadRequest, "service_name, workload_id, or service_id is required")
 		return
 	}
 	selection := deployment.SectionSelection{EvidenceDetail: req.EvidenceDetail, Sections: req.Sections}
@@ -143,9 +156,14 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 		"max_depth":                    req.MaxDepth,
 		"include_related_module_usage": req.IncludeRelatedModuleUsage,
 	}
+	if req.WorkloadID != "" {
+		selection.Replay["workload_id"] = req.WorkloadID
+	} else if req.ServiceID != "" {
+		selection.Replay["service_id"] = req.ServiceID
+	}
 
 	traceOptions := traceEnrichmentOptions(req)
-	ctx, err := h.traceContext().FetchServiceTraceContext(r.Context(), h.Neo4j, h.Content, h.Logger, h.Instruments, req.ServiceName, traceOptions)
+	ctx, err := h.traceContext().FetchServiceTraceContext(r.Context(), h.Neo4j, h.Content, h.Logger, h.Instruments, selector, traceOptions)
 	if err != nil {
 		if errors.Is(err, deployment.ErrAmbiguousWorkloadSelector) {
 			querycontract.WriteError(w, http.StatusConflict, err.Error())
@@ -164,8 +182,20 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ctx == nil {
-		deployment.WriteServiceNotFound(w, r, "platform_impact.deployment_chain", req.ServiceName, h.Content)
+		deployment.WriteServiceNotFound(w, r, "platform_impact.deployment_chain", selector, h.Content)
 		return
+	}
+	serviceName := req.ServiceName
+	if serviceName == "" {
+		serviceName = querycontract.SafeStr(ctx, "name")
+	}
+	if serviceName == "" {
+		serviceName = selector
+	}
+	if req.WorkloadID == "" && req.ServiceID == "" {
+		if resolvedID := querycontract.SafeStr(ctx, "id"); resolvedID != "" {
+			selection.Replay["workload_id"] = resolvedID
+		}
 	}
 	if workloadID := querycontract.SafeStr(ctx, "id"); workloadID != "" {
 		deploymentSourceResult, err := h.FetchDeploymentSourceResult(r.Context(), workloadID, querycontract.SafeStr(ctx, "repo_id"))
@@ -271,7 +301,7 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 		)
 		k8sResources := k8sResourceResult.rows
 		imageRefs := k8sResourceResult.imageRefs
-		imageRegistryTruthResult, err := h.FetchOCIImageRegistryTruth(r.Context(), imageRefs, req.ServiceName)
+		imageRegistryTruthResult, err := h.FetchOCIImageRegistryTruth(r.Context(), imageRefs, serviceName)
 		if err != nil {
 			if tracing.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
 				return
@@ -327,7 +357,7 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 			if h.Logger != nil {
 				h.Logger.Warn(
 					"impact handler: live evidence probe failed, falling back to config tier",
-					"service_name", req.ServiceName,
+					"service_name", serviceName,
 					"error", err.Error(),
 				)
 			}
@@ -352,7 +382,7 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 			if h.Logger != nil {
 				h.Logger.Warn(
 					"impact handler: live instance count probe failed, omitting count",
-					"service_name", req.ServiceName,
+					"service_name", serviceName,
 					"error", err.Error(),
 				)
 			}
@@ -373,7 +403,7 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 		ecsTasks, ecsErr := h.fetchWorkloadECSTaskSummary(r.Context(), querycontract.SafeStr(ctx, "name"), querycontract.SafeStr(ctx, "repo_id"), cloudResourceResult, access)
 		if ecsErr != nil {
 			if h.Logger != nil {
-				h.Logger.Warn("impact handler: ECS task count read failed, omitting count", "service_name", req.ServiceName, "error", ecsErr.Error())
+				h.Logger.Warn("impact handler: ECS task count read failed, omitting count", "service_name", serviceName, "error", ecsErr.Error())
 			}
 			ctx["_ecs_running_task_reason"] = "ecs_task_read_failed"
 		} else if ecsTasks.Count != nil {
@@ -385,7 +415,7 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	response := deployment.BuildDeploymentTraceResponse(req.ServiceName, ctx, h.traceContext().BuildServiceDeploymentOverview(ctx))
+	response := deployment.BuildDeploymentTraceResponse(serviceName, ctx, h.traceContext().BuildServiceDeploymentOverview(ctx))
 	evidence.AttachEvidenceBoundaries(response, "trace_deployment_chain")
 	// #7174: shape after every family, count, and boundary is built, so the
 	// cut changes only what ships; truth.omissions stays absent in full mode.

@@ -112,7 +112,7 @@ func TestScopedTraceResourceToCodeAnchorsCloudResourceOnUID(t *testing.T) {
 		t.Fatalf("traversal statements = %d, want 1; body = %s", len(capture.cyphers), rec.Body.String())
 	}
 	cypher, params := capture.cyphers[0], capture.params[0]
-	wantHead := "MATCH path = (start:CloudResource {uid: $start_id})-[*1..8]->(repo:Repository)\nWHERE (repo.id IN $allowed_repository_ids OR repo.id IN $allowed_scope_ids)"
+	wantHead := "MATCH path = (start:CloudResource {uid: $start_id})-[*1..3]->(repo:Repository)\nWHERE (repo.id IN $allowed_repository_ids OR repo.id IN $allowed_scope_ids)"
 	if !strings.HasPrefix(cypher, wantHead) {
 		t.Fatalf("scoped traversal must anchor on the CloudResource uid with the grant on the terminal:\n%s", cypher)
 	}

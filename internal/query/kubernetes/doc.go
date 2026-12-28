@@ -33,7 +33,12 @@
 // anchors on the graph node whose uid equals the live object_id and reads six bounded
 // neighbor sections through a TopologyReader with configurable section limit
 // (1-100, default 25) and offset (0-1000, default 0); each section is capped and
-// reports truncation as an omission. Every list, summary, and topology response
+// reports truncation as an omission. Workload anchors also run fixed-length
+// 1-hop and 2-hop OWNS_WORKLOAD rollups (controller -> Pod compute/storage/
+// traffic/secret_iam and Pod/ReplicaSet -> controller gitops_code), surfacing
+// the full hop path and intermediate workload UID in rolled_up_from, and
+// deduplicating neighbors (shortest path first) and withheld IDs per section
+// before paging. Every list, summary, and topology response
 // emits canonical pagination.Metadata under pagination. The grant runs inside each hop statement
 // before its LIMIT, one ownership rule per neighbor label, and grant_filtered
 // is the exact count of distinct neighbors it withheld. The repo and target

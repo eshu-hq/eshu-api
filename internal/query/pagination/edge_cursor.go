@@ -38,6 +38,10 @@ type RelationshipEdgeCursor struct {
 	SourceKey   string
 	SourceNull  bool
 	TargetKey   string
+	Page        int
+	// Seen counts items returned on pages before the page this cursor
+	// opens. Zero means untracked (legacy tokens).
+	Seen int
 }
 
 type relationshipEdgeCursorPayload struct {
@@ -48,12 +52,42 @@ type relationshipEdgeCursorPayload struct {
 	SourceKey   *string `json:"source_key"`
 	SourceNull  bool    `json:"source_null,omitempty"`
 	TargetKey   *string `json:"target_key"`
+	Page        int     `json:"page,omitempty"`
+	Seen        int     `json:"seen,omitempty"`
+}
+
+// NextCursorPage returns the page number after page, capped at MaxCursorPage
+// so a cursor already at the cap advances without overflowing.
+func NextCursorPage(page int) int {
+	if page >= MaxCursorPage {
+		return MaxCursorPage
+	}
+	return page + 1
+}
+
+// NextCursorSeen returns the cumulative seen count after a page that
+// returned returned items. prevSeen is the count before that page; tracked
+// reports whether the walk tracks seen at all (false for legacy cursors,
+// which stay untracked at 0). The result is capped at MaxCursorSeen.
+func NextCursorSeen(prevSeen, returned int, tracked bool) int {
+	if !tracked {
+		return 0
+	}
+	next := prevSeen + returned
+	if next > MaxCursorSeen {
+		return MaxCursorSeen
+	}
+	if next < 0 {
+		return 0
+	}
+	return next
 }
 
 // EncodeRelationshipEdgeCursor serializes cursor into an opaque base64url JSON
 // token without padding.
 func EncodeRelationshipEdgeCursor(cursor RelationshipEdgeCursor) (string, error) {
-	if cursor.Verb == "" || cursor.SourceLabel == "" {
+	if cursor.Verb == "" || cursor.SourceLabel == "" || cursor.Page < 0 || cursor.Page > MaxCursorPage ||
+		cursor.Seen < 0 || cursor.Seen > MaxCursorSeen {
 		return "", ErrInvalidRelationshipEdgeCursor
 	}
 	if cursor.SourceNull && cursor.SourceKey != "" {
@@ -72,6 +106,8 @@ func EncodeRelationshipEdgeCursor(cursor RelationshipEdgeCursor) (string, error)
 		SourceKey:   &sourceKey,
 		SourceNull:  cursor.SourceNull,
 		TargetKey:   &targetKey,
+		Page:        cursor.Page,
+		Seen:        cursor.Seen,
 	})
 	if err != nil {
 		return "", err
@@ -120,6 +156,8 @@ func DecodeRelationshipEdgeCursor(
 		!slices.Contains(allowedSourceLabels, payload.SourceLabel) ||
 		payload.SourceKey == nil ||
 		payload.TargetKey == nil ||
+		payload.Page < 0 || payload.Page > MaxCursorPage ||
+		payload.Seen < 0 || payload.Seen > MaxCursorSeen ||
 		(payload.SourceNull && *payload.SourceKey != "") ||
 		(!payload.SourceNull && *payload.SourceKey == "" && *payload.TargetKey == "") {
 		return RelationshipEdgeCursor{}, ErrInvalidRelationshipEdgeCursor
@@ -131,5 +169,7 @@ func DecodeRelationshipEdgeCursor(
 		SourceKey:   *payload.SourceKey,
 		SourceNull:  payload.SourceNull,
 		TargetKey:   *payload.TargetKey,
+		Page:        payload.Page,
+		Seen:        payload.Seen,
 	}, nil
 }

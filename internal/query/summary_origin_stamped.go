@@ -219,9 +219,9 @@ func stampedStateMultiCloudGuard(raw string) string {
 func buildStampedGroupOriginCTEs(allScopes bool, repoArg, scopeArg string) []string {
 	return []string{
 		buildStampedLiveOriginStampsCTE(allScopes, repoArg, scopeArg),
-		stampedIdentityLegCTE("identity_uid", "active_origin_by_uid", stampedLiveOriginPredicate("inp", allScopes, repoArg, false)),
-		stampedIdentityLegCTE("identity_raw", "active_origin_by_raw", stampedLiveOriginPredicate("inp", allScopes, repoArg, false)),
-		stampedStateKeysCTE("tfstate_scan", "active_origin_state", "state_key", stampedLiveOriginPredicate("inp", allScopes, repoArg, true)),
+		stampedIdentityLegCTE("identity_uid", "active_origin_by_uid", stampedEstimatedLiveOriginPredicate(allScopes, repoArg, false)),
+		stampedIdentityLegCTE("identity_raw", "active_origin_by_raw", stampedEstimatedLiveOriginPredicate(allScopes, repoArg, false)),
+		stampedStateKeysCTE("tfstate_scan", "active_origin_state", "state_key", stampedEstimatedLiveOriginPredicate(allScopes, repoArg, true)),
 	}
 }
 

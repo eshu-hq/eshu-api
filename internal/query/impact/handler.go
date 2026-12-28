@@ -235,7 +235,7 @@ func (h *Handler) profile() querycontract.QueryProfile {
 
 // traceResourceToCode traces a resource back to its code repository.
 // POST /api/v0/impact/trace-resource-to-code
-// Body: {"start": "entity-id", "environment": "production", "max_depth": 8}
+// Body: {"start": "entity-id", "environment": "production", "max_depth": 3}
 func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 	if querycontract.CapabilityUnsupported(h.profile(), "platform_impact.resource_to_code") {
 		querycontract.WriteContractError(

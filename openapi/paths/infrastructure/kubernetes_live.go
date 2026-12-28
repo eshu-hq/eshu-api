@@ -242,7 +242,8 @@ const KubernetesLive = `
                                 "cluster_id": {"type": "string", "description": "Neighbor cluster when known."},
                                 "resource_type": {"type": "string", "description": "Neighbor resource type when known."},
                                 "evidence_source": {"type": "string", "description": "Evidence source recorded on the edge."},
-                                "resolution_method": {"type": "string", "description": "How the edge was resolved."}
+                                "resolution_method": {"type": "string", "description": "How the edge was resolved."},
+                                "rolled_up_from": {"type": "string", "description": "Intermediate workload UID (for example a child Pod UID for controller-to-Pod rollups or a controller UID for Pod-to-controller gitops_code rollups) when this neighbor was surfaced through a fixed-length OWNS_WORKLOAD rollup hop; omitted on direct hops."}
                               },
                               "required": ["path", "label", "id", "evidence_source", "resolution_method"]
                             },

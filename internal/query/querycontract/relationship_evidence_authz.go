@@ -49,6 +49,7 @@ var relationshipTargetAttributableByVerb = map[string]bool{
 	"USES_WORKFLOW":                  false,
 	"SATISFIED_BY":                   true,
 	"READS_REMOTE_STATE":             true,
+	"TRACKS_STATE":                   true,
 	"RUNS_ON":                        false,
 	"AWS_LAMBDA_FUNCTION_USES_IMAGE": false,
 	"DEPENDS_ON":                     true,
@@ -135,7 +136,7 @@ func RelationshipEvidenceRowWithinAccess(row map[string]any, access RepositoryAc
 	return access.AllowsRepositoryID(RelationshipEvidenceEndpointRepoID(row, "target"))
 }
 
-// cloudStaticRelationshipVerbs lists the 10 static cloud verbs registered as
+// cloudStaticRelationshipVerbs lists the 12 static cloud verbs registered as
 // target-unattributable in relationshipTargetAttributableByVerb to preserve
 // the relationships/edges edge-scope invariant. On the evidence drilldown path
 // these verbs can target either a tenant-attributed CloudResource (non-empty
@@ -143,16 +144,18 @@ func RelationshipEvidenceRowWithinAccess(row map[string]any, access RepositoryAc
 // SecurityGroupRule, IAMWildcardScope), so RelationshipEvidenceTargetAttributable
 // falls back to the row's target repo_id in parity with dynamic AWS_* verbs.
 var cloudStaticRelationshipVerbs = map[string]bool{
-	"ALLOWS_INGRESS":      true,
-	"ALLOWS_EGRESS":       true,
-	"TO":                  true,
-	"CAN_PERFORM":         true,
-	"CAN_PERFORM_BROAD":   true,
-	"CAN_ASSUME":          true,
-	"CAN_ESCALATE_TO":     true,
-	"CAN_REACH_LATERALLY": true,
-	"USES_PROFILE":        true,
-	"HAS_ROLE":            true,
+	"ALLOWS_INGRESS":       true,
+	"ALLOWS_EGRESS":        true,
+	"TO":                   true,
+	"CAN_PERFORM":          true,
+	"CAN_PERFORM_BROAD":    true,
+	"CAN_ASSUME":           true,
+	"CAN_ESCALATE_TO":      true,
+	"CAN_REACH_LATERALLY":  true,
+	"USES_PROFILE":         true,
+	"HAS_ROLE":             true,
+	"APPLIED_AS":           true,
+	"READS_CLOUD_RESOURCE": true,
 }
 
 func init() {

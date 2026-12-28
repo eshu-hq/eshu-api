@@ -28,6 +28,9 @@ the USES edge exact-join (documented follow-on).
   repository-relative path declares through an `overlays/<env>/`,
   `environments/<env>/`, or `envs/<env>/` directory, or `""`. The IaC and
   GitOps parsers use it to set `environment` on their entity rows.
+- `SanitizeName(raw string) string` — trims and rejects path- or
+  manifest-filename-shaped strings (path separators or config/manifest file
+  extensions) so filenames are never surfaced as environment names.
 
 See `doc.go` for the full godoc contract.
 

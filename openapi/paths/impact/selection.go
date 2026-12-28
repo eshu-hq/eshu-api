@@ -47,6 +47,8 @@ const traceDeploymentSelectionResponseProperties = `                    "evidenc
                             "type": "object",
                             "properties": {
                               "service_name": {"type": "string"},
+                              "workload_id": {"type": "string"},
+                              "service_id": {"type": "string"},
                               "sections": {"type": "array", "items": {"type": "string"}},
                               "evidence_detail": {"type": "string", "enum": ["full"]},
                               "direct_only": {"type": "boolean"},

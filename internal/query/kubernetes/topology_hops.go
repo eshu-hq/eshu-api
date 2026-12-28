@@ -75,6 +75,10 @@ type topologyHop struct {
 	// resolution overrides the edge's resolution_method for property-match
 	// hops that have no edge (rl is absent).
 	resolution string
+	// rolledUp is true for fixed-length OWNS_WORKLOAD rollup hops whose pattern
+	// binds the intermediate workload as (ru:KubernetesWorkload) so hopCypher
+	// projects min(ru.uid) AS rolled_up_from.
+	rolledUp bool
 }
 
 func hop(section, pattern string, path ...string) topologyHop {
@@ -129,6 +133,7 @@ var topologyHops = map[string][]topologyHop{
 			idHop(SectionGitOpsCode, "MATCH (a)-[rl:BINDS_LIVE_WORKLOAD]->(m:WorkloadInstance)", "BINDS_LIVE_WORKLOAD"),
 			hop(SectionGitOpsCode, "MATCH (a)-[rl:RUNS_IMAGE]->(m)", "RUNS_IMAGE"),
 		},
+		workloadRollupHops(),
 	),
 	labelNamespace: {
 		{

@@ -30,6 +30,10 @@ type TopologyNeighbor struct {
 	ResourceType     string   `json:"resource_type,omitempty"`
 	EvidenceSource   string   `json:"evidence_source"`
 	ResolutionMethod string   `json:"resolution_method"`
+	// RolledUpFrom names the intermediate workload UID (for example a child
+	// Pod UID or owning controller UID) when this neighbor came from an
+	// OWNS_WORKLOAD rollup hop. Empty on direct hops.
+	RolledUpFrom string `json:"rolled_up_from,omitempty"`
 }
 
 // TopologyRead is one anchor's granted neighborhood.
@@ -37,16 +41,21 @@ type TopologyRead struct {
 	// Neighbors holds up to perHopLimit granted neighbors per hop, in
 	// hop-table order then neighbor id.
 	Neighbors []TopologyNeighbor
-	// Withheld sums, per section, each hop's exact count of distinct
-	// neighbors the grant withholds.
+	// Withheld holds, per section, the distinct count of neighbors the grant
+	// withheld across the section's hops.
 	Withheld map[string]int
+	// WithheldIDs holds, per section, the sorted distinct neighbor ids the
+	// graph withheld when the hop statements projected withheld_ids.
+	WithheldIDs map[string][]string
 }
 
 // TopologyReader reads the bounded live Kubernetes graph neighborhood.
 type TopologyReader interface {
-	// ReadTopology reads the node anchorLabel {uid: uid}. The grant applies
-	// inside each statement, before its perHopLimit.
-	ReadTopology(ctx context.Context, anchorLabel, uid string, grant ResourceGrant, perHopLimit int) (TopologyRead, error)
+	// ReadTopology reads the node anchorLabel {uid: uid}. anchorKind is the
+	// live object kind behind the anchor; rollup hops that are structurally
+	// impossible for it are skipped. The grant applies inside each
+	// statement, before its perHopLimit.
+	ReadTopology(ctx context.Context, anchorLabel, anchorKind, uid string, grant ResourceGrant, perHopLimit int) (TopologyRead, error)
 }
 
 // GraphTopologyReader implements TopologyReader and RepoLiveObjectBinder
@@ -66,25 +75,74 @@ func NewGraphReaders(graph querycontract.GraphQuery) (RepoLiveObjectBinder, Topo
 	return reader, reader
 }
 
-// ReadTopology runs one uid-anchored statement per hop of anchorLabel.
-func (g GraphTopologyReader) ReadTopology(ctx context.Context, anchorLabel, uid string, grant ResourceGrant, perHopLimit int) (TopologyRead, error) {
-	read := TopologyRead{Withheld: map[string]int{}}
+// ReadTopology runs one uid-anchored statement per applicable hop of
+// anchorLabel, skipping rollup hops anchorKind can never satisfy.
+func (g GraphTopologyReader) ReadTopology(ctx context.Context, anchorLabel, anchorKind, uid string, grant ResourceGrant, perHopLimit int) (TopologyRead, error) {
+	read := TopologyRead{Withheld: map[string]int{}, WithheldIDs: map[string][]string{}}
 	if g.Graph == nil {
 		return read, errTopologyGraphUnconfigured
 	}
-	hops, ok := topologyHops[anchorLabel]
+	allHops, ok := topologyHops[anchorLabel]
 	if !ok {
 		return read, nil
 	}
-	statements := TopologyCypherFor(anchorLabel)
+	hops := filterTopologyHops(anchorKind, allHops)
+	statements := make([]string, 0, len(hops))
+	for _, h := range hops {
+		statements = append(statements, hopCypher(anchorLabel, h))
+	}
+	withheldSets := map[string]map[string]struct{}{}
+	withheldFallback := map[string]int{}
+	admittedSets := map[string]map[string]struct{}{}
 	for i, h := range hops {
 		rows, err := g.Graph.Run(ctx, statements[i], TopologyGrantParams(grant, map[string]any{"uid": uid, "limit": perHopLimit}))
 		if err != nil {
 			return TopologyRead{}, fmt.Errorf("read kubernetes topology %s %s: %w", anchorLabel, strings.Join(h.path, ">"), err)
 		}
 		for _, row := range rows {
-			read.Withheld[h.section] += intValue(row["withheld"])
-			read.Neighbors = append(read.Neighbors, hopNeighbors(h, row["neighbors"])...)
+			neighbors := hopNeighbors(h, row["neighbors"])
+			read.Neighbors = append(read.Neighbors, neighbors...)
+			if len(neighbors) > 0 {
+				if admittedSets[h.section] == nil {
+					admittedSets[h.section] = map[string]struct{}{}
+				}
+				for _, n := range neighbors {
+					admittedSets[h.section][n.ID] = struct{}{}
+				}
+			}
+			ids := stringSlice(row["withheld_ids"])
+			if len(ids) > 0 {
+				if withheldSets[h.section] == nil {
+					withheldSets[h.section] = map[string]struct{}{}
+				}
+				for _, id := range ids {
+					withheldSets[h.section][id] = struct{}{}
+				}
+			}
+			// withheld stays exact even when withheld_ids is capped: the
+			// shortfall counts distinct withheld neighbors past the cap.
+			if w := intValue(row["withheld"]); w > len(ids) {
+				withheldFallback[h.section] += w - len(ids)
+			}
+		}
+	}
+	for sec, set := range withheldSets {
+		ids := make([]string, 0, len(set))
+		for id := range set {
+			if _, admitted := admittedSets[sec][id]; admitted {
+				continue
+			}
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		if len(ids) > 0 {
+			read.WithheldIDs[sec] = ids
+		}
+		read.Withheld[sec] = len(ids) + withheldFallback[sec]
+	}
+	for sec, fallback := range withheldFallback {
+		if _, hasSet := withheldSets[sec]; !hasSet {
+			read.Withheld[sec] = fallback
 		}
 	}
 	return read, nil
@@ -101,7 +159,7 @@ func hopNeighbors(h topologyHop, value any) []TopologyNeighbor {
 			ID: str(row["neighbor_id"]), Label: str(row["neighbor_label"]),
 			Name: str(row["name"]), Namespace: str(row["namespace"]), ClusterID: str(row["cluster_id"]),
 			ResourceType: str(row["resource_type"]), EvidenceSource: str(row["evidence_source"]),
-			ResolutionMethod: str(row["resolution_method"]),
+			ResolutionMethod: str(row["resolution_method"]), RolledUpFrom: str(row["rolled_up_from"]),
 		}
 		if n.ID != "" {
 			out = append(out, n)
@@ -109,6 +167,29 @@ func hopNeighbors(h topologyHop, value any) []TopologyNeighbor {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
+}
+
+func stringSlice(v any) []string {
+	switch typed := v.(type) {
+	case []string:
+		out := make([]string, 0, len(typed))
+		for _, s := range typed {
+			if s != "" {
+				out = append(out, s)
+			}
+		}
+		return out
+	case []any:
+		out := make([]string, 0, len(typed))
+		for _, item := range typed {
+			if s := str(item); s != "" {
+				out = append(out, s)
+			}
+		}
+		return out
+	default:
+		return nil
+	}
 }
 
 // repoBindingAppsCypher reads the GitOps applications that deploy one

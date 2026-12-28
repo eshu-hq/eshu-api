@@ -15,6 +15,11 @@ import (
 // projects exact chains only (cloud/aws/iam/secrets_graph_writer.go).
 const edgeResolution = "coalesce(rl.resolution_method, rl.resolution_mode, rl.confidence, '')"
 
+// withheldIDCap bounds the withheld_ids list a scoped hop pulls over Bolt;
+// count(neighbor_id) AS withheld stays exact past the cap and the reader
+// folds the shortfall into its fallback count.
+const withheldIDCap = 1000
+
 // neighborFields is the projected neighbor shape, in collect() map order.
 var neighborFields = []string{
 	"neighbor_id", "neighbor_label", "name", "namespace", "cluster_id",
@@ -72,15 +77,25 @@ func hopCypher(anchorLabel string, h topologyHop) string {
 	evidence, resolution, carry := "rl.evidence_source", edgeResolution, "m, rl"
 	if h.resolution != "" {
 		evidence, resolution, carry = "'graph_property_match'", "'"+h.resolution+"'", "m"
+	} else if h.rolledUp {
+		carry = "m, rl, ru"
 	}
 	id := "m." + h.idProperty
-	columns := strings.Join([]string{
+	colList := []string{
 		id + " AS neighbor_id", "head(labels(m)) AS neighbor_label", "m.name AS name",
 		"m.namespace AS namespace", "m.cluster_id AS cluster_id", "m.resource_type AS resource_type",
 		evidence + " AS evidence_source", resolution + " AS resolution_method",
-	}, ", ")
-	fields := make([]string, 0, len(neighborFields))
-	for _, f := range neighborFields {
+	}
+	fieldNames := neighborFields
+	projectKeyword := "WITH DISTINCT"
+	if h.rolledUp {
+		colList = append(colList, "min(ru.uid) AS rolled_up_from")
+		fieldNames = append(append([]string{}, neighborFields...), "rolled_up_from")
+		projectKeyword = "WITH"
+	}
+	columns := strings.Join(colList, ", ")
+	fields := make([]string, 0, len(fieldNames))
+	for _, f := range fieldNames {
 		fields = append(fields, f+": "+f)
 	}
 	grant := grantOf(h)
@@ -93,11 +108,11 @@ func hopCypher(anchorLabel string, h topologyHop) string {
   %s
   WITH %s
   WHERE %s IS NOT NULL%s
-  WITH DISTINCT %s
+  %s %s
   ORDER BY neighbor_id
   LIMIT $limit
   RETURN collect({%s}) AS neighbors
-}`, h.pattern, carry, id, admit, columns, strings.Join(fields, ", "))
+}`, h.pattern, carry, id, admit, projectKeyword, columns, strings.Join(fields, ", "))
 	if grant == grantAnchor {
 		return fmt.Sprintf("MATCH (a:%s {uid: $uid})\n%s\nRETURN neighbors, 0 AS withheld", anchorLabel, granted)
 	}
@@ -110,9 +125,9 @@ func hopCypher(anchorLabel string, h topologyHop) string {
   WITH %s AS neighbor_id, %s AS admitted
   WITH neighbor_id, collect(admitted) AS admissions
   WHERE NONE(x IN admissions WHERE x)
-  RETURN count(neighbor_id) AS withheld
-}`, h.pattern, carry, id, id, grantPredicates[grant])
-	return fmt.Sprintf("MATCH (a:%s {uid: $uid})\n%s\n%s\nRETURN neighbors, withheld", anchorLabel, granted, withheld)
+  RETURN count(neighbor_id) AS withheld, collect(neighbor_id)[0..%d] AS withheld_ids
+}`, h.pattern, carry, id, id, grantPredicates[grant], withheldIDCap)
+	return fmt.Sprintf("MATCH (a:%s {uid: $uid})\n%s\n%s\nRETURN neighbors, withheld, withheld_ids", anchorLabel, granted, withheld)
 }
 
 // TopologyCypherFor returns every hop statement for anchorLabel in hop order.

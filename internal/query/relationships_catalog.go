@@ -362,7 +362,7 @@ func (h *InfraHandler) getRelationshipEdges(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	resp := buildRelationshipEdgesResponse(entry, tool, edges, limit, cursor != nil, truncated, nextCursor, exactEmpty)
+	resp := buildRelationshipEdgesResponse(entry, tool, edges, limit, cursor, truncated, nextCursor, exactEmpty)
 	WriteSuccess(w, r, http.StatusOK, resp, BuildTruthEnvelope(
 		h.profile(),
 		relationshipsCatalogCapability,
@@ -442,7 +442,7 @@ func (h *InfraHandler) relationshipEdges(
 	}
 	var nextCursor string
 	if truncated && len(rows) > 0 {
-		token, err := encodeRelationshipEdgeNextCursor(entry, tool, cursor, rows[len(rows)-1])
+		token, err := encodeRelationshipEdgeNextCursor(entry, tool, cursor, rows[len(rows)-1], len(rows))
 		if err != nil {
 			return nil, false, "", err
 		}
