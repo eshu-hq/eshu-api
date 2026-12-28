@@ -7,12 +7,36 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"unicode/utf8"
 )
 
 // StoryHandlesByteBudget caps the serialized JSON size of a service-story
 // payload shaped under evidence_detail=handles so the response stays within
 // the 64 KiB MCP payload target (#13451).
-const StoryHandlesByteBudget = 65536
+const (
+	StoryHandlesByteBudget         = 65536
+	contextEvidenceBudgetTruncated = "budget_truncated"
+)
+
+func newStoryBudgetOmissionRecorder(omissions *[]TruthOmission) func(section, detail string, total int) {
+	seen := map[string]bool{}
+	if omissions != nil {
+		for _, o := range *omissions {
+			seen[o.Section] = true
+		}
+	}
+	return func(section, detail string, total int) {
+		if omissions == nil || seen[section] {
+			return
+		}
+		seen[section] = true
+		*omissions = append(*omissions, TruthOmission{
+			Section: section,
+			Detail:  detail,
+			Total:   total,
+		})
+	}
+}
 
 func storyJSONSize(v any) int {
 	raw, err := json.Marshal(v)
@@ -67,7 +91,7 @@ func finalizeStoryBudgetMetadata(data map[string]any, budget int, trimmed map[st
 // enforceStoryHandlesByteBudget trims a handles-projected service story in
 // place when its serialized size exceeds budget, preserving truth-bearing
 // counts, pre-cap omission totals, and identity/truth labels on kept rows.
-func enforceStoryHandlesByteBudget(data map[string]any, budget int) {
+func enforceStoryHandlesByteBudget(data map[string]any, omissions *[]TruthOmission, budget int) {
 	if budget <= 0 || storyJSONSize(data) <= budget {
 		return
 	}
@@ -75,6 +99,7 @@ func enforceStoryHandlesByteBudget(data map[string]any, budget int) {
 	const metadataReserve = 1536
 	target := max(budget-metadataReserve, budget/2)
 	trimmed := map[string]map[string]any{}
+	addOmission := newStoryBudgetOmissionRecorder(omissions)
 
 	trimStoryEvidenceGraphForBudget(data, trimmed, 10)
 	if storyJSONSize(data) > target {
@@ -111,7 +136,9 @@ func enforceStoryHandlesByteBudget(data map[string]any, budget int) {
 	}
 
 	if storyJSONSize(data) > target {
-		clipStoryProseForBudget(data, "story", 1024, trimmed)
+		if clipStoryProseForBudget(data, "story", 1024, trimmed) {
+			addOmission("story", contextEvidenceBudgetTruncated, 1)
+		}
 		trimStoryTopListsToCap(data, topListKeys, 0, trimmed)
 		trimStoryEvidenceGraphForBudget(data, trimmed, 0)
 		trimStoryNestedListForBudget(data, "api_surface", "endpoints", 0, trimmed)
@@ -123,18 +150,32 @@ func enforceStoryHandlesByteBudget(data map[string]any, budget int) {
 			"deployment_overview": true, "result_limits": true, "raw_context_limits": true,
 			"answer_metadata": true, "service_identity": true, "code_to_runtime_trace": true,
 			"investigation": true, "ci_cd_evidence": true,
-		})
+		}, addOmission)
 	}
 
 	finalizeStoryBudgetMetadata(data, budget, trimmed, false)
 	if storyJSONSize(data) > budget {
-		clipStoryProseForBudget(data, "story", 256, trimmed)
+		if clipStoryProseForBudget(data, "story", 256, trimmed) {
+			addOmission("story", contextEvidenceBudgetTruncated, 1)
+		}
 		trimStoryTraceForBudget(data, trimmed, 1)
 		trimOversizedFallbackKeys(data, budget-metadataReserve, trimmed, map[string]bool{
 			"service_name": true, "evidence_detail": true, "evidence_detail_drilldown": true,
 			"budget_truncated": true, "budget_bytes": true, "budget_trimmed_sections": true,
-		})
+		}, addOmission)
 		finalizeStoryBudgetMetadata(data, budget, trimmed, false)
+	}
+	recordMissingTrimOmissions(trimmed, addOmission)
+}
+
+func recordMissingTrimOmissions(trimmed map[string]map[string]any, addOmission func(string, string, int)) {
+	keys := make([]string, 0, len(trimmed))
+	for k := range trimmed {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		addOmission(k, contextEvidenceBudgetTruncated, IntVal(trimmed[k], "before_budget_trim"))
 	}
 }
 
@@ -226,6 +267,7 @@ func trimStoryEvidenceGraphForBudget(data map[string]any, trimmed map[string]map
 		keptEdges = edges[:capEdges]
 		shaped["edges"] = keptEdges
 		edgeTotal := max(len(edges), IntVal(graph, "edge_count"))
+		shaped["edge_count"] = edgeTotal
 		shaped["edges_truncated"] = true
 		shaped["edges_omitted"] = edgeTotal - len(keptEdges)
 		recordBudgetTrim(trimmed, "evidence_graph.edges", len(edges), len(keptEdges))
@@ -246,6 +288,7 @@ func trimStoryEvidenceGraphForBudget(data map[string]any, trimmed map[string]map
 		if len(keptNodes) < len(nodes) {
 			shaped["nodes"] = keptNodes
 			nodeTotal := max(len(nodes), IntVal(graph, "node_count"))
+			shaped["node_count"] = nodeTotal
 			shaped["nodes_truncated"] = len(keptNodes) < nodeTotal
 			shaped["nodes_omitted"] = nodeTotal - len(keptNodes)
 			recordBudgetTrim(trimmed, "evidence_graph.nodes", len(nodes), len(keptNodes))
@@ -269,6 +312,7 @@ func trimStoryTraceForBudget(data map[string]any, trimmed map[string]map[string]
 			kept := rows[:capRows]
 			shaped["evidence"] = kept
 			total := max(len(rows), IntVal(segment, "evidence_count"))
+			shaped["evidence_count"] = total
 			shaped["truncated"] = true
 			shaped["evidence_shipped"] = len(kept)
 			shaped["evidence_omitted"] = total - len(kept)
@@ -284,18 +328,29 @@ func trimStoryTraceForBudget(data map[string]any, trimmed map[string]map[string]
 	}
 }
 
-func clipStoryProseForBudget(data map[string]any, key string, maxBytes int, trimmed map[string]map[string]any) {
+func clipStoryProseForBudget(data map[string]any, key string, maxBytes int, trimmed map[string]map[string]any) bool {
 	prose, ok := data[key].(string)
 	if !ok || len(prose) <= maxBytes {
-		return
+		return false
 	}
 	const suffix = "... [truncated for MCP byte budget]"
 	cut := max(maxBytes-len(suffix), 0)
-	data[key] = prose[:cut] + suffix
-	recordBudgetTrim(trimmed, key, len(prose), len(prose[:cut]+suffix))
+	for cut > 0 && cut < len(prose) && !utf8.RuneStart(prose[cut]) {
+		cut--
+	}
+	clipped := prose[:cut] + suffix
+	data[key] = clipped
+	recordBudgetTrim(trimmed, key, len(prose), len(clipped))
+	return true
 }
 
-func trimOversizedFallbackKeys(data map[string]any, target int, trimmed map[string]map[string]any, protected map[string]bool) {
+func trimOversizedFallbackKeys(
+	data map[string]any,
+	target int,
+	trimmed map[string]map[string]any,
+	protected map[string]bool,
+	addOmission func(string, string, int),
+) {
 	type keySize struct {
 		key  string
 		size int
@@ -325,17 +380,36 @@ func trimOversizedFallbackKeys(data map[string]any, target int, trimmed map[stri
 			if len(val) > 0 {
 				data[item.key] = []map[string]any{}
 				recordBudgetTrim(trimmed, item.key, len(val), 0)
+				if addOmission != nil {
+					addOmission(item.key, contextEvidenceBudgetTruncated, len(val))
+				}
+			}
+		case []any:
+			if len(val) > 0 {
+				data[item.key] = []any{}
+				recordBudgetTrim(trimmed, item.key, len(val), 0)
+				if addOmission != nil {
+					addOmission(item.key, contextEvidenceBudgetTruncated, len(val))
+				}
 			}
 		case []string:
 			if len(val) > 0 {
 				data[item.key] = []string{}
 				recordBudgetTrim(trimmed, item.key, len(val), 0)
+				if addOmission != nil {
+					addOmission(item.key, contextEvidenceBudgetTruncated, len(val))
+				}
 			}
 		case map[string]any:
 			data[item.key] = map[string]any{"budget_omitted": true}
 			recordBudgetTrim(trimmed, item.key, item.size, 23)
+			if addOmission != nil {
+				addOmission(item.key, contextEvidenceBudgetTruncated, max(len(val), 1))
+			}
 		case string:
-			clipStoryProseForBudget(data, item.key, 256, trimmed)
+			if clipStoryProseForBudget(data, item.key, 256, trimmed) && addOmission != nil {
+				addOmission(item.key, contextEvidenceBudgetTruncated, 1)
+			}
 		}
 	}
 }

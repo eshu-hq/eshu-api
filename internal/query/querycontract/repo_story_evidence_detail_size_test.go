@@ -169,10 +169,11 @@ func repoStoryAtCapBody() map[string]any {
 }
 
 // TestRepoStoryEvidenceDetailAtCapHandlesFitsBudget is the acceptance gate
-// for the whole fix: the at-cap handles body must fit the 256 KiB dispatch
-// budget with margin. It records both marshaled sizes so the PR can quote
-// them; a future family that erodes the margin fails here before MCP callers
-// see an over-budget error instead of a story.
+// for the whole fix: the at-cap handles body must fit the 64 KiB
+// (RepoStoryHandlesByteBudget) dispatch budget with margin. It records both
+// marshaled sizes so the PR can quote them; a future family that erodes the
+// margin fails here before MCP callers see an over-budget error instead of a
+// story.
 func TestRepoStoryEvidenceDetailAtCapHandlesFitsBudget(t *testing.T) {
 	t.Parallel()
 

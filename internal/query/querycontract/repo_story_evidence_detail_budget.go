@@ -18,21 +18,7 @@ func enforceRepoStoryHandlesByteBudget(data map[string]any, omissions *[]TruthOm
 	const metadataReserve = 2048
 	target := max(budget-metadataReserve, budget/2)
 	trimmed := map[string]map[string]any{}
-	seenOmission := make(map[string]bool, len(*omissions))
-	for _, o := range *omissions {
-		seenOmission[o.Section] = true
-	}
-	addOmission := func(section, detail string, total int) {
-		if seenOmission[section] {
-			return
-		}
-		seenOmission[section] = true
-		*omissions = append(*omissions, TruthOmission{
-			Section: section,
-			Detail:  detail,
-			Total:   total,
-		})
-	}
+	addOmission := newStoryBudgetOmissionRecorder(omissions)
 
 	// Pass 1: deduplicate copies already present in top-level / deployment_overview.
 	dedupeRepoStoryCopiesForBudget(data, trimmed, addOmission)
@@ -68,27 +54,31 @@ func enforceRepoStoryHandlesByteBudget(data map[string]any, omissions *[]TruthOm
 	}
 
 	if storyJSONSize(data) > target {
-		clipStoryProseForBudget(data, "story", 1024, trimmed)
-		addOmission("story", contextEvidenceOmitted, 1)
+		if clipStoryProseForBudget(data, "story", 1024, trimmed) {
+			addOmission("story", contextEvidenceBudgetTruncated, 1)
+		}
 	}
 	if storyJSONSize(data) > target {
 		trimOversizedFallbackKeys(data, target, trimmed, map[string]bool{
 			"repository": true, "subject": true, "evidence_detail": true,
 			"evidence_detail_drilldown": true, "coverage_summary": true,
 			"limitations": true, "truncated": true, "drilldowns": true,
-		})
+		}, addOmission)
 	}
 
 	finalizeStoryBudgetMetadata(data, budget, trimmed, true)
 	if storyJSONSize(data) > budget {
-		clipStoryProseForBudget(data, "story", 256, trimmed)
+		if clipStoryProseForBudget(data, "story", 256, trimmed) {
+			addOmission("story", contextEvidenceBudgetTruncated, 1)
+		}
 		trimOversizedFallbackKeys(data, budget-metadataReserve, trimmed, map[string]bool{
 			"repository": true, "subject": true, "evidence_detail": true,
 			"evidence_detail_drilldown": true, "truncated": true,
 			"budget_truncated": true, "budget_bytes": true, "budget_trimmed_sections": true,
-		})
+		}, addOmission)
 		finalizeStoryBudgetMetadata(data, budget, trimmed, true)
 	}
+	recordMissingTrimOmissions(trimmed, addOmission)
 }
 
 func dedupeRepoStoryCopiesForBudget(data map[string]any, trimmed map[string]map[string]any, addOmission func(string, string, int)) {

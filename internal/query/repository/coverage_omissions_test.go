@@ -171,3 +171,109 @@ func TestRepositoryCoverageSurfacesUnsupportedVueAndUnknownFiles(t *testing.T) {
 		t.Fatalf("zero-entity omissions = %#v, want no_parsed_entities", zeroOmissions)
 	}
 }
+
+// TestRepositoryCoverageMixedZeroEntitiesAndDuplicateUnsupportedBuckets proves
+// F7:
+//   - Mixed repos (supported + unsupported files) with 0 parsed entities emit
+//     BOTH unsupported_or_unparsed_languages AND no_parsed_entities.
+//   - 100%-unsupported repos with 0 parsed entities emit ONLY
+//     unsupported_or_unparsed_languages.
+//   - Mixed-case/whitespace duplicate unsupported buckets aggregate cleanly
+//     while preserving the raw "" key for blank buckets.
+func TestRepositoryCoverageMixedZeroEntitiesAndDuplicateUnsupportedBuckets(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 5, 11, 12, 0, 0, 0, time.UTC)
+
+	// 1. Mixed repo with 0 parsed entities emits both omissions.
+	mixedResp := repositoryCoverageResponse(
+		"repo-mixed-zero",
+		repositoryGraphCoverageStats{Skipped: true},
+		querycontract.RepositoryContentCoverage{
+			Available:       true,
+			FileCount:       15,
+			EntityCount:     0,
+			FileIndexedAt:   now,
+			EntityIndexedAt: now,
+			Languages: []querycontract.RepositoryLanguageCount{
+				{Language: "go", FileCount: 10},
+				{Language: "vue", FileCount: 5},
+			},
+		},
+		"graph coverage stats skipped because content store coverage is available",
+	)
+	mixedOmissions := querycontract.MapSliceValue(mixedResp, "omissions")
+	reasons := map[string]bool{}
+	for _, o := range mixedOmissions {
+		reasons[querycontract.StringVal(o, "reason")] = true
+	}
+	if !reasons["unsupported_or_unparsed_languages"] || !reasons["no_parsed_entities"] {
+		t.Fatalf("mixed 0-entity repo omissions = %#v, want both unsupported_or_unparsed_languages and no_parsed_entities", mixedOmissions)
+	}
+
+	// 2. 100%-unsupported repo with 0 parsed entities emits ONLY unsupported_or_unparsed_languages.
+	allUnsupportedResp := repositoryCoverageResponse(
+		"repo-all-unsupported",
+		repositoryGraphCoverageStats{Skipped: true},
+		querycontract.RepositoryContentCoverage{
+			Available:       true,
+			FileCount:       8,
+			EntityCount:     0,
+			FileIndexedAt:   now,
+			EntityIndexedAt: now,
+			Languages: []querycontract.RepositoryLanguageCount{
+				{Language: "vue", FileCount: 5},
+				{Language: "unknown", FileCount: 3},
+			},
+		},
+		"graph coverage stats skipped because content store coverage is available",
+	)
+	allUnsupportedOmissions := querycontract.MapSliceValue(allUnsupportedResp, "omissions")
+	if len(allUnsupportedOmissions) != 1 || querycontract.StringVal(allUnsupportedOmissions[0], "reason") != "unsupported_or_unparsed_languages" {
+		t.Fatalf("100%%-unsupported repo omissions = %#v, want only unsupported_or_unparsed_languages", allUnsupportedOmissions)
+	}
+
+	// 3. Mixed-case and whitespace duplicate unsupported buckets aggregate without duplicates.
+	dupResp := repositoryCoverageResponse(
+		"repo-dup-unsupported",
+		repositoryGraphCoverageStats{Skipped: true},
+		querycontract.RepositoryContentCoverage{
+			Available:       true,
+			FileCount:       14,
+			EntityCount:     20,
+			FileIndexedAt:   now,
+			EntityIndexedAt: now,
+			Languages: []querycontract.RepositoryLanguageCount{
+				{Language: "go", FileCount: 4},
+				{Language: "Vue", FileCount: 3},
+				{Language: " vue ", FileCount: 2},
+				{Language: "", FileCount: 4},
+				{Language: "   ", FileCount: 1},
+			},
+		},
+		"graph coverage stats skipped because content store coverage is available",
+	)
+	dupUnsupported := querycontract.MapValue(dupResp, "unsupported_files")
+	if got := querycontract.IntVal(dupUnsupported, "file_count"); got != 10 {
+		t.Fatalf("dup unsupported_files.file_count = %d, want 10", got)
+	}
+	dupLangs := querycontract.MapSliceValue(dupUnsupported, "languages")
+	if len(dupLangs) != 2 {
+		t.Fatalf("dup unsupported_files.languages = %#v, want 2 aggregated entries (\"\" and \"vue\")", dupLangs)
+	}
+	gotByLang := map[string]int{}
+	for _, entry := range dupLangs {
+		gotByLang[querycontract.StringVal(entry, "language")] = querycontract.IntVal(entry, "file_count")
+	}
+	if gotByLang[""] != 5 || gotByLang["vue"] != 5 {
+		t.Fatalf("aggregated unsupported languages = %#v, want {\"\":5, \"vue\":5}", gotByLang)
+	}
+	dupOmissions := querycontract.MapSliceValue(dupResp, "omissions")
+	if len(dupOmissions) != 1 {
+		t.Fatalf("dup omissions = %#v, want 1 omission", dupOmissions)
+	}
+	omissionLangs := querycontract.StringSliceVal(dupOmissions[0], "languages")
+	if len(omissionLangs) != 2 || omissionLangs[0] != "(unclassified)" || omissionLangs[1] != "vue" {
+		t.Fatalf("omission languages = %#v, want [\"(unclassified)\", \"vue\"]", omissionLangs)
+	}
+}

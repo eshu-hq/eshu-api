@@ -63,6 +63,7 @@ func boundDeadCodeInvestigationPayload(
 	data map[string]any,
 	truth *querycontract.TruthEnvelope,
 	req DeadCodeInvestigationRequest,
+	activeOrder []string,
 	budget int,
 ) {
 	if budget <= 0 || deadCodeEnvelopeSize(data, truth) <= budget {
@@ -71,20 +72,27 @@ func boundDeadCodeInvestigationPayload(
 	const reserve = 1536
 	target := max(budget-reserve, budget/2)
 	trimmed := map[string]map[string]any{}
+	seenOmission := map[string]bool{}
+	if truth != nil {
+		for _, o := range truth.Omissions {
+			seenOmission[o.Section] = true
+		}
+	}
 	addOmission := func(section, detail string, total int) {
-		if truth == nil {
+		if truth == nil || seenOmission[section] {
 			return
 		}
+		seenOmission[section] = true
 		truth.Omissions = append(truth.Omissions, querycontract.TruthOmission{
 			Section: section,
 			Detail:  detail,
 			Total:   total,
 		})
 	}
+	remainingActiveOrder := append([]string(nil), activeOrder...)
 
 	// Step 1: compact bulky per-candidate metadata & semantic_summary blobs.
 	if compacted := compactDeadCodeInvestigationBuckets(data); compacted > 0 {
-		recordDeadCodeBudgetTrim(trimmed, "candidate_buckets.metadata", compacted, compacted)
 		trimmed["candidate_buckets.metadata"] = map[string]any{
 			"compacted_rows": compacted,
 			"detail":         "bulky AST/metadata fields dropped to fit MCP byte budget; use get_entity_content via source_handle for full source",
@@ -112,10 +120,10 @@ func boundDeadCodeInvestigationPayload(
 		trimDeadCodeSupportingSections(data, truth, req.Language, target, trimmed, addOmission)
 	}
 
-	// Step 6: if still over budget, trim active buckets while keeping counts,
-	// truncated flags, next_offset, and pagination 100% consistent.
+	// Step 6: if still over budget, trim active buckets strictly from the tail
+	// of the unified active stream so next_offset pagination stays lossless.
 	if deadCodeEnvelopeSize(data, truth) > target {
-		trimDeadCodeActiveBucketsForBudget(data, truth, req, target, trimmed, addOmission)
+		trimDeadCodeActiveBucketsForBudget(data, truth, req, &remainingActiveOrder, target, trimmed, addOmission)
 	}
 
 	setBudgetSections := func() {
@@ -129,7 +137,7 @@ func boundDeadCodeInvestigationPayload(
 	data["budget_bytes"] = budget
 	setBudgetSections()
 	if deadCodeEnvelopeSize(data, truth) > budget {
-		trimDeadCodeActiveBucketsForBudget(data, truth, req, budget-reserve, trimmed, addOmission)
+		trimDeadCodeActiveBucketsForBudget(data, truth, req, &remainingActiveOrder, max(budget-128, budget/2), trimmed, addOmission)
 		setBudgetSections()
 	}
 }
@@ -197,12 +205,15 @@ func dedupeDeadCodeRootPolicy(data map[string]any, trimmed map[string]map[string
 	if len(policy) == 0 {
 		return
 	}
+	analysis := querycontract.MapValue(data, "analysis")
 	shaped := querycontract.CopyMap(policy)
 	removed := 0
 	for _, key := range []string{"modeled_framework_roots", "modeled_entrypoints", "modeled_public_api", "root_categories_used"} {
 		if _, exists := shaped[key]; exists {
 			delete(shaped, key)
-			shaped[key+"_shipped_at"] = "analysis"
+			if _, inAnalysis := analysis[key]; inAnalysis {
+				shaped[key+"_shipped_at"] = "analysis"
+			}
 			removed++
 		}
 	}
@@ -247,7 +258,7 @@ func trimDeadCodeAnalysisCatalogs(data map[string]any, trimmed map[string]map[st
 		return
 	}
 	shaped := querycontract.CopyMap(analysis)
-	removed := 0
+	deletedKeys := make([]string, 0, 6)
 	for _, key := range []string{
 		"modeled_framework_roots",
 		"modeled_entrypoints",
@@ -258,15 +269,31 @@ func trimDeadCodeAnalysisCatalogs(data map[string]any, trimmed map[string]map[st
 	} {
 		if _, exists := shaped[key]; exists {
 			delete(shaped, key)
-			removed++
+			deletedKeys = append(deletedKeys, key)
 		}
 	}
-	if removed > 0 {
-		shaped["catalog_lists_omitted_for_budget"] = true
-		data["analysis"] = shaped
-		recordDeadCodeBudgetTrim(trimmed, "analysis.catalog_lists", removed, 0)
-		addOmission("analysis.catalog_lists", "omitted", removed)
+	if len(deletedKeys) == 0 {
+		return
 	}
+	shaped["catalog_lists_omitted_for_budget"] = true
+	data["analysis"] = shaped
+	if policy := querycontract.MapValue(data, "root_policy"); len(policy) > 0 {
+		shapedPolicy := querycontract.CopyMap(policy)
+		policyChanged := false
+		for _, key := range deletedKeys {
+			pointerKey := key + "_shipped_at"
+			if _, hasPointer := shapedPolicy[pointerKey]; hasPointer {
+				delete(shapedPolicy, pointerKey)
+				policyChanged = true
+			}
+		}
+		if policyChanged {
+			shapedPolicy["catalog_lists_omitted_for_budget"] = true
+			data["root_policy"] = shapedPolicy
+		}
+	}
+	recordDeadCodeBudgetTrim(trimmed, "analysis.catalog_lists", len(deletedKeys), 0)
+	addOmission("analysis.catalog_lists", "omitted", len(deletedKeys))
 }
 
 func trimDeadCodeSupportingSections(
@@ -301,35 +328,79 @@ func trimDeadCodeSupportingSections(
 	}
 }
 
+func normalizeDeadCodeActiveOrder(order []string, cleanupCount, ambiguousCount int) []string {
+	c, a := 0, 0
+	for _, tag := range order {
+		switch tag {
+		case "cleanup_ready":
+			c++
+		case "ambiguous":
+			a++
+		}
+	}
+	if c == cleanupCount && a == ambiguousCount && len(order) == cleanupCount+ambiguousCount {
+		return order
+	}
+	fallback := make([]string, 0, cleanupCount+ambiguousCount)
+	for range cleanupCount {
+		fallback = append(fallback, "cleanup_ready")
+	}
+	for range ambiguousCount {
+		fallback = append(fallback, "ambiguous")
+	}
+	return fallback
+}
+
 func trimDeadCodeActiveBucketsForBudget(
 	data map[string]any,
 	truth *querycontract.TruthEnvelope,
 	req DeadCodeInvestigationRequest,
+	activeOrder *[]string,
 	target int,
 	trimmed map[string]map[string]any,
 	addOmission func(string, string, int),
 ) {
 	buckets := querycontract.MapValue(data, "candidate_buckets")
-	origCleanup := len(querycontract.MapSliceValue(buckets, "cleanup_ready"))
-	origAmbiguous := len(querycontract.MapSliceValue(buckets, "ambiguous"))
-	trimmedAny := false
-
-	for _, key := range []string{"ambiguous", "cleanup_ready"} {
-		rows := querycontract.MapSliceValue(buckets, key)
-		for len(rows) > 0 && deadCodeEnvelopeSize(data, truth) > target {
-			nextLen := len(rows) / 2
-			rows = rows[:nextLen]
-			shapedBuckets := querycontract.CopyMap(buckets)
-			shapedBuckets[key] = rows
-			data["candidate_buckets"] = shapedBuckets
-			buckets = shapedBuckets
-			trimmedAny = true
-			syncDeadCodeActivePagination(data, req)
-		}
-	}
-	if !trimmedAny {
+	origCleanupRows := querycontract.MapSliceValue(buckets, "cleanup_ready")
+	origAmbiguousRows := querycontract.MapSliceValue(buckets, "ambiguous")
+	origCleanup := len(origCleanupRows)
+	origAmbiguous := len(origAmbiguousRows)
+	order := normalizeDeadCodeActiveOrder(*activeOrder, origCleanup, origAmbiguous)
+	if len(order) == 0 || deadCodeEnvelopeSize(data, truth) <= target {
 		return
 	}
+
+	applyKeep := func(keep int) {
+		keepCleanup, keepAmbiguous := 0, 0
+		for _, tag := range order[:keep] {
+			if tag == "cleanup_ready" {
+				keepCleanup++
+			} else {
+				keepAmbiguous++
+			}
+		}
+		shapedBuckets := querycontract.CopyMap(querycontract.MapValue(data, "candidate_buckets"))
+		shapedBuckets["cleanup_ready"] = origCleanupRows[:keepCleanup]
+		shapedBuckets["ambiguous"] = origAmbiguousRows[:keepAmbiguous]
+		data["candidate_buckets"] = shapedBuckets
+		syncDeadCodeActivePagination(data, req)
+	}
+
+	lo, hi, best := 0, len(order)-1, 0
+	for lo <= hi {
+		mid := lo + (hi-lo)/2
+		applyKeep(mid)
+		if deadCodeEnvelopeSize(data, truth) <= target {
+			best = mid
+			lo = mid + 1
+		} else {
+			hi = mid - 1
+		}
+	}
+	applyKeep(best)
+	*activeOrder = order[:best]
+
+	buckets = querycontract.MapValue(data, "candidate_buckets")
 	newCleanup := len(querycontract.MapSliceValue(buckets, "cleanup_ready"))
 	newAmbiguous := len(querycontract.MapSliceValue(buckets, "ambiguous"))
 	if newAmbiguous < origAmbiguous {
@@ -387,6 +458,8 @@ func syncDeadCodeActivePagination(data map[string]any, req DeadCodeInvestigation
 		shapedCov["truncated"] = true
 		if nextOffset != nil {
 			shapedCov["next_offset"] = nextOffset
+		} else {
+			delete(shapedCov, "next_offset")
 		}
 		data["coverage"] = shapedCov
 	}

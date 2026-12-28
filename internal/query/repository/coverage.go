@@ -218,17 +218,21 @@ func buildRepositoryCoverageUnsupportedOmissions(
 	contentCoverage querycontract.RepositoryContentCoverage,
 ) (int, []querycontract.RepositoryLanguageCount, []map[string]any) {
 	unsupportedTotal := 0
-	unsupportedLangs := make([]querycontract.RepositoryLanguageCount, 0)
-	langNames := make([]string, 0)
+	countsByLang := make(map[string]int)
 	for _, entry := range contentCoverage.Languages {
 		if entry.FileCount <= 0 || !isUnsupportedCoverageLanguage(entry.Language) {
 			continue
 		}
 		lang := strings.ToLower(strings.TrimSpace(entry.Language))
 		unsupportedTotal += entry.FileCount
+		countsByLang[lang] += entry.FileCount
+	}
+	unsupportedLangs := make([]querycontract.RepositoryLanguageCount, 0, len(countsByLang))
+	langNames := make([]string, 0, len(countsByLang))
+	for lang, count := range countsByLang {
 		unsupportedLangs = append(unsupportedLangs, querycontract.RepositoryLanguageCount{
 			Language:  lang,
-			FileCount: entry.FileCount,
+			FileCount: count,
 		})
 		label := lang
 		if label == "" {
@@ -257,7 +261,8 @@ func buildRepositoryCoverageUnsupportedOmissions(
 				strings.Join(langNames, ", "),
 			),
 		})
-	} else if contentCoverage.FileCount > 0 && contentCoverage.EntityCount == 0 {
+	}
+	if contentCoverage.FileCount > unsupportedTotal && contentCoverage.EntityCount == 0 {
 		omissions = append(omissions, map[string]any{
 			"section":    "entities",
 			"reason":     "no_parsed_entities",

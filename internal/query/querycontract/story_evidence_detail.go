@@ -176,8 +176,10 @@ var storyGraphNodeHandleKeys = []string{"id", "label", "kind", "role"}
 // evidence dropped), then projects the other bulky families:
 // code_to_runtime_trace segment evidence, the upstream and downstream
 // relationship lists, the investigation repositories, and the evidence_graph
-// nodes and edges. Every projected list keeps its length, so a count never
-// disagrees with its list; the bulk that goes is the per-row detail.
+// nodes and edges. Projected lists keep their length while within
+// StoryHandlesByteBudget (64 KiB); when a handles payload exceeds that budget,
+// rows and oversized sections are trimmed to fit while preserving counts,
+// raw_context_limits, budget_trimmed_sections, and truth omissions.
 //
 // It returns one truth omission per reduced family with the rows it held, and
 // sets evidence_detail_drilldown to say how to fetch the full rows. Rows are
@@ -198,7 +200,7 @@ func ApplyStoryEvidenceDetail(data map[string]any, detail string) []TruthOmissio
 	omissions = append(omissions, projectStoryTrace(data)...)
 	omissions = append(omissions, projectStoryInvestigation(data)...)
 	omissions = append(omissions, projectStoryEvidenceGraph(data)...)
-	if len(omissions) == 0 {
+	if len(omissions) == 0 && storyJSONSize(data) <= StoryHandlesByteBudget {
 		return nil
 	}
 	data["evidence_detail_drilldown"] = map[string]any{
@@ -209,7 +211,11 @@ func ApplyStoryEvidenceDetail(data map[string]any, detail string) []TruthOmissio
 		"artifact_tool": "get_relationship_evidence",
 		"artifact_key":  "resolved_id",
 	}
-	enforceStoryHandlesByteBudget(data, StoryHandlesByteBudget)
+	enforceStoryHandlesByteBudget(data, &omissions, StoryHandlesByteBudget)
+	if len(omissions) == 0 && !BoolVal(data, "budget_truncated") {
+		delete(data, "evidence_detail_drilldown")
+		return nil
+	}
 	return omissions
 }
 
