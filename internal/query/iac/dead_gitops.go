@@ -64,6 +64,7 @@ MATCH (a)
 WHERE (a:ArgoCDApplicationSet OR a:ArgoCDApplication)
   AND a.repo_id IS NOT NULL AND a.repo_id <> ''
   AND NOT a.repo_id IN $repo_ids
+  AND (NOT $enforce_grant OR a.repo_id IN $allowed_repo_ids)
 WITH a, r,
   EXISTS { MATCH (a)-[:DEPLOYS_FROM|DISCOVERS_CONFIG_IN]->(r) } AS structural,
   [u IN split(coalesce(a.source_repos, ''), ',') +
@@ -210,9 +211,16 @@ func discoverDeadGitOpsControlRepos(
 	graph querycontract.GraphQuery,
 	repoIDs []string,
 ) ([]string, error) {
+	access := querycontract.RepositoryAccessFilterFromContext(ctx).WithCanonicalScopeRepositories()
+	if access.Empty() {
+		return nil, nil
+	}
+	allowedRepoIDs := deadGitOpsAllowedRepoIDs(access)
 	rows, err := graph.Run(ctx, deadGitOpsControlReposCypher, map[string]any{
-		"repo_ids": append([]string(nil), repoIDs...),
-		"limit":    maxDeadIaCControlRepos,
+		"repo_ids":         append([]string(nil), repoIDs...),
+		"enforce_grant":    access.Scoped(),
+		"allowed_repo_ids": allowedRepoIDs,
+		"limit":            maxDeadIaCControlRepos,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: discover GitOps control repositories: %w", errDeadIaCGitOpsFailed, err)
@@ -221,7 +229,6 @@ func discoverDeadGitOpsControlRepos(
 	for _, repoID := range repoIDs {
 		requested[repoID] = struct{}{}
 	}
-	access := querycontract.RepositoryAccessFilterFromContext(ctx).WithCanonicalScopeRepositories()
 	seen := make(map[string]struct{}, len(rows))
 	admitted := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -246,6 +253,35 @@ func discoverDeadGitOpsControlRepos(
 		admitted = admitted[:maxDeadIaCControlRepos]
 	}
 	return admitted, nil
+}
+
+// deadGitOpsAllowedRepoIDs collects the sorted union of granted repository
+// and scope IDs for scoped callers so discovery filters grants before LIMIT.
+func deadGitOpsAllowedRepoIDs(access querycontract.RepositoryAccessFilter) []string {
+	if !access.Scoped() {
+		return []string{}
+	}
+	set := make(map[string]struct{}, len(access.Allowed)+len(access.AllowedRepositoryIDs)+len(access.AllowedScopeIDs))
+	add := func(id string) {
+		if trimmed := strings.TrimSpace(id); trimmed != "" {
+			set[trimmed] = struct{}{}
+		}
+	}
+	for id := range access.Allowed {
+		add(id)
+	}
+	for _, id := range access.AllowedRepositoryIDs {
+		add(id)
+	}
+	for _, id := range access.AllowedScopeIDs {
+		add(id)
+	}
+	ids := make([]string, 0, len(set))
+	for id := range set {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
 }
 
 // deadGraphKustomizeReached returns the (repository, clean directory) set

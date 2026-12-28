@@ -19,13 +19,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/query/testutil/content"
 )
 
-// dead_gitops_test.go pins the graph-backed GitOps reachability wiring of
-// POST /api/v0/iac/dead: a GitOps control repository discovered through
-// Handler.Graph contributes its ArgoCD YAML as reachability evidence for the
-// requested repository (without ever surfacing findings of its own), the
-// graph's KustomizeOverlay DEPLOYS_FROM/EXTENDS_BASE reachability suppresses
-// matching kustomize cleanup findings, and a scoped caller never reads a
-// control repository outside its grant. Refs eshu-hq/eshu-api#13460 parity.
+// dead_gitops_test.go pins graph-backed GitOps reachability for POST /api/v0/iac/dead.
 
 const (
 	deadGitOpsTargetRepoID  = "repository:r_target"
@@ -115,17 +109,35 @@ type deadGitOpsGraph struct {
 	controlRepoIDs []string
 	reached        []map[string]any
 	cyphers        []string
+	params         []map[string]any
 }
 
-func (g *deadGitOpsGraph) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+func (g *deadGitOpsGraph) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 	g.cyphers = append(g.cyphers, cypher)
+	g.params = append(g.params, params)
 	switch {
 	case strings.Contains(cypher, "EXTENDS_BASE"):
 		return append([]map[string]any(nil), g.reached...), nil
 	case strings.Contains(cypher, "DISCOVERS_CONFIG_IN"):
+		enforceGrant, _ := params["enforce_grant"].(bool)
+		allowed := map[string]struct{}{}
+		if rawAllowed, ok := params["allowed_repo_ids"].([]string); ok {
+			for _, id := range rawAllowed {
+				allowed[id] = struct{}{}
+			}
+		}
+		limit, _ := params["limit"].(int)
 		rows := make([]map[string]any, 0, len(g.controlRepoIDs))
 		for _, repoID := range g.controlRepoIDs {
+			if enforceGrant {
+				if _, ok := allowed[repoID]; !ok {
+					continue
+				}
+			}
 			rows = append(rows, map[string]any{"repo_id": repoID})
+			if limit > 0 && len(rows) >= limit {
+				break
+			}
 		}
 		return rows, nil
 	default:
@@ -226,11 +238,6 @@ func deadGitOpsFindingArtifacts(payload deadGitOpsResponse) []string {
 	return artifacts
 }
 
-// TestHandleDeadIaCGitOpsControlRepoMarksDeployedOverlaysUsed proves that an
-// ApplicationSet living in a graph-discovered GitOps control repository
-// marks the deployed overlay (and its transitive base) in the requested
-// repository as used, while an unreferenced overlay stays a cleanup
-// candidate and the control repository contributes no findings of its own.
 func TestHandleDeadIaCGitOpsControlRepoMarksDeployedOverlaysUsed(t *testing.T) {
 	t.Parallel()
 
@@ -264,12 +271,6 @@ func TestHandleDeadIaCGitOpsControlRepoMarksDeployedOverlaysUsed(t *testing.T) {
 	}
 }
 
-// TestHandleDeadIaCGraphKustomizeReachabilityFiltersFindings proves that
-// graph-backed KustomizeOverlay reachability (a GitOps source DEPLOYS_FROM
-// an overlay that EXTENDS_BASE a second overlay) suppresses both overlays'
-// cleanup findings even when no ArgoCD YAML exists in content. One reached
-// row carries a kustomization file path and the other a bare directory, so
-// both shapes must normalize to the artifact directory.
 func TestHandleDeadIaCGraphKustomizeReachabilityFiltersFindings(t *testing.T) {
 	t.Parallel()
 
@@ -293,11 +294,6 @@ func TestHandleDeadIaCGraphKustomizeReachabilityFiltersFindings(t *testing.T) {
 	}
 }
 
-// TestHandleDeadIaCGitOpsControlRepoScopedCallerCannotReadControl proves a
-// caller granted only the requested repository never reads the discovered
-// control repository: its files are not listed, so the overlays it would
-// have deployed remain cleanup candidates instead of leaking cross-tenant
-// reachability evidence.
 func TestHandleDeadIaCGitOpsControlRepoScopedCallerCannotReadControl(t *testing.T) {
 	t.Parallel()
 
@@ -388,6 +384,7 @@ func TestDeadGitOpsCypherShapes(t *testing.T) {
 
 	for _, want := range []string{
 		"AND NOT a.repo_id IN $repo_ids",
+		"AND (NOT $enforce_grant OR a.repo_id IN $allowed_repo_ids)",
 		"split(coalesce(a.source_repos, ''), ',')",
 		"split(coalesce(a.generator_source_repos, ''), ',')",
 		"split(coalesce(a.template_source_repos, ''), ',')",
@@ -453,5 +450,42 @@ func TestHandleDeadIaCNonKustomizeSkipsRepoMetadata(t *testing.T) {
 	recKust, _ := serveDeadIaCGitOps(t, hKust, nil, `{"repo_id":"`+deadGitOpsTargetRepoID+`"}`)
 	if recKust.Code != http.StatusInternalServerError || !strings.Contains(recKust.Body.String(), deadIaCGitOpsFailedMessage) {
 		t.Fatalf("kustomize status = %d %q, want 500 %q", recKust.Code, recKust.Body.String(), deadIaCGitOpsFailedMessage)
+	}
+}
+
+// TestHandleDeadIaCGitOpsControlRepoGrantPushedBeforeLimit proves that more
+// than maxDeadIaCControlRepos unauthorized control repositories sorting ahead
+// of a granted control repository do not starve the granted repository out of
+// LIMIT $limit because grant filtering is pushed into Cypher parameters.
+func TestHandleDeadIaCGitOpsControlRepoGrantPushedBeforeLimit(t *testing.T) {
+	t.Parallel()
+
+	controlRepos := make([]string, 0, maxDeadIaCControlRepos+3)
+	for i := range maxDeadIaCControlRepos + 2 {
+		controlRepos = append(controlRepos, "repository:r_aaa_ungranted_"+string(rune('a'+i)))
+	}
+	controlRepos = append(controlRepos, deadGitOpsControlRepoID) // sorts after r_aaa_*
+
+	store := newDeadGitOpsStore(true)
+	graph := &deadGitOpsGraph{controlRepoIDs: controlRepos}
+	h := &Handler{Content: store, Graph: graph}
+	scoped := auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		TenantID:             "tenant-a",
+		WorkspaceID:          "workspace-a",
+		AllowedRepositoryIDs: []string{deadGitOpsTargetRepoID, deadGitOpsControlRepoID},
+	}
+
+	rec, payload := serveDeadIaCGitOps(t, h, &scoped, `{"repo_id":"`+deadGitOpsTargetRepoID+`"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	if store.listed[deadGitOpsControlRepoID] == 0 {
+		t.Fatal("granted control repository was starved by ungranted rows before LIMIT")
+	}
+	got := deadGitOpsFindingArtifacts(payload)
+	want := []string{deadGitOpsOrphanOverlay}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("finding artifacts = %#v, want %#v", got, want)
 	}
 }
