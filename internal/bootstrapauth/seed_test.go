@@ -7,6 +7,8 @@ import (
 	"context"
 	"database/sql"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -190,5 +192,78 @@ func TestIdentityHashBlank(t *testing.T) {
 	}
 	if got := IdentityHash("admin"); got == "" || got[:7] != "sha256:" {
 		t.Fatalf("IdentityHash(admin) = %q, want sha256: digest", got)
+	}
+}
+
+// TestSeedAdminPasswordFileUnreadableFailsClosed pins that an unreadable
+// ESHU_ADMIN_PASSWORD_FILE aborts startup rather than silently falling through.
+func TestSeedAdminPasswordFileUnreadableFailsClosed(t *testing.T) {
+	t.Parallel()
+	getenv := func(key string) string {
+		switch key {
+		case "ESHU_AUTH_BOOTSTRAP_MODE":
+			return auth.BootstrapModeSSOOnly
+		case "ESHU_ADMIN_USERNAME":
+			return "admin"
+		case "ESHU_ADMIN_PASSWORD":
+			return "fallback-ignored"
+		case "ESHU_ADMIN_PASSWORD_FILE":
+			return "/nonexistent-eshu-admin-password-file"
+		default:
+			return ""
+		}
+	}
+	err := SeedAdminBootstrap(context.Background(), &seedStubDB{count: 0}, getenv, nil, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "ESHU_ADMIN_PASSWORD_FILE") {
+		t.Fatalf("unreadable password file err = %v, want ESHU_ADMIN_PASSWORD_FILE error", err)
+	}
+}
+
+// TestSeedAdminEmptyPasswordRefusesEnvPath pins that ESHU_ADMIN_USERNAME with
+// an empty password never takes the env-seeded branch (bcrypt accepts empty
+// passwords, so the guard is security-relevant).
+func TestSeedAdminEmptyPasswordRefusesEnvPath(t *testing.T) {
+	t.Parallel()
+	getenv := noDEKGetenv(auth.BootstrapModeSSOOnly, "admin", "")
+	if _, _, ok, err := adminCredentialFromEnv(getenv); err != nil || ok {
+		t.Fatalf("adminCredentialFromEnv(empty password) = (ok=%v, err=%v), want (false, nil)", ok, err)
+	}
+	stub := &seedStubDB{count: 0}
+	if err := SeedAdminBootstrap(context.Background(), stub, getenv, nil, nil, nil); err != nil {
+		t.Fatalf("username-without-password in sso-only mode err = %v, want nil", err)
+	}
+	if seedStubQueriesContain(stub.execs, "INSERT INTO identity_users") {
+		t.Fatalf("username-without-password inserted an identity user: %#v", stub.execs)
+	}
+}
+
+// TestSeedAdminPasswordFilePrecedence pins that a readable password file seeds
+// successfully without requiring ESHU_ADMIN_PASSWORD.
+func TestSeedAdminPasswordFilePrecedence(t *testing.T) {
+	previousBannerWriter := bannerWriter
+	bannerWriter = io.Discard
+	t.Cleanup(func() { bannerWriter = previousBannerWriter })
+	pwFile := filepath.Join(t.TempDir(), "admin.pw")
+	if err := os.WriteFile(pwFile, []byte("  file-supplied-password\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	getenv := func(key string) string {
+		switch key {
+		case "ESHU_AUTH_BOOTSTRAP_MODE":
+			return auth.BootstrapModeSSOOnly
+		case "ESHU_ADMIN_USERNAME":
+			return "admin"
+		case "ESHU_ADMIN_PASSWORD_FILE":
+			return pwFile
+		default:
+			return ""
+		}
+	}
+	stub := &seedStubDB{count: 0}
+	if err := SeedAdminBootstrap(context.Background(), stub, getenv, nil, nil, nil); err != nil {
+		t.Fatalf("password file seed err = %v, want nil", err)
+	}
+	if !seedStubQueriesContain(stub.execs, "INSERT INTO identity_users") {
+		t.Fatalf("password file seed did not insert identity user: %#v", stub.execs)
 	}
 }

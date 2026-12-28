@@ -82,7 +82,11 @@ func SeedAdminBootstrap(
 		)
 	}
 
-	if username, password, ok := adminCredentialFromEnv(getenv); ok {
+	username, password, ok, err := adminCredentialFromEnv(getenv)
+	if err != nil {
+		return finishSeed(ctx, span, instruments, logger, auditAppender, "error", err)
+	}
+	if ok {
 		outcome, err := seedAdminFromEnv(ctx, store, username, password, now, logger)
 		return finishSeed(ctx, span, instruments, logger, auditAppender, outcome, err)
 	}
@@ -293,18 +297,22 @@ func newLocalIdentityRecord(
 }
 
 // adminCredentialFromEnv reads ESHU_ADMIN_USERNAME plus
-// ESHU_ADMIN_PASSWORD/ESHU_ADMIN_PASSWORD_FILE (file takes precedence). ok
-// is true only when both a username and a password resolved.
-func adminCredentialFromEnv(getenv func(string) string) (username, password string, ok bool) {
+// ESHU_ADMIN_PASSWORD/ESHU_ADMIN_PASSWORD_FILE (file takes precedence).
+// An unreadable ESHU_ADMIN_PASSWORD_FILE fails closed with an error rather
+// than silently discarding the configured credential. ok is true only when
+// both a username and a password resolved.
+func adminCredentialFromEnv(getenv func(string) string) (username, password string, ok bool, err error) {
 	username = auth.EnvOrEmpty(getenv, adminUsernameEnv)
 	if path := auth.EnvOrEmpty(getenv, adminPasswordFileEnv); path != "" {
-		if data, err := os.ReadFile(path); err == nil { // #nosec G304 -- path is operator-controlled via env, not request input
-			password = strings.TrimSpace(string(data))
+		data, readErr := os.ReadFile(path) // #nosec G304 -- path is operator-controlled via env, not request input
+		if readErr != nil {
+			return "", "", false, fmt.Errorf("read %s: %w", adminPasswordFileEnv, readErr)
 		}
+		password = strings.TrimSpace(string(data))
 	} else {
 		password = auth.EnvOrEmpty(getenv, adminPasswordEnv)
 	}
-	return username, password, username != "" && password != ""
+	return username, password, username != "" && password != "", nil
 }
 
 // generateSecret returns a fresh crypto/rand base64url secret of n raw bytes
