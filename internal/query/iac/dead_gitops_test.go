@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -400,5 +401,52 @@ func TestDeadGitOpsCypherShapes(t *testing.T) {
 		if !strings.Contains(deadGitOpsKustomizeReachedCypher, want) {
 			t.Errorf("deadGitOpsKustomizeReachedCypher missing %q", want)
 		}
+	}
+}
+
+type deadGitOpsFailingCatalogStore struct {
+	deadGitOpsContent
+	listErr error
+}
+
+func (s deadGitOpsFailingCatalogStore) ListRepositories(context.Context) ([]querycontract.RepositoryCatalogEntry, error) {
+	return nil, s.listErr
+}
+
+// TestHandleDeadIaCNonKustomizeSkipsRepoMetadata proves that non-kustomize
+// content-fallback scopes do not require the catalog ListRepositories read
+// (avoiding availability regressions when catalog metadata is unavailable),
+// while kustomize scopes still fail closed.
+func TestHandleDeadIaCNonKustomizeSkipsRepoMetadata(t *testing.T) {
+	t.Parallel()
+
+	tfStore := deadGitOpsFailingCatalogStore{
+		deadGitOpsContent: deadGitOpsContent{
+			files: map[string]map[string]string{
+				deadGitOpsTargetRepoID: {
+					"modules/orphan/main.tf": "resource \"null_resource\" \"orphan\" {}\n",
+				},
+			},
+			listed: map[string]int{},
+		},
+		listErr: errors.New("catalog unavailable"),
+	}
+	h := &Handler{Content: tfStore, Graph: &deadGitOpsGraph{}}
+	rec, payload := serveDeadIaCGitOps(t, h, nil, `{"repo_id":"`+deadGitOpsTargetRepoID+`"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("terraform-only status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	if len(payload.Findings) != 1 || payload.Findings[0].Artifact != "modules/orphan" {
+		t.Fatalf("terraform-only findings = %#v, want [modules/orphan]", payload.Findings)
+	}
+
+	kustStore := deadGitOpsFailingCatalogStore{
+		deadGitOpsContent: newDeadGitOpsStore(false),
+		listErr:           errors.New("catalog unavailable"),
+	}
+	hKust := &Handler{Content: kustStore, Graph: &deadGitOpsGraph{}}
+	recKust, _ := serveDeadIaCGitOps(t, hKust, nil, `{"repo_id":"`+deadGitOpsTargetRepoID+`"}`)
+	if recKust.Code != http.StatusInternalServerError || !strings.Contains(recKust.Body.String(), deadIaCGitOpsFailedMessage) {
+		t.Fatalf("kustomize status = %d %q, want 500 %q", recKust.Code, recKust.Body.String(), deadIaCGitOpsFailedMessage)
 	}
 }

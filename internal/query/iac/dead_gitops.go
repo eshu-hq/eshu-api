@@ -115,14 +115,12 @@ type deadKustomizeArtifactRef struct {
 // read-failure body instead of the file-read one.
 var errDeadIaCGitOpsFailed = errors.New("read dead-IaC GitOps reachability failed")
 
-// deadGitOpsInputs carries everything the dead-IaC content fallback
-// needs beyond the requested repositories' own files. repos starts as
-// the requested repositories' catalog identity metadata and is the same
-// map instance the StreamAnalyzer holds, so resolveGraph can merge
-// control-repository metadata into it before Finalize resolves
-// cross-repository references. graph is the handler's graph port (nil
-// disables both graph reads). controlRepoIDs and graphReached stay
-// empty until resolveGraph runs.
+// deadGitOpsInputs carries the handler's graph port plus the lazily
+// populated GitOps reachability state for one dead-IaC content fallback.
+// repos starts empty and is the same map instance StreamAnalyzer holds,
+// so resolveKustomize populates requested and control repository identity
+// metadata only when the kustomize family is enabled and the requested
+// scope contains a kustomization file.
 type deadGitOpsInputs struct {
 	repos          map[string]iacreachability.RepoMetadata
 	graph          querycontract.GraphQuery
@@ -130,48 +128,31 @@ type deadGitOpsInputs struct {
 	graphReached   map[deadKustomizeArtifactRef]struct{}
 }
 
-// deadGitOpsInputs assembles the request-scoped half of the GitOps
-// inputs: the handler's graph port plus catalog identity metadata for
-// the requested repositories, so cross-repository references among them
-// resolve even when no graph read runs. The graph reads themselves are
-// deferred to resolveGraph, called from the content fallback only when
-// the requested scope contains a kustomization file (see the file
-// header for why). A failed metadata read returns an error and the
-// handler answers a fixed read-failure body: serving findings computed
-// without the identity metadata would report deployed overlays as dead.
-func (h *Handler) deadGitOpsInputs(
-	ctx context.Context,
-	repoIDs []string,
-) (deadGitOpsInputs, error) {
-	inputs := deadGitOpsInputs{
-		repos: map[string]iacreachability.RepoMetadata{},
-	}
-	if h != nil {
-		inputs.graph = h.Graph
-	}
-	repos, err := deadRepoMetadata(ctx, h.Content, repoIDs)
-	if err != nil {
-		return inputs, err
-	}
-	for repoID, metadata := range repos {
-		inputs.repos[repoID] = metadata
-	}
-	return inputs, nil
-}
-
-// resolveGraph runs the two bounded graph reads (control-repository
-// discovery and KustomizeOverlay reachability), merges catalog identity
-// metadata for admitted control repositories into repos, and records the
-// outcome counts on the request span. Callers invoke it only when graph
-// is non-nil, the kustomize family is enabled, and the requested scope
-// contains a kustomization file. A failed read is fatal: with kustomize
-// artifacts in scope, findings computed without the evidence would
-// report deployed overlays as dead.
-func (g *deadGitOpsInputs) resolveGraph(
+// resolveKustomize loads catalog identity metadata for the requested
+// repositories and, when graph is wired, runs the two bounded graph reads
+// (control-repository discovery and KustomizeOverlay reachability),
+// merges admitted control-repository metadata into repos, and records the
+// outcome counts on the request span. Callers invoke it only when the
+// kustomize family is enabled and the requested scope contains a
+// kustomization file, keeping non-kustomize scopes free of catalog and
+// graph reads. A failed read fails closed: with kustomize artifacts in
+// scope, findings computed without GitOps metadata or graph evidence
+// would report deployed overlays as dead.
+func (g *deadGitOpsInputs) resolveKustomize(
 	ctx context.Context,
 	content querycontract.ContentStore,
 	repoIDs []string,
 ) error {
+	repos, err := deadRepoMetadata(ctx, content, repoIDs)
+	if err != nil {
+		return err
+	}
+	for repoID, metadata := range repos {
+		g.repos[repoID] = metadata
+	}
+	if g.graph == nil {
+		return nil
+	}
 	controlRepoIDs, err := discoverDeadGitOpsControlRepos(ctx, g.graph, repoIDs)
 	if err != nil {
 		return err

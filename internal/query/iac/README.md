@@ -236,23 +236,26 @@ Not yet bounded here: no single file's size is bounded before it is loaded.
 The content fallback in `dead_gitops.go` adds graph-backed GitOps evidence so a
 Kustomize overlay deployed only from another repository is not reported dead:
 
-- `Options.Repos` is populated from `Content.ListRepositories` (name, slug,
-  remote URL) for the requested repositories and any admitted control
-  repositories, so the analyzer resolves ArgoCD `repoURL` values across
-  repositories. This wiring runs even with no graph.
+- `Options.Repos` is populated lazily from `Content.ListRepositories` (name,
+  slug, remote URL) for the requested repositories and any admitted control
+  repositories when the kustomize family is enabled and the requested scope
+  contains a kustomization file, so the analyzer resolves ArgoCD `repoURL`
+  values across repositories (even with no graph) while non-kustomize scopes
+  skip the catalog metadata read completely.
 - Control-repository discovery (graph present, kustomize family enabled, and
   the requested scope contains a kustomization file -- otherwise there is no
   kustomize finding for graph evidence to change and the route keeps its
   PostgreSQL-only, Neo4j-independent read shape with zero graph reads): one
-  bounded parameterized query finds repositories owning an
+  bounded parameterized query finds external repositories owning an
   `ArgoCDApplicationSet`/`ArgoCDApplication` that references a requested
   repository -- structurally (`DEPLOYS_FROM`/`DISCOVERS_CONFIG_IN` into the
-  `Repository` node) or by a `source_repos`/`generator_source_repos`/
-  `template_source_repos`/`source_repo` URL matching the repository's
-  normalized or raw remote URL (case-insensitive, ignoring a trailing slash
-  and `.git` suffix) or ending with `/<repo_slug>`. At most
-  `maxDeadIaCControlRepos` (10) are admitted; requested repositories are
-  excluded and every survivor must pass
+  `Repository` node) or via comma-separated `source_repos`/
+  `generator_source_repos`/`template_source_repos`/`source_repo` strings
+  matching the repository's normalized or raw remote URL (case-insensitive,
+  ignoring a trailing slash and `.git` suffix) or ending with `/<repo_slug>`
+  or `:<repo_slug>`. Requested repositories are excluded before deterministic
+  `ORDER BY repo_id LIMIT $limit`; at most `maxDeadIaCControlRepos` (10) are
+  admitted and every survivor must pass
   `querycontract.RepositoryAccessFilterFromContext` (widened with
   `WithCanonicalScopeRepositories`), so a scoped caller never reads a control
   repository outside its grant. Admitted repositories' non-Compose `.yaml`/
@@ -264,7 +267,9 @@ Kustomize overlay deployed only from another repository is not reported dead:
   bounded parameterized query returns `KustomizeOverlay` nodes in the
   requested repositories reached from an `ArgoCDApplicationSet`,
   `ArgoCDApplication`, or `FluxKustomization` through
-  `DEPLOYS_FROM`/`RECONCILES_FROM` plus transitive `EXTENDS_BASE*0..6`.
+  `DEPLOYS_FROM`/`RECONCILES_FROM` plus transitive `EXTENDS_BASE*0..6`,
+  preferring `ov.relative_path` over `ov.path` and returning `src.repo_id` so
+  scoped callers ignore reachability sourced from unauthorized repositories.
   Returned paths are normalized to clean directories (a trailing
   `kustomization.yaml`/`.yml`/`Kustomization` element is stripped) and any
   kustomize cleanup finding for a reached `(repo_id, directory)` is dropped.

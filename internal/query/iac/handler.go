@@ -237,19 +237,13 @@ func (h *Handler) handleDeadIaC(w http.ResponseWriter, r *http.Request) {
 	}
 
 	familyFilter := iacreachability.FamilyFilter(families)
-	gitOps, err := h.deadGitOpsInputs(r.Context(), repoIDs)
-	if err != nil {
-		writeIaCReadFailure(w, r, err, DeadCapability, deadIaCGitOpsFailedMessage)
-		return
-	}
-
 	findings, contentBytes, err := analyzeDeadIaCFromContentGitOps(
 		r.Context(),
 		h.Content,
 		repoIDs,
 		familyFilter,
 		req.IncludeAmbiguous,
-		gitOps,
+		deadGitOpsInputs{graph: h.Graph},
 	)
 	span.SetAttributes(attribute.Int64(deadIaCContentBytesAttr, contentBytes))
 	if err != nil {

@@ -199,10 +199,10 @@ func analyzeDeadIaCFromContentGitOps(
 	gitOps deadGitOpsInputs,
 ) ([]deadIaCFinding, int64, error) {
 	// The analyzer must hold the final repos map instance so
-	// resolveGraph can merge control-repository metadata into it before
-	// Finalize; a nil map would keep the analyzer on its empty-metadata
-	// fallback even after the merge.
-	if gitOps.graph != nil && gitOps.repos == nil {
+	// resolveKustomize can populate requested and control repository
+	// metadata into it before Finalize; a nil map would keep the analyzer
+	// on its empty-metadata fallback even after the merge.
+	if gitOps.repos == nil {
 		gitOps.repos = map[string]iacreachability.RepoMetadata{}
 	}
 	stream := iacreachability.NewStreamAnalyzer(iacreachability.Options{
@@ -217,8 +217,8 @@ func analyzeDeadIaCFromContentGitOps(
 		return nil, 0, err
 	}
 	wantKustomize := len(families) == 0 || families["kustomize"]
-	if gitOps.graph != nil && wantKustomize && plansContainKustomization(plans) {
-		if err := gitOps.resolveGraph(ctx, content, repoIDs); err != nil {
+	if wantKustomize && plansContainKustomization(plans) {
+		if err := gitOps.resolveKustomize(ctx, content, repoIDs); err != nil {
 			return nil, 0, err
 		}
 	}

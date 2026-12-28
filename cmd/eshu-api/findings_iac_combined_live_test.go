@@ -117,6 +117,40 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 		}
 	})
 
+	t.Run("dead route live Neo4j GitOps control-repo discovery and KustomizeOverlay reachability", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/iac/dead", strings.NewReader(`{"repo_id":"`+iacLiveDeadGitOpsTargetRepo+`","families":["kustomize"]}`))
+		req.Header.Set("Authorization", "Bearer key")
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("live GitOps dead-IaC status = %d %q, want 200", rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		for _, want := range []string{
+			`"total_findings_count":1`,
+			`"artifact":"argocd/orphan/overlays/dev"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("live GitOps dead-IaC body = %s, want %s", body, want)
+			}
+		}
+		for _, absent := range []string{
+			"argocd/addons/overlays/prod",
+			"argocd/addons/base",
+			"argocd/graph-only/overlays/stage",
+			"argocd/graph-only/base",
+			iacLiveDeadGitOpsControlRepo,
+		} {
+			if strings.Contains(body, absent) {
+				t.Errorf("live GitOps dead-IaC body = %s, must not contain %q", body, absent)
+			}
+		}
+		if got := h.coreHits.Load(); got != 0 {
+			t.Errorf("core hits = %d after live GitOps dead-IaC serve, want 0", got)
+		}
+	})
+
 	t.Run("granted columns read and everything else is 42501", func(t *testing.T) {
 		granted := []string{
 			`SELECT content, relative_path, repo_id FROM content_files`,
