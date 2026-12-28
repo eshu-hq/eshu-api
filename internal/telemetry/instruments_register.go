@@ -72,9 +72,12 @@ func counterSpecs(inst *Instruments) []int64CounterSpec {
 	return []int64CounterSpec{
 		{&inst.AdminReplayLedgerOutcomes, "eshu_dp_admin_replay_ledger_outcomes_total", "Admin replay-ledger claim outcomes by operation and outcome", "{claim}"},
 		{&inst.AdvisoryCatalogReadRoute, "eshu_dp_advisory_catalog_read_route_total", "Advisory catalog query reads by route", ""},
+		{&inst.AuthBootstrapCredentialGeneratedTotal, "eshu_dp_auth_bootstrap_credential_generated_total", "Bootstrap admin credential generation outcomes", ""},
+		{&inst.AuthBootstrapSeedTotal, "eshu_dp_auth_bootstrap_seed_total", "Startup bootstrap identity seeding outcomes", ""},
 		{&inst.AuthIdentityStoreUnavailable, "eshu_dp_auth_identity_store_unavailable_total", "Auth requests rejected because the identity store was unavailable", ""},
 		{&inst.AuthRequireSSOLoginGateTotal, "eshu_dp_auth_require_sso_login_gate_total", "Local login attempts evaluated against require-SSO sign-in policy", ""},
 		{&inst.AuthSecretOpenTotal, "eshu_dp_auth_secret_open_total", "Identity provider sealed-secret open outcomes", ""},
+		{&inst.AuthSecretSealTotal, "eshu_dp_auth_secret_seal_total", "Auth secret seal outcomes", ""},
 		{&inst.AuthSetupWizardTotal, "eshu_dp_auth_setup_wizard_total", "First-run setup wizard outcomes", ""},
 		{&inst.AuthSignInPolicyGuardrailTotal, "eshu_dp_auth_sign_in_policy_guardrail_total", "Sign-in policy guardrail decisions", ""},
 		{&inst.CICDRunCorrelations, "eshu_dp_ci_cd_run_correlations_total", "CI/CD run correlation reads and outcomes", ""},

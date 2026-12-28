@@ -12,7 +12,10 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/bootstrapauth"
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 )
 
 func pgEnv(vars map[string]string) func(string) string {
@@ -26,13 +29,26 @@ const (
 	pgAuditDSN = "postgres://eshu_api_audit_write:pw@127.0.0.1:1/eshu?sslmode=disable"
 )
 
+// swapPGSeams stages the cohesive pool probe (and restores the pool
+// constructor stubAuthPoolOpen swaps). Staged builds never serve real
+// queries on the auth writer, so it also stubs the Wave 1B lifecycle
+// seed to a no-op: the G-wave boot tests exercise wiring, not seeding
+// (the seed has dedicated tests in internal/bootstrapauth and
+// auth_lifecycle_boot_test.go).
 func swapPGSeams(t *testing.T, probe func(context.Context, *sql.DB, pgpools.Role, bool) (pgpools.Report, error)) {
 	t.Helper()
 	oldProbe, oldOpen := pgPoolsProbe, pgPoolsOpen
+	oldSeed := authLifecycleSeed
 	if probe != nil {
 		pgPoolsProbe = probe
 	}
-	t.Cleanup(func() { pgPoolsProbe, pgPoolsOpen = oldProbe, oldOpen })
+	authLifecycleSeed = func(context.Context, db.ExecQueryer, func(string) string, *localtelemetry.Instruments, *slog.Logger, bootstrapauth.GovernanceAuditAppender) error {
+		return nil
+	}
+	t.Cleanup(func() {
+		pgPoolsProbe, pgPoolsOpen = oldProbe, oldOpen
+		authLifecycleSeed = oldSeed
+	})
 }
 
 func compatibleProbe(context.Context, *sql.DB, pgpools.Role, bool) (pgpools.Report, error) {

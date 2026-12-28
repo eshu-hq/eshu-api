@@ -13,7 +13,8 @@ Owns the Postgres-backed auth adapters, the provider-config keyring
 resolution, and the builders that turn them into a `query.CoreAuthWiring` and
 a scoped-token resolver chain. It does not own routes, the auth middleware
 chain, or handler logic (`internal/query`), and it does not own the first-admin
-seed or any startup write (`cmd/core-api`).
+seed or declarative startup writes (`internal/bootstrapauth`,
+`internal/auth/declarative`, wired by `cmd/eshu-api`).
 
 It lives outside `internal/query` because
 `TestNoQueryFileImportsSecretcrypto` forbids any query file from importing
@@ -53,8 +54,9 @@ It lives outside `internal/query` because
   into a constant-time verifier for `SetupHandler.SetupTokenVerifier`, failing
   closed on unreadable or empty inputs.
 - `EnvOrEmpty(getenv, key)` and `InstrumentedDB(db, instruments, store)`.
-- `NewOIDCSessionRefreshWorker(...)` and `OIDCSessionRefreshWorker` — for
-  `cmd/core-api` only; never re-exported by `go/coreserve`.
+- `NewOIDCSessionRefreshWorker(...)` and `OIDCSessionRefreshWorker` — the
+  bounded OIDC active-session revocation refresh worker, started once by
+  the `cmd/eshu-api` boot lifecycle and stopped by its drain.
 
 ## Operational behavior
 
@@ -62,8 +64,8 @@ It lives outside `internal/query` because
   DB-backed routes fail closed at request time: the session and local-login
   routes answer 503, and the setup routes (`/api/v0/auth/setup-state`, `/api/v0/auth/setup/*`) answer 500, the same as `cmd/core-api` on main.
 - Unset DEK: `BuildWiring` succeeds in every mode with a nil keyring and
-  logs `auth.provider_config.keyring_unconfigured`, while `cmd/core-api`'s
-  generated-mode seed with no existing identity and no
+  logs `auth.provider_config.keyring_unconfigured`, while the
+  `internal/bootstrapauth` generated-mode seed with no existing identity and no
   ESHU_ADMIN_USERNAME/PASSWORD still requires a DEK at seed time so the
   generated credential stays retrievable.
   Provider-config secret writes, TOTP enrollment, TOTP login verification

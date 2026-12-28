@@ -76,12 +76,18 @@ func (t *telemetry) traceExport() bool { return t.providers.TracerProvider() != 
 // writeMetrics is the GET /metrics appender.
 func (t *telemetry) writeMetrics(w io.Writer) { t.providers.WriteMetrics(w) }
 
-// installGlobals points the otel global tracer at the built provider,
-// when one exists, because the library's store spans use the global
-// tracer. SDK errors (a dead collector, a dropped batch) log at WARN.
+// installGlobals points the otel global tracer and meter at the built
+// providers, when they exist, because the library's store spans use the
+// global tracer and the OIDC session refresh worker registers its
+// counters on the global meter; without the meter install those series
+// would never reach the /metrics registry WriteMetrics serves. SDK
+// errors (a dead collector, a dropped batch) log at WARN.
 func (t *telemetry) installGlobals() {
 	if tp := t.providers.TracerProvider(); tp != nil {
 		otel.SetTracerProvider(tp)
+	}
+	if mp := t.providers.MeterProvider(); mp != nil {
+		otel.SetMeterProvider(mp)
 	}
 	log := t.log
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {

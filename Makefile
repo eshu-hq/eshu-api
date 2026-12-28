@@ -28,8 +28,8 @@ SATELLITE_PKGS := ./api/... ./cmd/... ./openapi/... \
 
 MOVED_PKGS := ./internal/adminmut/... ./internal/answerguardrail \
   ./internal/answernarration ./internal/answerquality ./internal/ask/... \
-  ./internal/askwiring ./internal/auth ./internal/authhttp \
-  ./internal/authsafe ./internal/boundedset ./internal/capabilitycatalog \
+  ./internal/askwiring ./internal/auth ./internal/auth/declarative ./internal/authhttp \
+  ./internal/authsafe ./internal/bootstrapauth ./internal/boundedset ./internal/capabilitycatalog \
   ./internal/cli/support/... ./internal/clock ./internal/cloudinventory \
   ./internal/component ./internal/content/... ./internal/contentrefs \
   ./internal/dockerfilemeta ./internal/doctruth ./internal/environment \

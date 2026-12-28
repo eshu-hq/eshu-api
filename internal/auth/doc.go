@@ -34,9 +34,10 @@
 // configured. For all three clients the host owns timeout, redirect, TLS
 // (>= 1.2), and dial/SSRF policy, and core uses each client exactly as
 // given.
-// The first-admin seed stays in cmd/core-api and
-// NewOIDCSessionRefreshWorker is for core-api only, so exactly one binary
-// runs startup writes and the background refresh.
+// The first-admin seed (internal/bootstrapauth) and declarative provider
+// reconciliation (internal/auth/declarative) run once at eshu-api startup,
+// and NewOIDCSessionRefreshWorker is started by that same boot, so exactly
+// one binary runs startup writes and the background refresh.
 //
 // Every builder is nil-tolerant: a nil database still builds every handler
 // and the DB-backed routes fail closed at request time (session and login
