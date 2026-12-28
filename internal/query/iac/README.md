@@ -231,6 +231,54 @@ bound, batch statement ceiling, and cancellation contract.
 
 Not yet bounded here: no single file's size is bounded before it is loaded.
 
+## Dead-IaC GitOps reachability
+
+The content fallback in `dead_gitops.go` adds graph-backed GitOps evidence so a
+Kustomize overlay deployed only from another repository is not reported dead:
+
+- `Options.Repos` is populated from `Content.ListRepositories` (name, slug,
+  remote URL) for the requested repositories and any admitted control
+  repositories, so the analyzer resolves ArgoCD `repoURL` values across
+  repositories. This wiring runs even with no graph.
+- Control-repository discovery (graph present, kustomize family enabled, and
+  the requested scope contains a kustomization file -- otherwise there is no
+  kustomize finding for graph evidence to change and the route keeps its
+  PostgreSQL-only, Neo4j-independent read shape with zero graph reads): one
+  bounded parameterized query finds repositories owning an
+  `ArgoCDApplicationSet`/`ArgoCDApplication` that references a requested
+  repository -- structurally (`DEPLOYS_FROM`/`DISCOVERS_CONFIG_IN` into the
+  `Repository` node) or by a `source_repos`/`generator_source_repos`/
+  `template_source_repos`/`source_repo` URL matching the repository's
+  normalized or raw remote URL (case-insensitive, ignoring a trailing slash
+  and `.git` suffix) or ending with `/<repo_slug>`. At most
+  `maxDeadIaCControlRepos` (10) are admitted; requested repositories are
+  excluded and every survivor must pass
+  `querycontract.RepositoryAccessFilterFromContext` (widened with
+  `WithCanonicalScopeRepositories`), so a scoped caller never reads a control
+  repository outside its grant. Admitted repositories' non-Compose `.yaml`/
+  `.yml` files are streamed through `StreamAnalyzer.AddFile` only (never
+  `DiscoverPath`), under the same `deadFileLimit` and
+  `deadIaCContentMaxBytes` bounds, so they contribute reachability evidence
+  and zero findings.
+- Graph overlay reachability (same gate as discovery): one
+  bounded parameterized query returns `KustomizeOverlay` nodes in the
+  requested repositories reached from an `ArgoCDApplicationSet`,
+  `ArgoCDApplication`, or `FluxKustomization` through
+  `DEPLOYS_FROM`/`RECONCILES_FROM` plus transitive `EXTENDS_BASE*0..6`.
+  Returned paths are normalized to clean directories (a trailing
+  `kustomization.yaml`/`.yml`/`Kustomization` element is stripped) and any
+  kustomize cleanup finding for a reached `(repo_id, directory)` is dropped.
+
+A failed metadata or graph pre-read answers the fixed
+`read dead-IaC GitOps reachability failed` body through `writeIaCReadFailure`
+(the backend error stays on the span), because findings computed without the
+evidence would report deployed overlays as dead. With no graph both graph
+reads are skipped and prior behavior is unchanged.
+`dead_gitops_test.go` pins the control-repository, graph-reachability, and
+scoped-caller contracts. The handler span records
+`eshu.query.dead_iac.control_repos` and
+`eshu.query.dead_iac.graph_reached_overlays` counts.
+
 ## AWS collector scope formats
 
 AWS collector scopes arrive in two canonical shapes: 3-part regional scopes

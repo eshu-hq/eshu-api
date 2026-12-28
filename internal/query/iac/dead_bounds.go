@@ -177,15 +177,50 @@ func analyzeDeadIaCFromContent(
 	families map[string]bool,
 	includeAmbiguous bool,
 ) ([]deadIaCFinding, int64, error) {
+	return analyzeDeadIaCFromContentGitOps(ctx, content, repoIDs, families, includeAmbiguous, deadGitOpsInputs{})
+}
+
+// analyzeDeadIaCFromContentGitOps is analyzeDeadIaCFromContent with the
+// graph-backed GitOps reachability inputs assembled by
+// Handler.deadGitOpsInputs: catalog repository metadata for cross-repo
+// repoURL resolution, admitted GitOps control repositories streamed as
+// evidence only (see streamDeadGitOpsControlRepos), and graph-reached
+// Kustomize overlays whose cleanup findings are suppressed. The graph
+// reads resolve lazily after repository planning, only when the scope
+// contains a kustomization file, so requests without kustomize
+// artifacts keep the route's PostgreSQL-only read shape. The zero
+// deadGitOpsInputs reproduces the pre-GitOps behavior exactly.
+func analyzeDeadIaCFromContentGitOps(
+	ctx context.Context,
+	content querycontract.ContentStore,
+	repoIDs []string,
+	families map[string]bool,
+	includeAmbiguous bool,
+	gitOps deadGitOpsInputs,
+) ([]deadIaCFinding, int64, error) {
+	// The analyzer must hold the final repos map instance so
+	// resolveGraph can merge control-repository metadata into it before
+	// Finalize; a nil map would keep the analyzer on its empty-metadata
+	// fallback even after the merge.
+	if gitOps.graph != nil && gitOps.repos == nil {
+		gitOps.repos = map[string]iacreachability.RepoMetadata{}
+	}
 	stream := iacreachability.NewStreamAnalyzer(iacreachability.Options{
 		Families:         families,
 		IncludeAmbiguous: includeAmbiguous,
+		Repos:            gitOps.repos,
 	})
 	wantCompose := len(families) == 0 || families["compose"]
 
 	plans, err := planDeadIaCRepos(ctx, content, repoIDs, stream, wantCompose)
 	if err != nil {
 		return nil, 0, err
+	}
+	wantKustomize := len(families) == 0 || families["kustomize"]
+	if gitOps.graph != nil && wantKustomize && plansContainKustomization(plans) {
+		if err := gitOps.resolveGraph(ctx, content, repoIDs); err != nil {
+			return nil, 0, err
+		}
 	}
 
 	var contentBytes int64
@@ -209,12 +244,31 @@ func analyzeDeadIaCFromContent(
 		plans[i].otherPaths = nil
 		plans[i].inlineBodies = nil
 	}
+	if err := streamDeadGitOpsControlRepos(ctx, content, gitOps.controlRepoIDs, stream, &contentBytes); err != nil {
+		return nil, contentBytes, err
+	}
 
 	rows, err := stream.Finalize(ctx)
 	if err != nil {
 		return nil, contentBytes, fmt.Errorf("%w: %w", errDeadIaCAnalyzeFailed, err)
 	}
 	rows = iacreachability.CleanupRows(rows, includeAmbiguous)
+	// A control repository is evidence only: even if a future analyzer
+	// change discovered an artifact there, its rows must never surface as
+	// findings for a repository the caller did not request.
+	if len(gitOps.controlRepoIDs) > 0 {
+		requested := make(map[string]struct{}, len(repoIDs))
+		for _, repoID := range repoIDs {
+			requested[repoID] = struct{}{}
+		}
+		kept := rows[:0]
+		for _, row := range rows {
+			if _, ok := requested[row.RepoID]; ok {
+				kept = append(kept, row)
+			}
+		}
+		rows = kept
+	}
 	findings := make([]deadIaCFinding, 0, len(rows))
 	for _, row := range rows {
 		findings = append(findings, deadIaCFinding{
@@ -229,6 +283,7 @@ func analyzeDeadIaCFromContent(
 			Limitations:  append([]string(nil), row.Limitations...),
 		})
 	}
+	findings = filterGraphReachedDeadIaCFindings(findings, gitOps.graphReached)
 	return findings, contentBytes, nil
 }
 
