@@ -48,7 +48,23 @@
 // budget, discovers path and Docker Compose artifacts before streaming bounded
 // ContentReader.GetFileBodies (falling back to ContentStore.GetFileContents)
 // batches through iacreachability.StreamAnalyzer without retaining file bodies
-// across batches.
+// across batches. When the kustomize family is enabled and the requested scope
+// contains a kustomization file, the fallback loads catalog repository
+// identity metadata (iacreachability.Options.Repos) so ArgoCD repoURL values
+// resolve across repositories, and when the handler also has a graph it
+// streams YAML from graph-discovered GitOps control
+// repositories (ArgoCDApplication/ArgoCDApplicationSet owners deploying from a
+// requested repository, capped at ten and filtered through the caller's
+// repository grant) as reachability evidence only -- control repositories are
+// never artifact-discovered and never contribute findings -- and suppresses
+// kustomize cleanup findings for overlays the graph proves reached through
+// DEPLOYS_FROM/RECONCILES_FROM and transitive EXTENDS_BASE edges (filtered by
+// source repository grant). Requests without kustomize artifacts skip both the
+// catalog metadata read and the graph reads, keeping the route's
+// PostgreSQL-only, Neo4j-independent read shape. A failed
+// metadata or graph pre-read answers the fixed GitOps read-failure message
+// rather than serving findings computed without that evidence; see
+// dead_gitops.go.
 //
 // Currency for the resource browse: scoped and pre-ready reads resolve the
 // active generation's facts through the current-inventory CTE, while

@@ -19,18 +19,22 @@ import (
 // served); the AWS scope carries drift findings for one account; a
 // second AWS scope belongs to another account.
 const (
-	iacLiveContentScope = "iac-live-content-scope"
-	iacLiveAWSScope     = "aws:123456789012:us-east-1:s3"
-	iacLiveOtherScope   = "aws:210987654321:us-east-1:s3"
-	iacLiveDeadMatRepo  = "repository:iac-dead-mat"
-	iacLiveDeadMatSlug  = "iac-dead-mat-slug"
-	iacLiveDeadFBRepo   = "repository:iac-dead-fb"
-	iacLiveDeadFBSlug   = "iac-dead-fb-slug"
-	iacLiveMarker       = "infra_resource_entities_v2"
-	iacLiveDriftKind    = "reducer_aws_cloud_runtime_drift_finding"
-	iacLiveReadModel    = "read model"
-	iacLiveCTE          = "active-generation CTE"
-	iacLiveDirty        = "dirty repository"
+	iacLiveContentScope          = "iac-live-content-scope"
+	iacLiveAWSScope              = "aws:123456789012:us-east-1:s3"
+	iacLiveOtherScope            = "aws:210987654321:us-east-1:s3"
+	iacLiveDeadMatRepo           = "repository:iac-dead-mat"
+	iacLiveDeadMatSlug           = "iac-dead-mat-slug"
+	iacLiveDeadFBRepo            = "repository:iac-dead-fb"
+	iacLiveDeadFBSlug            = "iac-dead-fb-slug"
+	iacLiveDeadGitOpsTargetRepo  = "repository:iac-dead-gitops-target"
+	iacLiveDeadGitOpsTargetSlug  = "org/live-gitops-target"
+	iacLiveDeadGitOpsControlRepo = "repository:iac-dead-gitops-control"
+	iacLiveDeadGitOpsControlSlug = "org/live-gitops-control"
+	iacLiveMarker                = "infra_resource_entities_v2"
+	iacLiveDriftKind             = "reducer_aws_cloud_runtime_drift_finding"
+	iacLiveReadModel             = "read model"
+	iacLiveCTE                   = "active-generation CTE"
+	iacLiveDirty                 = "dirty repository"
 )
 
 // iacLiveNode is one seeded graph projection.
@@ -63,8 +67,70 @@ func seedIaCLiveGraph(t *testing.T, h *findingsCombinedLive) {
 			relative_path: 'main.tf', line_number: 7})`,
 			map[string]any{"id": id, "name": n.name, "gen": n.gen})
 	}
+	// Seed GitOps control-repo + KustomizeOverlay reachability graph fixture
+	// exercising both deadGitOpsControlReposCypher (comma-separated source_repos
+	// string splitting + self-repo exclusion) and deadGitOpsKustomizeReachedCypher
+	// (DEPLOYS_FROM + transitive EXTENDS_BASE + relative_path preference over
+	// container-absolute path) against real Neo4j.
+	gitOpsGraphIDs := []string{
+		iacLiveDeadGitOpsTargetRepo,
+		iacLiveDeadGitOpsControlRepo,
+		"appset-iac-dead-live-control",
+		"app-iac-dead-live-self",
+		"app-iac-dead-live-graph-only",
+		"ov-iac-dead-live-stage",
+		"ov-iac-dead-live-base",
+		"ov-iac-dead-live-orphan",
+	}
+	statusGraphExec(h.ctx, t, h.raw, `
+CREATE (rt:Repository {
+	id: $target, name: 'live-gitops-target', repo_slug: $target_slug,
+	remote_url: 'https://github.com/org/live-gitops-target.git',
+	normalized_remote_url: 'https://github.com/org/live-gitops-target'
+})
+CREATE (rc:Repository {
+	id: $control, name: 'live-gitops-control', repo_slug: $control_slug,
+	remote_url: 'https://github.com/org/live-gitops-control.git',
+	normalized_remote_url: 'https://github.com/org/live-gitops-control'
+})
+CREATE (as:ArgoCDApplicationSet {
+	id: 'appset-iac-dead-live-control', repo_id: $control,
+	source_repos: 'https://github.com/org/unrelated-repo.git,https://github.com/org/live-gitops-target.git'
+})
+CREATE (self:ArgoCDApplication {
+	id: 'app-iac-dead-live-self', repo_id: $target,
+	source_repo: 'https://github.com/org/live-gitops-target.git'
+})
+CREATE (gapp:ArgoCDApplication {
+	id: 'app-iac-dead-live-graph-only', repo_id: $control
+})
+CREATE (ovStage:KustomizeOverlay {
+	id: 'ov-iac-dead-live-stage', repo_id: $target,
+	path: '/data/repos/org/live-gitops-target/argocd/graph-only/overlays/stage/kustomization.yaml',
+	relative_path: 'argocd/graph-only/overlays/stage/kustomization.yaml'
+})
+CREATE (ovBase:KustomizeOverlay {
+	id: 'ov-iac-dead-live-base', repo_id: $target,
+	path: '/data/repos/org/live-gitops-target/argocd/graph-only/base/kustomization.yaml',
+	relative_path: 'argocd/graph-only/base/kustomization.yaml'
+})
+CREATE (ovOrphan:KustomizeOverlay {
+	id: 'ov-iac-dead-live-orphan', repo_id: $target,
+	path: '/data/repos/org/live-gitops-target/argocd/orphan/overlays/dev/kustomization.yaml',
+	relative_path: 'argocd/orphan/overlays/dev/kustomization.yaml'
+})
+CREATE (gapp)-[:DEPLOYS_FROM]->(ovStage)
+CREATE (ovStage)-[:EXTENDS_BASE]->(ovBase)`, map[string]any{
+		"target":       iacLiveDeadGitOpsTargetRepo,
+		"target_slug":  iacLiveDeadGitOpsTargetSlug,
+		"control":      iacLiveDeadGitOpsControlRepo,
+		"control_slug": iacLiveDeadGitOpsControlSlug,
+	})
 	t.Cleanup(func() {
-		statusGraphExec(h.ctx, t, h.raw, `MATCH (n) WHERE n.uid IN $ids DETACH DELETE n`, map[string]any{"ids": ids})
+		statusGraphExec(h.ctx, t, h.raw, `MATCH (n) WHERE n.uid IN $ids OR n.id IN $gids DETACH DELETE n`, map[string]any{
+			"ids":  ids,
+			"gids": gitOpsGraphIDs,
+		})
 	})
 }
 
@@ -103,6 +169,47 @@ func seedIaCLive(t *testing.T, db *retireLiveDB) {
 	}
 	repoScope(iacLiveDeadMatRepo, "IaC Dead Materialized Repo", iacLiveDeadMatSlug, "gen-dead-mat-active", "gen-dead-mat-stale")
 	repoScope(iacLiveDeadFBRepo, "IaC Dead Fallback Repo", iacLiveDeadFBSlug, "gen-dead-fb-active", "")
+	gitOpsRepoScope := func(id, name, slug, remoteURL, gen string) {
+		payload := fmt.Sprintf(`{"repo_id":%q,"name":%q,"repo_slug":%q,"remote_url":%q}`, id, name, slug, remoteURL)
+		db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
+			partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+			VALUES ($1, 'repository', 'eshu', $1, 'repository', $1, $2, $2, 'active', NULL, $3::jsonb)`, id, now, payload)
+		db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+			VALUES ($1, $2, 'test', $3, $3, 'active')`, gen, id, now)
+		db.exec(t, `UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, gen, id)
+	}
+	gitOpsRepoScope(iacLiveDeadGitOpsTargetRepo, "live-gitops-target", iacLiveDeadGitOpsTargetSlug, "https://github.com/org/live-gitops-target.git", "gen-dead-gitops-target")
+	gitOpsRepoScope(iacLiveDeadGitOpsControlRepo, "live-gitops-control", iacLiveDeadGitOpsControlSlug, "https://github.com/org/live-gitops-control.git", "gen-dead-gitops-control")
+	insertFile := func(repoID, relPath, body string) {
+		db.exec(t, `INSERT INTO content_files (repo_id, relative_path, commit_sha, content, content_hash, line_count, language, indexed_at, artifact_type)
+			VALUES ($1, $2, 'abc123', $3, md5($3), 1, 'yaml', $4, 'kustomize')`, repoID, relPath, body, now)
+	}
+	insertFile(iacLiveDeadGitOpsTargetRepo, "argocd/addons/base/kustomization.yaml", "resources:\n  - deployment.yaml\n")
+	insertFile(iacLiveDeadGitOpsTargetRepo, "argocd/addons/overlays/prod/kustomization.yaml", "resources:\n  - ../../base\n")
+	insertFile(iacLiveDeadGitOpsTargetRepo, "argocd/addons/overlays/prod/config.yaml", "environment: prod\n")
+	insertFile(iacLiveDeadGitOpsTargetRepo, "argocd/graph-only/base/kustomization.yaml", "resources:\n  - deployment.yaml\n")
+	insertFile(iacLiveDeadGitOpsTargetRepo, "argocd/graph-only/overlays/stage/kustomization.yaml", "resources:\n  - ../../base\n")
+	insertFile(iacLiveDeadGitOpsTargetRepo, "argocd/orphan/overlays/dev/kustomization.yaml", "resources:\n  - deployment.yaml\n")
+	insertFile(iacLiveDeadGitOpsControlRepo, "appsets/addons.yaml", `apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: live-addons
+spec:
+  goTemplate: true
+  generators:
+    - matrix:
+        generators:
+          - git:
+              repoURL: https://github.com/org/live-gitops-target.git
+              files:
+                - path: argocd/addons/overlays/*/config.yaml
+          - clusters: {}
+  template:
+    spec:
+      source:
+        repoURL: https://github.com/org/live-gitops-target.git
+        path: argocd/addons/overlays/{{.environment}}
+`)
 	reachRow := func(gen, path, name, reach, finding string, conf float64) {
 		db.exec(t, `INSERT INTO iac_reachability_rows (scope_id, generation_id, repo_id, family, artifact_path,
 			artifact_name, reachability, finding, confidence, evidence, limitations, observed_at, updated_at)

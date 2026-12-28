@@ -236,12 +236,14 @@ func (h *Handler) handleDeadIaC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	findings, contentBytes, err := analyzeDeadIaCFromContent(
+	familyFilter := iacreachability.FamilyFilter(families)
+	findings, contentBytes, err := analyzeDeadIaCFromContentGitOps(
 		r.Context(),
 		h.Content,
 		repoIDs,
-		iacreachability.FamilyFilter(families),
+		familyFilter,
 		req.IncludeAmbiguous,
+		deadGitOpsInputs{graph: h.Graph},
 	)
 	span.SetAttributes(attribute.Int64(deadIaCContentBytesAttr, contentBytes))
 	if err != nil {
@@ -256,6 +258,9 @@ func (h *Handler) handleDeadIaC(w http.ResponseWriter, r *http.Request) {
 		message := deadIaCFilesFailedMessage
 		if errors.Is(err, errDeadIaCAnalyzeFailed) {
 			message = deadIaCAnalyzeFailedMessage
+		}
+		if errors.Is(err, errDeadIaCGitOpsFailed) {
+			message = deadIaCGitOpsFailedMessage
 		}
 		writeIaCReadFailure(w, r, err, DeadCapability, message)
 		return
