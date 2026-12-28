@@ -14,7 +14,7 @@ import (
 // reusablePin is the exact eshu-hq/.github commit the caller must pin (the
 // peeled v2 tag). A pin move fails the tests until the new reusable body is
 // re-verified.
-const reusablePin = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@f52630d858905cb54afa00125fb87b6bb5555cd1"
+const reusablePin = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@fecda785da16a7f265ee1cde2752434ca263118e"
 
 // actionlintSHA256 is the sha256 of actionlint 1.7.12's linux_amd64 tarball.
 const actionlintSHA256 = "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
