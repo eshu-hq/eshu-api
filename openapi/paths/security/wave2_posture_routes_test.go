@@ -20,6 +20,7 @@ func TestWave2PostureSecurityOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 	wantOps := map[string]string{
 		"/api/v0/security/network/security-groups": "listSecurityGroupsPosture",
 		"/api/v0/security/remediation/resources":   "listSecurityRemediationResources",
+		"/api/v0/security/edge/cloudflare":         "listSecurityEdgeCloudflare",
 	}
 	if len(parsed) != len(wantOps) {
 		t.Fatalf("Wave2PostureRoutes has %d paths, want %d", len(parsed), len(wantOps))
