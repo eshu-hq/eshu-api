@@ -161,3 +161,28 @@ func TestRelationshipsFragmentOwnsCatalogAndEdges(t *testing.T) {
 		t.Errorf("Relationships has %d paths, want 2", len(rel))
 	}
 }
+
+func TestEcosystemOverviewOpenAPIFragmentDocumentsIndexedRepoCount(t *testing.T) {
+	t.Parallel()
+
+	raw := "{" + strings.TrimRight(strings.TrimSpace(Routes), ",") + "}"
+	var parsed map[string]map[string]map[string]any
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+		t.Fatalf("unmarshal infrastructure Routes fragment: %v", err)
+	}
+	op, ok := parsed["/api/v0/ecosystem/overview"]["get"]
+	if !ok {
+		t.Fatal("missing GET /api/v0/ecosystem/overview operation")
+	}
+	responses, _ := op["responses"].(map[string]any)
+	okResp, _ := responses["200"].(map[string]any)
+	content, _ := okResp["content"].(map[string]any)
+	appJSON, _ := content["application/json"].(map[string]any)
+	schema, _ := appJSON["schema"].(map[string]any)
+	props, _ := schema["properties"].(map[string]any)
+	repoCount, _ := props["repo_count"].(map[string]any)
+	desc, _ := repoCount["description"].(string)
+	if !strings.Contains(desc, "projector/canonical") || !strings.Contains(desc, "GET /repositories") {
+		t.Errorf("repo_count description = %q, want indexed-repository parity contract with GET /repositories", desc)
+	}
+}

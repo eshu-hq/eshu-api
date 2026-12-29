@@ -224,10 +224,10 @@ func seedEcosystemHighCardinalityGraph(ctx context.Context, t *testing.T, raw ne
 		"instCount": ecoPerfInstances,
 	}
 	statusGraphExec(ctx, t, raw, `
-CREATE (r:Repository {id: $repoID, name: $repoID, perf_run: $runID})
+CREATE (r:Repository {id: $repoID, name: $repoID, evidence_source: 'projector/canonical', perf_run: $runID})
 WITH r
 UNWIND range(0, $depCount - 1) AS dIdx
-CREATE (dep:Repository {id: $runID + '-dep-' + toString(dIdx), name: $runID + '-dep-' + toString(dIdx), perf_run: $runID})
+CREATE (dep:Repository {id: $runID + '-dep-' + toString(dIdx), name: $runID + '-dep-' + toString(dIdx), evidence_source: 'projector/canonical', perf_run: $runID})
 CREATE (r)-[:DEPENDS_ON]->(dep)`, baseParams)
 
 	statusGraphExec(ctx, t, raw, `

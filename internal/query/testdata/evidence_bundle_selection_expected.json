@@ -34,7 +34,13 @@
         "in_flight": 2,
         "retrying": 1,
         "succeeded": 10,
-        "dead_letter": 1
+        "dead_letter": 1,
+        "domain_backlog_outstanding_total": 33,
+        "domain_backlog_in_flight_total": 4,
+        "shared_projection_outstanding": 26,
+        "shared_projection_in_flight": 2,
+        "combined_outstanding": 33,
+        "combined_in_flight": 4
       },
       "queue_blocked_count": 5,
       "scope_activity": {"active": 5, "changed": 1, "unchanged": 4},

@@ -43,8 +43,20 @@ type LiveSnapshot struct {
 	// the list before this snapshot was built. BuildLiveBundle records this in
 	// Bounds so the artifact never presents a partial domain list as complete.
 	DomainBacklogsTruncated bool
-	Collectors              []LiveCollectorSnapshot
-	SemanticExtraction      LiveSemanticExtractionSnapshot
+	// CompleteDomainBacklogOutstanding/InFlight are the domain-table
+	// totals summed over the COMPLETE raw domain list (status
+	// RawSnapshot.DomainBacklogs, before BuildReport's DomainLimit cap) —
+	// the same sums the status endpoints publish via domainBacklogTotals
+	// (#931). HasCompleteDomainBacklogs says the caller actually holds
+	// that complete list; when false, BuildLiveBundle falls back to
+	// summing DomainBacklogs as given. Display rows may still be
+	// truncated while these totals are complete: only the enumeration is
+	// capped, never the reconciliation.
+	CompleteDomainBacklogOutstanding int
+	CompleteDomainBacklogInFlight    int
+	HasCompleteDomainBacklogs        bool
+	Collectors                       []LiveCollectorSnapshot
+	SemanticExtraction               LiveSemanticExtractionSnapshot
 	// ActiveWorkSource is the stored-summary marker the status reader
 	// reported for the queue, stage, backlog, blockage, and failure figures
 	// this snapshot carries (#7660). Nil when the reader reports none, in
@@ -270,11 +282,59 @@ func buildPipelineStateSnapshot(snapshot LiveSnapshot) PipelineStateSnapshot {
 	for _, collector := range snapshot.Collectors {
 		collectors = append(collectors, PipelineCollectorReadinessSnapshot(collector))
 	}
+	queue := PipelineQueueSnapshot{
+		Total:                 snapshot.Queue.Total,
+		Outstanding:           snapshot.Queue.Outstanding,
+		OverdueClaims:         snapshot.Queue.OverdueClaims,
+		OldestOutstandingAgeS: snapshot.Queue.OldestOutstandingAgeS,
+		Pending:               snapshot.Queue.Pending,
+		InFlight:              snapshot.Queue.InFlight,
+		Retrying:              snapshot.Queue.Retrying,
+		Succeeded:             snapshot.Queue.Succeeded,
+		Failed:                snapshot.Queue.Failed,
+		DeadLetter:            snapshot.Queue.DeadLetter,
+	}
+	// Reconcile the fact-queue headline against the COMPLETE domain table
+	// (#931 criterion 3): the table also lists shared-projection domains,
+	// so its totals exceed the headline by exactly the shared remainder.
+	// The derivation is only sound over complete totals. When the caller
+	// supplies them (HasCompleteDomainBacklogs, summed from the raw list
+	// before BuildReport's cap), they win even though the display rows in
+	// DomainBacklogs are truncated to the top N — matching the status
+	// endpoints, which total raw.DomainBacklogs. Without complete totals,
+	// an untruncated row list is itself complete, so its sums serve; a
+	// truncated list without complete totals keeps the partial sums
+	// (Bounds already records the truncation) and omits the derived
+	// fields, as does any incoherent (negative-remainder) pair.
+	domainOutstanding, domainInFlight := 0, 0
+	complete := snapshot.HasCompleteDomainBacklogs
+	if complete {
+		domainOutstanding = snapshot.CompleteDomainBacklogOutstanding
+		domainInFlight = snapshot.CompleteDomainBacklogInFlight
+	} else {
+		for _, domain := range snapshot.DomainBacklogs {
+			domainOutstanding += domain.Outstanding
+			domainInFlight += domain.InFlight
+		}
+		complete = !snapshot.DomainBacklogsTruncated
+	}
+	queue.DomainBacklogOutstandingTotal = domainOutstanding
+	queue.DomainBacklogInFlightTotal = domainInFlight
+	if complete {
+		sharedOutstanding := domainOutstanding - queue.Outstanding
+		sharedInFlight := domainInFlight - queue.InFlight
+		if sharedOutstanding >= 0 && sharedInFlight >= 0 {
+			queue.SharedProjectionOutstanding = sharedOutstanding
+			queue.SharedProjectionInFlight = sharedInFlight
+			queue.CombinedOutstanding = domainOutstanding
+			queue.CombinedInFlight = domainInFlight
+		}
+	}
 	return PipelineStateSnapshot{
 		RepositoryCount:   snapshot.RepositoryCount,
 		HealthState:       snapshot.HealthState,
 		HealthReasons:     append([]string(nil), snapshot.HealthReasons...),
-		Queue:             PipelineQueueSnapshot(snapshot.Queue),
+		Queue:             queue,
 		QueueBlockedCount: snapshot.QueueBlockedCount,
 		ScopeActivity: PipelineScopeActivitySnapshot{
 			Active:    snapshot.ScopeActivity.Active,

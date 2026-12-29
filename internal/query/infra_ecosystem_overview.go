@@ -19,6 +19,17 @@ import (
 // and hosts, so it goes on the request span, never into the body.
 const ecosystemOverviewReadFailedMessage = "ecosystem overview read failed"
 
+// ecosystemOverviewIndexedRepoCondition is the indexed-repository predicate
+// repo_count must use (#931): the same contract GET /repositories applies by
+// default (repositoryListIndexedCondition in internal/query/repository —
+// not importable here, so the literal is mirrored deliberately; keep the
+// two in lockstep). Unindexed stub and empty-name placeholder Repository
+// nodes, and nodes whose evidence source is neither projector/canonical nor
+// a retirement marker, are excluded, so repo_count agrees with the
+// /repositories total on the same authorized dataset instead of counting
+// every :Repository node (833) while /repositories listed 823.
+const ecosystemOverviewIndexedRepoCondition = `(coalesce(r.name, '') <> '' AND coalesce(r.evidence_source, '') IN ['projector/canonical', 'retirement/repository'])`
+
 // ecosystemOverviewCounts lists the labels summarized by the ecosystem overview
 // and the response field each populates. Each is counted with its own bounded
 // single-label count query (see getEcosystemOverview for why). repoAlias names
@@ -51,8 +62,8 @@ var ecosystemOverviewCounts = []struct {
 }{
 	{
 		field:        "repo_count",
-		cypher:       "MATCH (r:Repository) RETURN count(r) AS c",
-		scopedCypher: "MATCH (r:Repository) %s RETURN count(r) AS c",
+		cypher:       "MATCH (r:Repository) WHERE " + ecosystemOverviewIndexedRepoCondition + " RETURN count(r) AS c",
+		scopedCypher: "MATCH (r:Repository) %s AND " + ecosystemOverviewIndexedRepoCondition + " RETURN count(r) AS c",
 		repoAlias:    "r",
 	},
 	{

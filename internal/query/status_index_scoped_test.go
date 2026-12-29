@@ -32,7 +32,7 @@ var indexStatusScopedPaths = []string{"/api/v0/index-status", "/api/v0/status/in
 var indexStatusScopedWithheld = []string{
 	"status", "reasons", "queue", "queue_blockages", "coordinator",
 	"scope_activity", "aws_materialization", "semantic_extraction", "terraform_state",
-	"repository_count_by_state", "repository_retirements",
+	"repository_count_by_state", "repository_retirements", "graph",
 }
 
 type indexStatusGraphCall struct {
@@ -374,8 +374,10 @@ func TestServeIndexStatusSharedCallerPayloadUnchanged(t *testing.T) {
 			t.Errorf("unscoped payload gained scoped-only key %q", key)
 		}
 	}
-	if len(graph.calls) != 2 || strings.Contains(graph.calls[0].cypher, "$allowed_") || strings.Contains(graph.calls[1].cypher, "$allowed_") {
-		t.Fatalf("unscoped count statements = %#v, want the ungranted count plus the ungranted by-state split", graph.calls)
+	// Since #931 the unscoped read also issues the two whole-graph totals
+	// (node_count, relationship_count): 4 ungranted statements in all.
+	if len(graph.calls) != 4 || strings.Contains(graph.calls[0].cypher, "$allowed_") || strings.Contains(graph.calls[1].cypher, "$allowed_") {
+		t.Fatalf("unscoped count statements = %#v, want the ungranted count, graph totals, plus the ungranted by-state split", graph.calls)
 	}
 }
 
@@ -404,8 +406,8 @@ func TestServeIndexStatusUnscopedEmptyIndexStays200(t *testing.T) {
 	if got, want := payload["repository_count"], float64(0); got != want {
 		t.Fatalf("repository_count = %#v, want %#v", got, want)
 	}
-	if got := graph.callCount(); got != 1 {
-		t.Fatalf("graph reads = %d, want exactly the single repository count", got)
+	if got := graph.callCount(); got != 3 {
+		t.Fatalf("graph reads = %d, want the repository count plus the two whole-graph totals (#931)", got)
 	}
 	queue, ok := payload["queue"].(map[string]any)
 	if !ok {

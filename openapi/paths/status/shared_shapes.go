@@ -16,11 +16,22 @@ const (
 	// operations board, the index status summary (and its legacy alias),
 	// and hosted readiness. Provenance upgrade counters exist on the stored
 	// QueueSnapshot but this read model does not project them.
-	queueSnapshotSchema = `{"type": "object", "description": "Aggregate queue pressure and progress signals. Operations and index status omit this section for scoped callers (see withheld_sections); hosted readiness always serves it.", "properties": {
-    "total": {"type": "integer", "description": "Work items known to the queue across all states."},
-    "outstanding": {"type": "integer", "description": "Work items not in a terminal state."},
-    "pending": {"type": "integer", "description": "Outstanding items with no current claim or lease."},
-    "in_flight": {"type": "integer", "description": "Items under an active claim or lease."},
+	queueSnapshotSchema = `{"type": "object", "description": "Aggregate queue pressure and progress signals. The headline counters (total, outstanding, pending, in_flight, retrying, succeeded, dead_letter, failed) count fact work items only; the domain_backlog_*_total and shared_projection_*/combined_* fields (#931) reconcile the headline against the domain_backlogs table, which also lists shared-projection domains (pending intents and live leases). Operations and index status omit this section for scoped callers (see withheld_sections); hosted readiness always serves it.", "properties": {
+    "total": {"type": "integer", "description": "Fact work items known to the queue across all states."},
+    "outstanding": {"type": "integer", "description": "Fact work items not in a terminal state (pending, claimed, running, or retrying). Excludes shared-projection pending intents; see domain_backlog_outstanding_total and combined_outstanding."},
+    "pending": {"type": "integer", "description": "Outstanding fact items with no current claim or lease."},
+    "in_flight": {"type": "integer", "description": "Fact items under an active claim or lease (claimed or running). Excludes shared-projection live leases; see combined_in_flight."},
+    "fact_outstanding": {"type": "integer", "description": "Alias of outstanding: the fact-work-item headline (#931). Present where the domain totals are reconciled."},
+    "fact_in_flight": {"type": "integer", "description": "Alias of in_flight: the fact-work-item headline (#931). Present where the domain totals are reconciled."},
+    "domain_backlog_outstanding_total": {"type": "integer", "description": "Sum of outstanding over the complete domain_backlogs list (fact domains plus shared-projection pending intents) (#931)."},
+    "domain_backlog_in_flight_total": {"type": "integer", "description": "Sum of in_flight over the complete domain_backlogs list (fact claimed/running plus shared-projection live leases) (#931)."},
+    "domain_backlog_retrying_total": {"type": "integer", "description": "Sum of retrying over the domain list; shared-projection rows carry zero, so this equals retrying on a complete list (#931)."},
+    "domain_backlog_dead_letter_total": {"type": "integer", "description": "Sum of dead_letter over the domain list; equals dead_letter on a complete list (#931)."},
+    "domain_backlog_failed_total": {"type": "integer", "description": "Sum of failed over the domain list; equals failed on a complete list (#931)."},
+    "shared_projection_outstanding": {"type": "integer", "description": "Pending shared-projection intents: domain_backlog_outstanding_total minus outstanding. Present only when the derivation is coherent over a complete domain list (#931)."},
+    "shared_projection_in_flight": {"type": "integer", "description": "Live shared-projection partition leases: domain_backlog_in_flight_total minus in_flight (#931)."},
+    "combined_outstanding": {"type": "integer", "description": "Fact outstanding plus shared-projection pending intents; equals domain_backlog_outstanding_total (#931)."},
+    "combined_in_flight": {"type": "integer", "description": "Fact in_flight plus shared-projection live leases; equals domain_backlog_in_flight_total (#931)."},
     "retrying": {"type": "integer", "description": "Items scheduled for another attempt after a counted failure."},
     "succeeded": {"type": "integer", "description": "Items that reached a terminal success state."},
     "dead_letter": {"type": "integer", "description": "Items in dead_letter after exhausting retries or a non-retryable failure."},

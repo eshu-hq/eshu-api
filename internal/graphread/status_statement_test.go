@@ -9,15 +9,18 @@ import (
 	"testing"
 )
 
-// reviewedStatusStatements is the reviewed, pinned text of the seven
+// reviewedStatusStatements is the reviewed, pinned text of the nine
 // status statements (parent internal/query/status.go,
-// status_hosted_readiness.go, status_index_retirement.go, and
-// internal/graph/legacy/workload/cypher.go at coreserve v0.8.2). The
+// status_hosted_readiness.go, status_index_retirement.go,
+// status_graph_totals.go (#931), and internal/graph/legacy/workload/cypher.go
+// at coreserve v0.8.2). The
 // implementation's allowlist keys alias no constant — the handlers
 // build them internally — so these literals are the census, and a pin
 // change upstream must fail here and be re-reviewed in the census.
 var reviewedStatusStatements = map[string]bool{ // statement text -> RunSingle
-	"MATCH (r:Repository) RETURN count(r) as count": true,
+	"MATCH (r:Repository) RETURN count(r) as count":          true,
+	"MATCH (n) RETURN count(n) AS node_count":                true,
+	"MATCH ()-[r]->() RETURN count(r) AS relationship_count": true,
 	"MATCH (w:Workload)\nWHERE 'workload:' + w.name = w.id AND w.generation_id IS NULL AND w.id > $after\nRETURN w.id AS id, w.name AS name, w.repo_id AS repo_id\nORDER BY w.id\nLIMIT $limit": false,
 	"MATCH (i:WorkloadInstance)-[r:INSTANCE_OF]->(w:Workload)\nWHERE w.id IN $ids\nRETURN DISTINCT w.id AS id":                                                                                  false,
 	"MATCH (i:WorkloadInstance)\nWHERE i.workload_id IN $ids\nRETURN DISTINCT i.workload_id AS id":                                                                                              false,
@@ -45,7 +48,7 @@ var refusedStatusStatements = []string{
 // statement, shaped as the pinned handlers bind them.
 func goodStatusParams(stmt string) map[string]any {
 	switch stmt {
-	case StatusRepositoryCountCypher, statusCountByStateCypher:
+	case StatusRepositoryCountCypher, statusGraphNodeCountCypher, statusGraphRelationshipCountCypher, statusCountByStateCypher:
 		return nil
 	case statusCandidatePageCypher:
 		return map[string]any{"after": "", "limit": 501}
@@ -57,7 +60,7 @@ func goodStatusParams(stmt string) map[string]any {
 }
 
 // TestStatusAllowlistIsTheReviewedCensus pins the allowlist to exactly
-// the seven reviewed statement texts and their Run/RunSingle side.
+// the nine reviewed statement texts and their Run/RunSingle side.
 func TestStatusAllowlistIsTheReviewedCensus(t *testing.T) {
 	t.Parallel()
 
@@ -138,6 +141,8 @@ func TestCheckStatusRequestRefuses(t *testing.T) {
 		single bool
 	}{
 		{StatusRepositoryCountCypher, map[string]any{"x": 1}, true},
+		{statusGraphNodeCountCypher, map[string]any{"x": 1}, true},
+		{statusGraphRelationshipCountCypher, map[string]any{"x": 1}, true},
 		{statusCountByStateCypher, map[string]any{"ids": []string{"a"}}, false},
 		{statusCandidatePageCypher, nil, false},
 		{statusCandidatePageCypher, map[string]any{"after": ""}, false},

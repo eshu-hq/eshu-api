@@ -70,6 +70,42 @@ var replatformingFootprintLabels = []struct {
 	{key: "workloads", label: "Workload"},
 }
 
+// replatformingTargetProviders returns the normalized CloudResource
+// provider values (source_system spellings) that already name the target
+// cloud (#931): a resource on gcp/google is not a rogue when the caller is
+// replatforming TO gcp. Matching is case-insensitive on the stored value;
+// the bound list itself is lower-case.
+func replatformingTargetProviders(target portability.Target) []string {
+	switch strings.ToLower(strings.TrimSpace(string(target))) {
+	case "gcp":
+		return []string{"gcp", "google"}
+	case "azure":
+		return []string{"azure"}
+	case "kubernetes":
+		return []string{"kubernetes"}
+	case "aws":
+		return []string{"aws"}
+	default:
+		return nil
+	}
+}
+
+// providerMatchesTarget reports whether a posture group's provider already
+// matches the target cloud, so its resources never count as rogue for that
+// target (#931).
+func providerMatchesTarget(provider string, target portability.Target) bool {
+	normalized := strings.ToLower(strings.TrimSpace(provider))
+	if normalized == "" {
+		return false
+	}
+	for _, candidate := range replatformingTargetProviders(target) {
+		if normalized == candidate {
+			return true
+		}
+	}
+	return false
+}
+
 // replatformingCloudFilter is the validated CloudResource filter both routes
 // share.
 type replatformingCloudFilter struct {
@@ -161,13 +197,20 @@ func replatformingFootprintCypher(access querycontract.RepositoryAccessFilter) s
 }
 
 // replatformingRoguePredicates appends the unmanaged predicates to the shared
-// filter predicates.
-func replatformingRoguePredicates(predicates []string) []string {
-	return append(predicates,
+// filter predicates. Resources whose provider already matches the target
+// cloud are excluded too (#931): they need no replatforming, so listing
+// them as rogue contradicts the target the caller asked for. The caller
+// binds $target_providers from replatformingTargetProviders(target).
+func replatformingRoguePredicates(predicates []string, target portability.Target) []string {
+	predicates = append(predicates,
 		"NOT "+replatformingTFManaged,
 		"NOT "+replatformingK8sManaged,
 		"NOT "+replatformingCrossplaneManaged,
 	)
+	if providers := replatformingTargetProviders(target); len(providers) > 0 {
+		predicates = append(predicates, "NOT toLower(trim(coalesce(r.source_system, ''))) IN $target_providers")
+	}
+	return predicates
 }
 
 // replatformingRogueCountCypher counts every unmanaged resource the filter

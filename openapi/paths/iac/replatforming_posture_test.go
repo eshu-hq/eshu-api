@@ -35,5 +35,9 @@ func TestReplatformingPostureOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 		if scoped, ok := op["x-scoped-token-support"].(bool); !ok || !scoped {
 			t.Errorf("GET %s x-scoped-token-support = %v, want true", path, op["x-scoped-token-support"])
 		}
+		desc, _ := op["description"].(string)
+		if !strings.Contains(desc, "target_cloud") || !strings.Contains(desc, "excluded") {
+			t.Errorf("GET %s description must document target_cloud exclusion contract", path)
+		}
 	}
 }

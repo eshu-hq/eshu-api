@@ -5,22 +5,29 @@ package graphread
 
 import "errors"
 
-// The status allowlist (status PR5, epic #69): the seven Cypher
-// statements the shared-key status hosted-readiness (#287) and
-// index-status (#288) handlers emit at coreserve v0.8.2, each
-// compared byte for byte, each pinned to the method (Run or
-// RunSingle) its call site uses, and each bound to one reviewed
-// parameter shape. This is a separate reviewed surface from the
-// delta-union single statement in statement.go, which is not
-// widened. The census is docs/decisions/status-read-census.md
-// (PR5 section); the independent literal re-pins live in
-// status_statement_test.go, so an upstream statement change fails
-// a test instead of silently serving new Cypher.
+// The status allowlist (status PR5, epic #69, extended by #931): the nine
+// Cypher statements the shared-key status hosted-readiness (#287) and
+// index-status (#288, #931) handlers emit, each compared byte for byte, each
+// pinned to the method (Run or RunSingle) its call site uses, and each bound
+// to one reviewed parameter shape. This is a separate reviewed surface from
+// the delta-union single statement in statement.go, which is not widened. The
+// census is docs/internal/decisions/status-read-census.md (PR5 section); the
+// independent literal re-pins live in status_statement_test.go, so an upstream
+// statement change fails a test instead of silently serving new Cypher.
 
 // StatusRepositoryCountCypher is the repository count both PR5
 // handlers read through RunSingle, and the statement the boot graph
 // probe runs (cmd/eshu-api/status_graph_boot.go).
 const StatusRepositoryCountCypher = "MATCH (r:Repository) RETURN count(r) as count"
+
+// statusGraphNodeCountCypher counts all graph nodes for the unscoped
+// index-status summary's graph.node_count total (#931, RunSingle).
+const statusGraphNodeCountCypher = "MATCH (n) RETURN count(n) AS node_count"
+
+// statusGraphRelationshipCountCypher counts all directed graph relationships
+// for the unscoped index-status summary's graph.relationship_count total
+// (#931, RunSingle).
+const statusGraphRelationshipCountCypher = "MATCH ()-[r]->() RETURN count(r) AS relationship_count"
 
 // statusCountByStateCypher groups Repository nodes by evidence
 // source for the index payload's by-state split (Run).
@@ -80,13 +87,15 @@ type statusStatementShape struct {
 // parameters), the Detect by-IDs statement, and every write are
 // absent on purpose and refused: see the PR5 census.
 var statusAllowlist = map[string]statusStatementShape{
-	StatusRepositoryCountCypher:  {single: true},
-	statusCountByStateCypher:     {},
-	statusCandidatePageCypher:    {params: map[string]statusParamKind{"after": statusParamString, "limit": statusParamPageLimit}},
-	statusInstanceEdgeCypher:     {params: map[string]statusParamKind{"ids": statusParamStringSlice}},
-	statusInstancePropertyCypher: {params: map[string]statusParamKind{"ids": statusParamStringSlice}},
-	statusTwinCypher:             {params: map[string]statusParamKind{"twin_ids": statusParamStringSlice}},
-	statusRelationshipsCypher:    {params: map[string]statusParamKind{"ids": statusParamStringSlice}},
+	StatusRepositoryCountCypher:        {single: true},
+	statusGraphNodeCountCypher:         {single: true},
+	statusGraphRelationshipCountCypher: {single: true},
+	statusCountByStateCypher:           {},
+	statusCandidatePageCypher:          {params: map[string]statusParamKind{"after": statusParamString, "limit": statusParamPageLimit}},
+	statusInstanceEdgeCypher:           {params: map[string]statusParamKind{"ids": statusParamStringSlice}},
+	statusInstancePropertyCypher:       {params: map[string]statusParamKind{"ids": statusParamStringSlice}},
+	statusTwinCypher:                   {params: map[string]statusParamKind{"twin_ids": statusParamStringSlice}},
+	statusRelationshipsCypher:          {params: map[string]statusParamKind{"ids": statusParamStringSlice}},
 }
 
 // checkStatusRequest enforces the status allowlist. It runs before

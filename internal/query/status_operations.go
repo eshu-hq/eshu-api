@@ -118,7 +118,7 @@ func (h *StatusHandler) getOperations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, report, err := loadStatusReportFiltered(r.Context(), h.StatusReader, time.Now(), status.DefaultOptions(), operatorStatusSelection())
+	raw, report, err := loadStatusReportFiltered(r.Context(), h.StatusReader, time.Now(), status.DefaultOptions(), operatorStatusSelection())
 	if err != nil {
 		writeReadFailure(w, r, err, operationsStatusCapability, operationsStatusReadFailedMessage)
 		return
@@ -163,11 +163,18 @@ func (h *StatusHandler) getOperations(w http.ResponseWriter, r *http.Request) {
 
 	scoped := access.Scoped()
 	ops := status.Operations(report, activity, truncated, limit)
+	payload := operationsToMapWithOffset(ops, offset, scoped, raw.DomainBacklogs)
+	if !scoped {
+		// Domain rows in this payload are the report's DomainLimit-capped
+		// list; the queue totals were reconciled against the complete raw
+		// list (#931), and this flag is what tells the two apart.
+		payload["domain_backlogs_truncated"] = report.DomainBacklogsTruncated
+	}
 	WriteSuccess(
 		w,
 		r,
 		http.StatusOK,
-		operationsToMapWithOffset(ops, offset, scoped),
+		payload,
 		operationsStatusTruth(h.profile(), report.AsOf, scoped),
 	)
 }
@@ -221,7 +228,7 @@ func operationsOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
 // live_activity rows withhold source_key, source_display, and lease_owner.
 // Process-global aggregate sections are omitted because the status snapshot
 // cannot attribute them to the caller's grants.
-func operationsToMapWithOffset(ops status.OperationsReport, offset int, scoped bool) map[string]any {
+func operationsToMapWithOffset(ops status.OperationsReport, offset int, scoped bool, allDomains []status.DomainBacklog) map[string]any {
 	rows := liveActivityRowsToSlice(ops.LiveActivity, ops.AsOf, scoped)
 	result := map[string]any{
 		"version":       buildinfo.AppVersion(),
@@ -250,7 +257,7 @@ func operationsToMapWithOffset(ops status.OperationsReport, offset int, scoped b
 	result["collectors"] = collectorRuntimeStatusesToSlice(ops.Collectors)
 	result["stage_summaries"] = stageSummariesToSlice(ops.StageSummaries)
 	result["domain_backlogs"] = domainBacklogsToSlice(ops.DomainBacklogs, nil)
-	result["queue"] = queueToMap(ops.Queue)
+	result["queue"] = queueToMapWithDomainTotals(ops.Queue, allDomains)
 	return withActiveWorkSource(result, ops.ActiveWorkSource)
 }
 
