@@ -235,6 +235,9 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 	if truncated {
 		rows = rows[:limit]
 	}
+	if !noRead {
+		envelope.Freshness = listFreshness(rows)
+	}
 	body := map[string]any{"resources": rows, "count": len(rows), "limit": limit, "truncated": truncated}
 	var nextArgs map[string]any
 	if truncated && len(rows) > 0 {
@@ -340,6 +343,30 @@ func (h *Handler) summarizeResources(w http.ResponseWriter, r *http.Request) {
 		resp["pagination"] = pageMeta
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, envelope)
+}
+
+// listFreshness reports the newest observation the returned rows carry,
+// mirroring summaryFreshness (#941). A read that matched no live objects has
+// no evidence to call fresh; rows whose ObservedAt are all zero keep the
+// default fresh state without an invented observed_at.
+func listFreshness(rows []ResourceRow) querycontract.TruthFreshness {
+	if len(rows) == 0 {
+		return querycontract.TruthFreshness{
+			State:  querycontract.FreshnessUnavailable,
+			Detail: "no live kubernetes objects matched the filter",
+		}
+	}
+	var newest time.Time
+	for _, row := range rows {
+		if row.ObservedAt.After(newest) {
+			newest = row.ObservedAt
+		}
+	}
+	freshness := querycontract.TruthFreshness{State: querycontract.FreshnessFresh}
+	if !newest.IsZero() {
+		freshness.ObservedAt = newest.UTC().Format(time.RFC3339)
+	}
+	return freshness
 }
 
 // summaryFreshness reports the newest observation the counted rows carry.
