@@ -79,6 +79,8 @@ func (r *stubRows) Scan(dest ...any) error {
 			*d = row[i].(string)
 		case *bool:
 			*d = row[i].(bool)
+		case *int64:
+			*d = row[i].(int64)
 		case *sql.NullInt64:
 			*d = row[i].(sql.NullInt64)
 		case *array.StringArray:
@@ -159,7 +161,9 @@ func TestCursorRoundTripAndPaginationSQL(t *testing.T) {
 			},
 		},
 	}
-	recorder := &recordingQueryer{rows: rows}
+	// A provider filter runs the density probe first; a dense count keeps
+	// the ordered keyset walk this test pins.
+	recorder := &sequencedQueryer{results: []sequencedResult{probeCount(providerSparseThreshold + 1), {rows: rows}}}
 	reader := NewReader(recorder)
 
 	page, err := reader.ReadDNSRecords(context.Background(), Filter{
@@ -186,10 +190,10 @@ func TestCursorRoundTripAndPaginationSQL(t *testing.T) {
 	if decoded.RecordUID != "dns:1" || decoded.NormalizedRecordName != "api.example.com" {
 		t.Fatalf("unexpected decoded cursor: %+v", decoded)
 	}
-	if len(recorder.queries) != 1 {
-		t.Fatalf("expected 1 SQL query, got %d", len(recorder.queries))
+	if len(recorder.queries) != 2 {
+		t.Fatalf("expected probe + page SQL queries, got %d", len(recorder.queries))
 	}
-	sqlText := recorder.queries[0]
+	sqlText := recorder.queries[1]
 	for _, want := range []string{
 		"FROM ingestion_scopes s",
 		"INNER JOIN scope_generations g",
@@ -315,7 +319,9 @@ func TestStoreNormalizesUnfingerprintedTargetsPreservesFingerprintsAndChecksAzur
 	azureFilterSQL, azureFilterArgs, err := BuildReadDNSRecordsSQLForTest(Filter{
 		AllScopes: true, Provider: "azure", AccountID: "Sub-Upper-Case", Limit: 10,
 	}, nil)
-	if err != nil || azureFilterArgs[0] != "azure" || azureFilterArgs[1] != "sub-upper-case" {
+	// Provider is an inlined enum literal (eshu-hq/eshu-api#929), so the
+	// lower-cased subscription is the first bound argument.
+	if err != nil || !strings.Contains(azureFilterSQL, "AND r.provider = 'azure'") || azureFilterArgs[0] != "sub-upper-case" {
 		t.Fatalf("azure AccountID filter = (%v, %v, %s)", azureFilterArgs, err, azureFilterSQL)
 	}
 	anyProvSQL, anyProvArgs, err := BuildReadDNSRecordsSQLForTest(Filter{

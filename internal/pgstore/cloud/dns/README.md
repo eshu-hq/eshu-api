@@ -17,6 +17,9 @@ multi-cloud DNS records (`dns_records_current`, migrations `448_dns_records_curr
 - `LoadActiveAccountResources` requires `graph_projection_phase_state` `canonical_nodes_committed` for `<provider>_resource_materialization:<scope_id>` so Postgres never persists a `target_cloud_resource_uid` for an uncommitted Neo4j node.
 - Un-fingerprinted hostname targets normalize case and trailing dots consistently while fingerprinted GCP/Azure HMAC payloads remain untouched.
 - Only non-empty caller filter predicates are appended to the SQL `WHERE` clause so planner index selection remains sharp; single-scope grants emit scalar `r.scope_id = $1` equality so PostgreSQL scans `dns_records_current_scope_keyset_idx` in keyset order without sorting.
+- Provider-filtered reads (eshu-hq/eshu-api#929) first run a density probe bounded by `LIMIT 10001` over the provider-leading prefix (`provider`, `account_id`, `record_type`) (`clouddns.read_dns_records.provider_probe`). At most 10,000 matching rows selects the sparse shape (`provider_sparse`): a `MATERIALIZED` provider subset, then the cursor, active-generation check, `ORDER BY`, and `LIMIT` over it. Otherwise the dense shape (`provider_dense`) keeps the ordered keyset walk. Both shapes inline the provider (closed enum, fixed literal map) and the validated `LIMIT` so plans built for pgx's cached prepared statements see real values (a generic plan otherwise costs `provider = $n` at a third of the table). Both shapes apply identical predicates and ordering, so the probe changes the access path, never the result.
+- Reads without a provider filter issue one statement, byte-identical to the pre-#929 shape (`clouddns.read_dns_records`, bound `LIMIT`).
+- A provider-leading keyset index (`provider, normalized_record_name, record_type, hosted_zone_id, record_uid`) would let one ordered walk serve every provider; it is a core-schema change tracked outside this repository.
 
 ## Verification
 
