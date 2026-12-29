@@ -107,7 +107,6 @@ func run(
 // in the working directory, which `go run` sets to tools/corebootstrap.
 func resolvePinnedModule(ctx context.Context) (resolvedModule, error) {
 	var stdout, stderr bytes.Buffer
-	// #nosec G204 -- test-only bootstrap harness running the go toolchain with fixed module-download arguments.
 	cmd := exec.CommandContext(ctx, "go", "mod", "download", "-json", parentModule)
 	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=readonly")
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

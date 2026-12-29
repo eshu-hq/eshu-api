@@ -7,5 +7,6 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+grep -q 'isolated tools/corebootstrap/go.mod requiring eshu/go is allowed' scripts/check-parity-selftest.sh
 bash scripts/check-parity.sh
 exec bash scripts/check-parity-selftest.sh
