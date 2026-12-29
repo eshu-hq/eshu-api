@@ -264,6 +264,14 @@ none of these fields.
   repository `iac`. A family already listed in `platforms` is dropped
   `infra_families`. A failed, truncated, or unavailable read (no graph on the content-only path, or a store without the port) keeps the page at 200 and
   adds `repository_role_summary_incomplete` to `partial_reasons`.
+- **Role summary budget (#930).** The three reads (workload counts, platforms,
+  entity-type presence) run concurrently, each under its own 3 s budget
+  (`repositoryRoleSummaryLegBudget`), so the slowest leg bounds the stage
+  instead of the sum. A leg that fails or overruns marks the summary
+  incomplete and the other legs keep their data; the OpenAPI response is
+  unchanged. Each leg logs its own `role_summary_workloads`,
+  `role_summary_platforms`, or `role_summary_infra` stage, and a degraded leg
+  logs `repository_query.role_summary_degraded` with a `failure_class`.
 - **Signals.** The `role_summary` and `dependency_cluster_hubs` stages log
   through `startRepositoryQueryStage`; the content read is the
   `postgres.query` span with `db.operation=repository_entity_type_presence`.

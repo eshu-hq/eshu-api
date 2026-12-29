@@ -3,15 +3,6 @@
 
 package advisory
 
-var advisoryEvidenceFactKinds = []string{
-	"vulnerability.cve",
-	"vulnerability.affected_package",
-	"vulnerability.affected_product",
-	"vulnerability.epss_score",
-	"vulnerability.known_exploited",
-	"vulnerability.reference",
-}
-
 // ListEvidenceQuery returns one bounded page of source-only advisory
 // evidence facts. Exported for the staying root evidence tests and the
 // vulnerability snapshot lockstep test, which pin its CTE shape and grant

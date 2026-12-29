@@ -19,6 +19,16 @@ generation was page-capped or partial. The coverage read is grant-scoped
 and bounded; a failed coverage read fails the list request rather than
 presenting the page as complete.
 
+## Posture read budget (#930)
+
+`PostureEnricher.ForService` runs its independent reads (code scanning,
+secret scanning, Dependabot, CVE impact, scanning coverage, package
+dependencies) concurrently, at most three at a time, under one 3 s budget
+(`postureReadBudget`). A leg that fails or overruns is recorded in
+`ReadErrors` in fixed leg order and the other legs keep their data. The
+Dependabot read joins the active scope generation inside its candidate scan,
+so superseded generations are never materialized or ranked.
+
 ## Security Invariant
 
 Secret-scanning responses and service-story summaries are strictly

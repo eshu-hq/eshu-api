@@ -5,7 +5,11 @@ package boundederr
 
 import (
 	"context"
+	"database/sql"
 	"database/sql/driver"
+	"errors"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // conn forwards every driver.Conn call to the pgx connection and bounds the
@@ -174,6 +178,25 @@ func (t *transaction) Commit() error {
 }
 
 // Rollback rolls the transaction back.
+//
+// A rollback that finds the connection or transaction already gone has nothing
+// to undo: the server ends a transaction when its connection closes, which is
+// what a statement canceled by its deadline does (#930). That failure is still
+// bounded for the caller but is not logged, so the original timeout stays the
+// only record of the fault. Every other rollback failure logs once.
 func (t *transaction) Rollback() error {
-	return t.obs.bound(context.Background(), opRollback, "", t.inner.Rollback())
+	err := t.inner.Rollback()
+	if rollbackTargetAlreadyGone(err) {
+		return t.obs.newError(err)
+	}
+	return t.obs.bound(context.Background(), opRollback, "", err)
+}
+
+// rollbackTargetAlreadyGone reports a rollback error that only says the
+// connection or transaction was already closed.
+func rollbackTargetAlreadyGone(err error) bool {
+	return err != nil &&
+		(errors.Is(err, pgconn.ErrConnClosed) ||
+			errors.Is(err, sql.ErrConnDone) ||
+			errors.Is(err, sql.ErrTxDone))
 }

@@ -169,6 +169,25 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	scope := packet.TargetScope{
+		CVEID:         filter.CVEID,
+		AdvisoryID:    filter.AdvisoryID,
+		PackageID:     filter.PackageID,
+		RepositoryID:  filter.RepositoryID,
+		SubjectDigest: filter.SubjectDigest,
+		ImageRef:      filter.ImageRef,
+		Ecosystem:     filter.Ecosystem,
+		WorkloadID:    filter.WorkloadID,
+		ServiceID:     filter.ServiceID,
+		Environment:   filter.Environment,
+		Severity:      filter.Severity,
+		Status:        filter.Status,
+	}
+	// The readiness snapshot needs only the request scope, never the page, so it
+	// starts beside the findings read instead of after the runtime, hydration,
+	// and pagination stages (#930). Leaving early cancels it.
+	pendingReadiness, cancelReadiness := h.startReadinessSnapshot(r, scope, supplyChainImpactFindingsOperation, filter.RepositoryID)
+	defer cancelReadiness()
 	// #7007: stage-level timing for each backing read this route issues, so
 	// an operator can attribute request latency to a specific Postgres query
 	// or graph probe instead of seeing only the route's total duration.
@@ -286,23 +305,7 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	projectedFindings, detailOmissions := detail.ProjectFindingResults(results, detailMode)
-	scope := packet.TargetScope{
-		CVEID:         filter.CVEID,
-		AdvisoryID:    filter.AdvisoryID,
-		PackageID:     filter.PackageID,
-		RepositoryID:  filter.RepositoryID,
-		SubjectDigest: filter.SubjectDigest,
-		ImageRef:      filter.ImageRef,
-		Ecosystem:     filter.Ecosystem,
-		WorkloadID:    filter.WorkloadID,
-		ServiceID:     filter.ServiceID,
-		Environment:   filter.Environment,
-		Severity:      filter.Severity,
-		Status:        filter.Status,
-	}
-	readinessTimer := startSupplyChainQueryStage(r.Context(), h.Logger, supplyChainImpactFindingsOperation, filter.RepositoryID, "readiness_snapshot")
-	snapshot, readinessErr := h.readSupplyChainImpactReadinessSnapshot(r, scope)
-	doneReadinessStage(r.Context(), readinessTimer, readinessErr, len(snapshot.EvidenceSources))
+	snapshot, readinessErr := pendingReadiness.wait()
 	var readiness packet.ReadinessEnvelope
 	if readinessErr != nil {
 		// Readiness lookup failed (transient Postgres error, statement
@@ -458,5 +461,7 @@ func (h *Handler) readSupplyChainImpactReadinessSnapshot(
 	if h.Readiness == nil {
 		return packet.ReadinessSnapshot{}, nil
 	}
-	return h.Readiness.ReadSupplyChainImpactReadiness(r.Context(), impact.ReadinessQuery(scope))
+	ctx, cancel := context.WithTimeout(r.Context(), h.readinessReadBudget())
+	defer cancel()
+	return h.Readiness.ReadSupplyChainImpactReadiness(ctx, impact.ReadinessQuery(scope))
 }

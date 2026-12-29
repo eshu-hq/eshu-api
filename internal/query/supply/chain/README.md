@@ -199,6 +199,15 @@ same rule for its two guarded reads on the list, count, and inventory routes
 `TestRepositorySelectorReadsAnswerRetryable503` and
 `TestRepositorySelectorHandlerOwned500RecordsSpanError`.
 
+## Readiness snapshot budget (#930)
+
+The findings route starts its `readiness_snapshot` read beside the findings
+query (it needs only the request scope) and waits for it before building the
+envelope. Both routes cut a snapshot read at `defaultReadinessReadBudget`
+(6 s); a cut read answers the existing `readiness_unavailable`
+envelope beside the already-read page. The groups of one snapshot run on one
+repeatable-read transaction and cannot be split across connections.
+
 ## Security-alert empty answers
 
 An empty security-alert list, count, or first inventory page reads the
