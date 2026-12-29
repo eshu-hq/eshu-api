@@ -136,7 +136,8 @@ func projectEscalationPolicyRow(r FleetEntityRow) FleetEscalationPolicyRow {
 
 // projectOnCallScheduleRow projects one schedule row into its sanitized
 // response shape, extracting only allowlisted fields from metadata_summary.
-func projectOnCallScheduleRow(r FleetEntityRow) FleetOnCallScheduleRow {
+// now is the read-time clock used to drop expired shifts from current_on_calls.
+func projectOnCallScheduleRow(r FleetEntityRow, now time.Time) FleetOnCallScheduleRow {
 	policyIDs := metadataStringSlice(r.MetadataSummary, "escalation_policy_ids")
 	if len(policyIDs) == 0 && r.EscalationPolicyID != "" {
 		policyIDs = []string{r.EscalationPolicyID}
@@ -149,7 +150,7 @@ func projectOnCallScheduleRow(r FleetEntityRow) FleetOnCallScheduleRow {
 		Description:         r.Description,
 		TimeZone:            metadataString(r.MetadataSummary, "time_zone"),
 		EscalationPolicyIDs: policyIDs,
-		CurrentOnCalls:      projectOnCallResponders(r.MetadataSummary),
+		CurrentOnCalls:      projectOnCallResponders(r.MetadataSummary, now),
 		TeamIDs:             nonNilFleetStrings(r.TeamIDs),
 		TeamNames:           nonNilFleetStrings(r.TeamNames),
 		SanitizedHTMLURL:    r.SanitizedHTMLURL,
@@ -159,7 +160,14 @@ func projectOnCallScheduleRow(r FleetEntityRow) FleetOnCallScheduleRow {
 
 // projectOnCallResponders extracts only allowlisted display/shift fields from
 // metadata_summary["current_on_calls"], dropping any extraneous contact keys.
-func projectOnCallResponders(summary map[string]any) []FleetOnCallResponder {
+//
+// It also normalizes at read time so rows persisted by an older reducer heal
+// without a reprojection (#13513): shifts whose end is strictly before now are
+// not current and are dropped, and shifts that repeat the same responder,
+// escalation level, and window are collapsed to their first occurrence. A
+// shift with no end, or an end that does not parse as RFC 3339, is kept: the
+// read model cannot prove it expired. The result is never nil.
+func projectOnCallResponders(summary map[string]any, now time.Time) []FleetOnCallResponder {
 	raw, ok := summary["current_on_calls"]
 	if !ok || raw == nil {
 		return []FleetOnCallResponder{}
@@ -169,6 +177,7 @@ func projectOnCallResponders(summary map[string]any) []FleetOnCallResponder {
 		return []FleetOnCallResponder{}
 	}
 	out := make([]FleetOnCallResponder, 0, len(items))
+	seen := make(map[onCallShiftKey]struct{}, len(items))
 	for _, item := range items {
 		m, ok := item.(map[string]any)
 		if !ok {
@@ -185,9 +194,57 @@ func projectOnCallResponders(summary map[string]any) []FleetOnCallResponder {
 		if entry.UserID == "" && entry.DisplayName == "" && entry.EscalationLevel == nil && entry.EscalationPolicyID == "" && entry.Start == "" && entry.End == "" {
 			continue
 		}
+		if onCallShiftExpired(entry.End, now) {
+			continue
+		}
+		key := newOnCallShiftKey(entry)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
 		out = append(out, entry)
 	}
 	return out
+}
+
+// onCallShiftKey identifies one responder shift for de-duplication. The
+// escalation policy is deliberately not part of the key: PagerDuty reports a
+// schedule once per escalation policy that routes to it, so the same person on
+// the same level and window arrives as several rows that differ only by policy.
+type onCallShiftKey struct {
+	userID      string
+	displayName string
+	level       int
+	hasLevel    bool
+	start       string
+	end         string
+}
+
+func newOnCallShiftKey(e FleetOnCallResponder) onCallShiftKey {
+	key := onCallShiftKey{
+		userID:      e.UserID,
+		displayName: e.DisplayName,
+		start:       e.Start,
+		end:         e.End,
+	}
+	if e.EscalationLevel != nil {
+		key.level = *e.EscalationLevel
+		key.hasLevel = true
+	}
+	return key
+}
+
+// onCallShiftExpired reports whether end parses as an RFC 3339 timestamp that
+// is strictly before now. A shift ending exactly at now is still current.
+func onCallShiftExpired(end string, now time.Time) bool {
+	if end == "" {
+		return false
+	}
+	endAt, err := time.Parse(time.RFC3339Nano, end)
+	if err != nil {
+		return false
+	}
+	return endAt.Before(now)
 }
 
 func metadataString(m map[string]any, key string) string {

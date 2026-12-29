@@ -42,6 +42,16 @@ const (
 type FleetHandler struct {
 	Store   FleetStore
 	Profile querycontract.QueryProfile
+	// Now is the read-time clock used to drop expired on-call shifts. Nil
+	// means time.Now; tests inject a fixed clock.
+	Now func() time.Time
+}
+
+func (h *FleetHandler) now() time.Time {
+	if h == nil || h.Now == nil {
+		return time.Now().UTC()
+	}
+	return h.Now().UTC()
 }
 
 // Mount registers the four fleet incident and PagerDuty read-model routes on mux.
@@ -258,9 +268,10 @@ func (h *FleetHandler) getOnCallSchedule(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
+	now := h.now()
 	schedules := make([]FleetOnCallScheduleRow, 0, len(rows))
 	for _, row := range rows {
-		schedules = append(schedules, projectOnCallScheduleRow(row))
+		schedules = append(schedules, projectOnCallScheduleRow(row, now))
 	}
 	body := map[string]any{
 		"schedules":  schedules,

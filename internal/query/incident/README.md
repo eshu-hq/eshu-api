@@ -34,6 +34,18 @@ qualifications, and the destuttered file names changed. The capability row
 moved from the root contract matrix to `capabilities.go` with identical
 ceilings, following the service-leaf precedent.
 
+## On-call responder normalization
+
+`GET /api/v0/incidents/oncall` and the `FleetEnricher` normalize
+`current_on_calls` at read time, so rows persisted by an older reducer heal
+without a reprojection (#13513). A shift whose `end` is strictly before the
+read clock is dropped; shifts repeating the same user, escalation level, and
+`start`/`end` window collapse to the first occurrence (escalation policy is
+not part of the key, because PagerDuty reports a schedule once per policy that
+routes to it). A shift with no `end`, or an `end` that is not RFC 3339, is
+kept because it cannot be proven expired. `FleetHandler.Now` and
+`FleetEnricher.Now` inject the clock; nil means `time.Now`.
+
 ## Failed reads
 
 A failed read on `GET /api/v0/incidents/{incident_id}/context` answers a

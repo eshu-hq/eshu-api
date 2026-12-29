@@ -209,7 +209,7 @@ func buildCloudResourceNeo4jSummaryQuery(groupBy string, filter cloudResourceLis
 		params["resource_type"] = filter.ResourceType
 	}
 	if filter.Region != "" {
-		predicates = append(predicates, "n.region = $region")
+		predicates = append(predicates, "toLower(trim(n.region)) = toLower(trim($region))")
 		params["region"] = filter.Region
 	}
 	if filter.AccountID != "" {
@@ -248,7 +248,7 @@ func cloudResourceNeo4jSummaryGroupExpr(groupBy string) string {
 	case "service_kind":
 		return "CASE WHEN n.service_kind IS NOT NULL AND trim(n.service_kind) <> '' THEN trim(n.service_kind) ELSE 'unknown' END"
 	case "region":
-		return "CASE WHEN n.region IS NOT NULL AND trim(n.region) <> '' THEN trim(n.region) ELSE 'unknown' END"
+		return "CASE WHEN n.region IS NOT NULL AND trim(n.region) <> '' THEN toLower(trim(n.region)) ELSE 'unknown' END"
 	default:
 		return "CASE WHEN n.resource_type IS NOT NULL AND trim(n.resource_type) <> '' THEN trim(n.resource_type) ELSE 'unknown' END"
 	}

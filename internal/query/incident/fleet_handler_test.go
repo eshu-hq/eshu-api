@@ -207,7 +207,10 @@ func TestFleetHandlerPagerDutyServicesPoliciesAndRedactedOnCall(t *testing.T) {
 				ObservedAt: obs,
 			}},
 		}
-		w, body := serveFleet(t, &FleetHandler{Store: store}, "/api/v0/incidents/oncall?schedule_id=PSCH1", nil)
+		// Pin the clock inside the 2026-12-10..2026-12-17 shift so the fixture
+		// stays "current" regardless of wall time.
+		pinned := func() time.Time { return time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC) }
+		w, body := serveFleet(t, &FleetHandler{Store: store, Now: pinned}, "/api/v0/incidents/oncall?schedule_id=PSCH1", nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
 		}
