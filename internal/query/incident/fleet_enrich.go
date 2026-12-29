@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
@@ -78,6 +79,16 @@ func newFleetEnrichmentSection(status FleetEnrichmentStatus) FleetEnrichmentSect
 type FleetEnricher struct {
 	Store FleetStore
 	Graph querycontract.GraphQuery
+	// Now is the read-time clock used to drop expired on-call shifts. Nil
+	// means time.Now; tests inject a fixed clock.
+	Now func() time.Time
+}
+
+func (e FleetEnricher) now() time.Time {
+	if e.Now == nil {
+		return time.Now().UTC()
+	}
+	return e.Now().UTC()
 }
 
 // NewFleetEnricher builds a FleetEnricher over the Postgres fleet read store
@@ -353,6 +364,7 @@ func (e FleetEnricher) lookupBoundSchedules(
 	seen := make(map[string]struct{})
 	out := make([]FleetOnCallScheduleRow, 0)
 	truncated := false
+	now := e.now()
 
 	appendRows := func(rows []FleetEntityRow) {
 		if len(rows) > FleetEnrichmentMaxItems {
@@ -369,7 +381,7 @@ func (e FleetEnricher) lookupBoundSchedules(
 				return
 			}
 			seen[key] = struct{}{}
-			out = append(out, projectOnCallScheduleRow(row))
+			out = append(out, projectOnCallScheduleRow(row, now))
 		}
 	}
 

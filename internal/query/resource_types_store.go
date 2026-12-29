@@ -156,7 +156,7 @@ func buildCloudResourceTypeSummaryQuery(
 		conditions = append(conditions, "owner.winning_row->>'service_kind' = "+bind(filter.ServiceKind))
 	}
 	if filter.Region != "" {
-		conditions = append(conditions, "owner.winning_row->>'region' = "+bind(filter.Region))
+		conditions = append(conditions, cloudResourceRegionMatchPredicate(bind(filter.Region)))
 	}
 	if filter.AccountID != "" {
 		conditions = append(conditions, "owner.winning_row->>'account_id' = "+bind(filter.AccountID))

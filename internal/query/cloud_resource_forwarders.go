@@ -154,6 +154,18 @@ func (s *PostgresCloudResourceListStore) listCloudResourceIdentitiesByOriginPage
 	return identities, false, nil
 }
 
+// cloudResourceRegionKeyExpr is the canonical region key of the owner row:
+// trimmed and lowercased, so persisted "US", "us", and " us " are one value.
+// Summary buckets and owner-row region filters derive from it so non-empty
+// region buckets and the filters that select them agree (#13513).
+const cloudResourceRegionKeyExpr = "LOWER(BTRIM(owner.winning_row->>'region'))"
+
+// cloudResourceRegionMatchPredicate returns the case-insensitive owner-row
+// region predicate for a bound placeholder such as "$3".
+func cloudResourceRegionMatchPredicate(placeholder string) string {
+	return cloudResourceRegionKeyExpr + " = LOWER(BTRIM(" + placeholder + "::text))"
+}
+
 func cloudResourceSummaryGroupExpr(groupBy, effectiveOriginExpr string) string {
 	switch groupBy {
 	case "provider":
@@ -163,7 +175,7 @@ func cloudResourceSummaryGroupExpr(groupBy, effectiveOriginExpr string) string {
 	case "service_kind":
 		return "COALESCE(NULLIF(BTRIM(owner.winning_row->>'service_kind'), ''), 'unknown')"
 	case "region":
-		return "COALESCE(NULLIF(BTRIM(owner.winning_row->>'region'), ''), 'unknown')"
+		return "COALESCE(NULLIF(" + cloudResourceRegionKeyExpr + ", ''), 'unknown')"
 	case "management_origin":
 		if effectiveOriginExpr != "" {
 			return effectiveOriginExpr

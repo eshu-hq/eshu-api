@@ -281,7 +281,7 @@ func buildCloudResourceTypesNeo4jQuery(filter cloudResourceListFilter) (string, 
 		params["service_kind"] = filter.ServiceKind
 	}
 	if filter.Region != "" {
-		predicates = append(predicates, "n.region = $region")
+		predicates = append(predicates, "toLower(trim(n.region)) = toLower(trim($region))")
 		params["region"] = filter.Region
 	}
 	if filter.AccountID != "" {

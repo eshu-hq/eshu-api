@@ -383,7 +383,7 @@ func buildCloudResourceIdentityListQueryWithMatches(filter CloudResourceListPage
 		conditions = append(conditions, "owner.winning_row->>'resource_type' = "+bind(filter.ResourceType))
 	}
 	if filter.Region != "" {
-		conditions = append(conditions, "owner.winning_row->>'region' = "+bind(filter.Region))
+		conditions = append(conditions, cloudResourceRegionMatchPredicate(bind(filter.Region)))
 	}
 	if filter.AccountID != "" {
 		conditions = append(conditions, "owner.winning_row->>'account_id' = "+bind(filter.AccountID))

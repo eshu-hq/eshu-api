@@ -362,6 +362,14 @@ func TestCloudPopulatedDifferentialParity(t *testing.T) {
 			[]string{`"count":1`, "cr:aws:ec2:i-001"},
 		},
 		{
+			"resources region case-insensitive match", http.MethodGet, "/api/v0/cloud/resources?region=US-EAST-1", "", "",
+			[]string{`"count":2`, "cr:aws:ec2:i-001", "cr:aws:s3:logs-bucket"},
+		},
+		{
+			"resources region non-matching filter", http.MethodGet, "/api/v0/cloud/resources?region=eu-west-1", "", "",
+			[]string{`"count":0`},
+		},
+		{
 			"ssm populated plain", http.MethodGet, "/api/v0/cloud/ssm-host-inventory", "", "",
 			[]string{"i-0aaa1111", "i-0bbb2222", `"openssl"`, `"Amazon Linux"`, `"Ubuntu"`, `"status":"successful"`},
 		},
