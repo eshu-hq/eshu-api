@@ -5,6 +5,7 @@ package kubernetes
 
 import (
 	"context"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -60,7 +61,11 @@ func requireNoSeqScan(t *testing.T, name string, plan []string) {
 // runs for an all-scopes caller and a scoped caller (grant redaction in the
 // projection must not change the plan).
 func TestLiveObjectReadPlansAvoidSeqScans(t *testing.T) {
-	p := openPlanDB(t)
+	dsn := os.Getenv("ESHU_TEST_PG_DSN")
+	if dsn == "" {
+		t.Skip("ESHU_TEST_PG_DSN not set; the PG 18 plan proof needs a disposable Postgres")
+	}
+	p := openPlanDB(t, dsn)
 	all := ResourceGrant{AllScopes: true}
 	scoped := ResourceGrant{
 		AllowedScopeIDs:      []string{scopeID(0), scopeID(1)},
@@ -186,7 +191,11 @@ func (p *planDB) pageAll(t *testing.T, match ResourceMatch, grant ResourceGrant)
 // outside the caller's grant exactly as ResourceGrant.allowsID decides, never
 // reads the legacy column, and still pages the repo_id list completely.
 func TestLiveObjectReadsRedactOwnersByGrant(t *testing.T) {
-	p := openPlanDB(t)
+	dsn := os.Getenv("ESHU_TEST_PG_DSN")
+	if dsn == "" {
+		t.Skip("ESHU_TEST_PG_DSN not set; the redaction proof needs a disposable Postgres")
+	}
+	p := openPlanDB(t, dsn)
 	ctx := context.Background()
 	// Poison the legacy column: a read that touched it would surface repo-legacy.
 	if _, err := p.pool.Exec(ctx, "UPDATE kubernetes_live_objects_current SET owning_repo_id = 'repo-legacy' WHERE object_id < 'obj-000200'"); err != nil {

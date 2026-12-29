@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"fmt"
 	"net/url"
-	"os"
 	"testing"
 	"time"
 
@@ -161,21 +160,18 @@ type planDB struct {
 	store PostgresLiveObjectStore
 }
 
-// openPlanDB creates a scratch database on the ESHU_TEST_PG_DSN server, loads
-// the fixture, runs ANALYZE, and returns the production store over a
-// database/sql handle on the same pgx driver production uses. It skips when no
-// server is configured, like every live test in this module.
-func openPlanDB(t *testing.T) *planDB {
+// openPlanDB creates a scratch database on the server dsn names, loads the
+// fixture, runs ANALYZE, and returns the production store over a database/sql
+// handle on the same pgx driver production uses. Each calling Test function
+// reads the live DSN env itself (the CI live lane lists proofs by that
+// reference) and skips when it is unset.
+func openPlanDB(t *testing.T, dsn string) *planDB {
 	t.Helper()
-	dsn := os.Getenv("ESHU_TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("ESHU_TEST_PG_DSN not set; the PG 18 plan proof needs a disposable Postgres")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	t.Cleanup(cancel)
 	base, err := url.Parse(dsn)
 	if err != nil {
-		t.Fatalf("parse ESHU_TEST_PG_DSN: %v", err)
+		t.Fatalf("parse fixture DSN: %v", err)
 	}
 	server, err := pgx.Connect(ctx, dsn)
 	if err != nil {

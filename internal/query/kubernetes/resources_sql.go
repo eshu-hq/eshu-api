@@ -159,10 +159,9 @@ func scanBody(preds []string, limit string) string {
 }
 
 // keyedBody renders the fence body of a keys-driven read: one indexed probe
-// of the objects table per key (the primary key or object_idx; a LATERAL
-// subquery with LIMIT 1, which
-// the planner cannot flatten into a hash join), then the ordered, bounded
-// sort of the probed rows. Without it the planner prefers hashing the whole
+// of the objects table per key (the primary key or object_idx), written as a
+// LATERAL subquery with LIMIT 1 that the planner cannot flatten into a hash
+// join, then the ordered, bounded sort of the probed rows. Without it the planner prefers hashing the whole
 // objects table once the key set reaches a few hundred rows, which makes the
 // read cost the table size instead of the key count. The primary key is
 // unique, so LIMIT 1 drops nothing. preds filter inside the probe, so the
