@@ -188,6 +188,9 @@ type dialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
 
 // defaultLookup resolves through the process resolver.
 func defaultLookup(ctx context.Context, host string) ([]netip.Addr, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
 	if err != nil {
 		return nil, err
