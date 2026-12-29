@@ -57,6 +57,12 @@ func TestListResourcesFreshnessEmptyReadIsUnavailable(t *testing.T) {
 	_, body = serve(t, &Handler{LiveObjects: store}, "/api/v0/kubernetes/resources?limit=5",
 		&auth.AuthContext{Mode: auth.AuthModeScoped, TenantID: "t"})
 	fresh = body["truth"].(map[string]any)["freshness"].(map[string]any)
+	if fresh["state"] != "fresh" {
+		t.Fatalf("no-read freshness state = %v, want fresh (untouched)", fresh)
+	}
+	if _, ok := fresh["detail"]; ok {
+		t.Fatalf("no-read freshness carries detail: %v", fresh)
+	}
 	if _, ok := fresh["observed_at"]; ok {
 		t.Fatalf("no-read freshness carries observed_at: %v", fresh)
 	}
