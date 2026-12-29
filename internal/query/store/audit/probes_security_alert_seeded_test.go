@@ -109,6 +109,47 @@ func TestSecurityAlertSeededProbeReachesTheCollectionStateReads(t *testing.T) {
 	}
 }
 
+// TestSecurityAlertAggregateProbesRunActiveGenerationFirstSQL pins the #928
+// query shape on the wire: both aggregate routes must send the
+// active-generation-first statement (active_generations resolved before the
+// fact_records lateral probe, no materialized historical candidate_facts,
+// no current_fact.payload read-back), so a future edit that restores the
+// full-history scan fails here as well as in the alerts package tests.
+func TestSecurityAlertAggregateProbesRunActiveGenerationFirstSQL(t *testing.T) {
+	for _, drive := range securityAlertSeededRoutes {
+		if drive.variant == "cve" {
+			continue // the list route keeps its own query shape
+		}
+		recorder := securityAlertSeededRecorder()
+		serve(context.Background(), wiredSupplyChainHandler(recorder, &audit.GraphRecorder{}, false), drive.target, "")
+		var aggregateSQL string
+		for _, statement := range recorder.Statements() {
+			if strings.Contains(statement.SQL, "reducer_security_alert_reconciliation") {
+				aggregateSQL = statement.SQL
+				break
+			}
+		}
+		if aggregateSQL == "" {
+			t.Errorf("%s (%s): the probe never ran the reconciliation aggregate read", drive.capability, drive.variant)
+			continue
+		}
+		activeIdx := strings.Index(aggregateSQL, "active_generations AS MATERIALIZED")
+		factScanIdx := strings.Index(aggregateSQL, "FROM fact_records AS fact")
+		if activeIdx < 0 || factScanIdx < 0 || activeIdx > factScanIdx {
+			t.Errorf("%s (%s): aggregate SQL must resolve active generations before scanning fact_records:\n%s", drive.capability, drive.variant, aggregateSQL)
+		}
+		if !strings.Contains(aggregateSQL, "JOIN LATERAL (") ||
+			!strings.Contains(aggregateSQL, "fact.scope_id = active.scope_id") ||
+			!strings.Contains(aggregateSQL, "fact.generation_id = active.generation_id") {
+			t.Errorf("%s (%s): aggregate SQL must probe fact_records per active generation:\n%s", drive.capability, drive.variant, aggregateSQL)
+		}
+		if strings.Contains(aggregateSQL, "candidate_facts AS MATERIALIZED") ||
+			strings.Contains(aggregateSQL, "current_fact.payload") {
+			t.Errorf("%s (%s): aggregate SQL must not materialize historical candidates or carry full payloads (#928):\n%s", drive.capability, drive.variant, aggregateSQL)
+		}
+	}
+}
+
 // TestSecurityAlertCollectionStateStoresAreDeclared is the RED/GREEN pair for
 // read_table:security_alert_unread_repositories,
 // read_table:security_alert_target_read_states and

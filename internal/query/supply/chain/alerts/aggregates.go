@@ -257,15 +257,15 @@ func inventoryGroupExpression(
 ) (string, error) {
 	switch dimension {
 	case supplychain.SecurityAlertReconciliationInventoryByStatus:
-		return "COALESCE(NULLIF(current_fact.payload->>'reconciliation_status', ''), 'unknown')", nil
+		return "COALESCE(NULLIF(current_fact.reconciliation_status, ''), 'unknown')", nil
 	case supplychain.SecurityAlertReconciliationInventoryByProvider:
-		return "COALESCE(NULLIF(current_fact.payload->>'provider', ''), 'unknown')", nil
+		return "COALESCE(NULLIF(current_fact.provider, ''), 'unknown')", nil
 	case supplychain.SecurityAlertReconciliationInventoryByProviderState:
-		return "COALESCE(NULLIF(current_fact.payload->>'provider_state', ''), 'unknown')", nil
+		return "COALESCE(NULLIF(current_fact.provider_state, ''), 'unknown')", nil
 	case supplychain.SecurityAlertReconciliationInventoryByRepository:
-		return "COALESCE(NULLIF(current_fact.payload->>'repository_id', ''), 'unknown')", nil
+		return "COALESCE(NULLIF(current_fact.repository_id, ''), 'unknown')", nil
 	case supplychain.SecurityAlertReconciliationInventoryByPackage:
-		return "COALESCE(NULLIF(current_fact.payload->>'package_id', ''), 'unknown')", nil
+		return "COALESCE(NULLIF(current_fact.package_id, ''), 'unknown')", nil
 	default:
 		return "", fmt.Errorf("unsupported security alert reconciliation inventory dimension: %q", dimension)
 	}
