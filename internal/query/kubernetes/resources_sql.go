@@ -172,18 +172,24 @@ func keyedBody(preds []string, limit string) string {
 		whereClause(probe) + "\nLIMIT 1\n) AS obj\n" + qualifiedBrowseOrder("obj") + "\nLIMIT " + limit
 }
 
-// liveRowsQuery renders the shared two-stage live object read: the fenced src
-// CTE reads at most limit rows from the objects table in browse order, then
-// the final select joins the ownership table to those rows only, one
-// primary-key probe per row (a LATERAL subquery with LIMIT 1 again, so the
-// planner cannot hash the whole ownership table for a 201-row page), and
-// re-applies browse order. ctes holds the leading keys CTE when body reads it.
-func liveRowsQuery(ctes []string, src, body, owner string) string {
-	with := append(append([]string{}, ctes...), src+" AS MATERIALIZED (\n"+body+"\n)")
-	return "WITH " + strings.Join(with, ",\n") + "\nSELECT " + outerLiveObjectColumns(src, owner) +
-		"\nFROM " + src + "\nLEFT JOIN LATERAL (\nSELECT o.owning_repo_id FROM " + liveOwnershipTable +
-		" AS o\nWHERE o.cluster_id = " + src + ".cluster_id AND o.object_id = " + src + ".object_id\nLIMIT 1\n) AS own ON true\n" +
-		qualifiedBrowseOrder(src)
+// liveRowsQuery renders the shared two-stage live object read: the fenced
+// page or bound CTE reads at most limit rows from the objects table in browse
+// order, then the final select joins the ownership table to those rows only,
+// one primary-key probe per row (a LATERAL subquery with LIMIT 1 again, so
+// the planner cannot hash the whole ownership table for a 201-row page), and
+// re-applies browse order.
+func livePagedRowsQuery(body, owner string) string {
+	return "WITH page AS MATERIALIZED (\n" + body + "\n)\nSELECT " + outerLiveObjectColumns("page", owner) +
+		"\nFROM page\nLEFT JOIN LATERAL (\nSELECT o.owning_repo_id FROM " + liveOwnershipTable +
+		" AS o\nWHERE o.cluster_id = page.cluster_id AND o.object_id = page.object_id\nLIMIT 1\n) AS own ON true\n" +
+		qualifiedBrowseOrder("page")
+}
+
+func liveBoundRowsQuery(keysCTE, body, owner string) string {
+	return "WITH " + keysCTE + ",\nbound AS MATERIALIZED (\n" + body + "\n)\nSELECT " + outerLiveObjectColumns("bound", owner) +
+		"\nFROM bound\nLEFT JOIN LATERAL (\nSELECT o.owning_repo_id FROM " + liveOwnershipTable +
+		" AS o\nWHERE o.cluster_id = bound.cluster_id AND o.object_id = bound.object_id\nLIMIT 1\n) AS own ON true\n" +
+		qualifiedBrowseOrder("bound")
 }
 
 // matchPredicates returns one fixed, parameter-bound fragment per set filter.
@@ -272,11 +278,11 @@ func BuildListResourcesQuery(f ResourceFilter) (string, []any, error) {
 	}
 	if f.Match.RepoID == "" {
 		limit := args.add(f.Limit)
-		return liveRowsQuery(nil, "page", scanBody(preds, limit), owningRepoProjection(f.Grant, args)), args.values, nil
+		return livePagedRowsQuery(scanBody(preds, limit), owningRepoProjection(f.Grant, args)), args.values, nil
 	}
 	keys := repoKeysCTE(f.Match, args)
 	limit := args.add(f.Limit)
-	return liveRowsQuery([]string{keys}, "bound", keyedBody(preds, limit), owningRepoProjection(f.Grant, args)), args.values, nil
+	return liveBoundRowsQuery(keys, keyedBody(preds, limit), owningRepoProjection(f.Grant, args)), args.values, nil
 }
 
 // summaryGroupColumn maps the closed group_by vocabulary to its column. The
@@ -371,9 +377,9 @@ func BuildLookupLiveObjectsQuery(l LiveObjectLookup) (string, []any, error) {
 	}
 	if l.ObjectID != "" {
 		limit := args.add(l.Limit)
-		return liveRowsQuery(nil, "page", scanBody(preds, limit), owningRepoProjection(l.Grant, args)), args.values, nil
+		return livePagedRowsQuery(scanBody(preds, limit), owningRepoProjection(l.Grant, args)), args.values, nil
 	}
 	keys := lookupKeysCTE(l.Keys, args)
 	limit := args.add(l.Limit)
-	return liveRowsQuery([]string{keys}, "bound", keyedBody(preds, limit), owningRepoProjection(l.Grant, args)), args.values, nil
+	return liveBoundRowsQuery(keys, keyedBody(preds, limit), owningRepoProjection(l.Grant, args)), args.values, nil
 }
