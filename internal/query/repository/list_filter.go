@@ -6,7 +6,6 @@ package repository
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"math"
 	"net/http"
 	"sort"
@@ -340,93 +339,6 @@ type repositoryRoleSummary struct {
 	platforms      map[string][]string
 	entityTypes    map[string][]string
 	incomplete     bool
-}
-
-// loadRepositoryRoleSummary reads the role signals for the page's repository
-// ids: workload counts and platforms from the graph, infrastructure entity
-// types from the content store. Each read degrades to incomplete instead of
-// failing the page, which stays an otherwise-complete answer.
-func loadRepositoryRoleSummary(
-	ctx context.Context,
-	logger *slog.Logger,
-	graph querycontract.GraphQuery,
-	content querycontract.ContentStore,
-	access querycontract.RepositoryAccessFilter,
-	repos []map[string]any,
-) repositoryRoleSummary {
-	summary := repositoryRoleSummary{
-		workloadCounts: map[string]int{},
-		platforms:      map[string][]string{},
-		entityTypes:    map[string][]string{},
-	}
-	ids := make([]string, 0, len(repos))
-	for _, repo := range repos {
-		if id := querycontract.StringVal(repo, "id"); id != "" {
-			ids = append(ids, id)
-		}
-	}
-	if len(ids) == 0 {
-		return summary
-	}
-	timer := startRepositoryQueryStage(ctx, logger, "repository_list", "", "role_summary")
-	graphErr := queryRepositoryRoleGraphSummary(ctx, graph, access, ids, &summary)
-	var typesErr error
-	store, ok := content.(RepositoryEntityTypePresenceStore)
-	if ok {
-		summary.entityTypes, typesErr = store.RepositoryEntityTypePresence(ctx, ids, InfrastructureEntityTypes)
-	}
-	if !ok || typesErr != nil {
-		summary.incomplete = true
-	}
-	if !ok || typesErr != nil || summary.entityTypes == nil {
-		summary.entityTypes = map[string][]string{}
-	}
-	if graphErr != nil {
-		summary.incomplete = true
-	}
-	timer.Done(ctx,
-		slog.Int("repo_count", len(ids)),
-		slog.Bool("graph_available", graph != nil),
-		slog.Bool("graph_error", graphErr != nil),
-		slog.Bool("infra_store_available", ok),
-		slog.Bool("infra_error", typesErr != nil),
-		slog.Bool("incomplete", summary.incomplete),
-	)
-	return summary
-}
-
-// queryRepositoryRoleGraphSummary fills workload counts and platforms. A nil
-// graph (content-only path) or a truncated platform read marks the summary
-// incomplete; a read error is returned.
-func queryRepositoryRoleGraphSummary(ctx context.Context, graph querycontract.GraphQuery, access querycontract.RepositoryAccessFilter, ids []string, summary *repositoryRoleSummary) error {
-	if graph == nil {
-		summary.incomplete = true
-		return nil
-	}
-	rows, err := graph.Run(ctx, repositoryRoleWorkloadCountCypher(access), access.GraphParams(map[string]any{"repo_ids": ids}))
-	if err != nil {
-		return fmt.Errorf("repository role workload counts: %w", err)
-	}
-	for _, row := range rows {
-		if id := querycontract.StringVal(row, "repo_id"); id != "" {
-			summary.workloadCounts[id] = querycontract.IntVal(row, "workload_count")
-		}
-	}
-	limit := len(ids) * repositoryRolePlatformsPerRepo
-	rows, err = graph.Run(ctx, repositoryRolePlatformCypher(access), access.GraphParams(map[string]any{"repo_ids": ids, "limit": limit + 1}))
-	if err != nil {
-		return fmt.Errorf("repository role platforms: %w", err)
-	}
-	if len(rows) > limit {
-		rows, summary.incomplete = rows[:limit], true
-	}
-	for _, row := range rows {
-		id, platform := querycontract.StringVal(row, "repo_id"), querycontract.StringVal(row, "platform_type")
-		if id != "" && platform != "" {
-			summary.platforms[id] = append(summary.platforms[id], platform)
-		}
-	}
-	return nil
 }
 
 // applyRepositoryRoleSummary writes workload_count, platforms,

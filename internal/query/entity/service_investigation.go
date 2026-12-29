@@ -47,21 +47,7 @@ func (h *Handler) InvestigateService(w http.ResponseWriter, r *http.Request) {
 		Environment: querycontract.QueryParam(r, "environment"),
 	}, "service_investigation")
 	if err != nil {
-		var ambiguous serviceWorkloadAmbiguousError
-		if errors.As(err, &ambiguous) {
-			writeServiceStoryEnvelopeError(
-				w,
-				r,
-				http.StatusConflict,
-				querycontract.ErrorCodeAmbiguous,
-				ambiguous.Error(),
-				map[string]any{
-					"status":     "ambiguous",
-					"selector":   ambiguous.Selector,
-					"candidates": serviceWorkloadCandidateMaps(ambiguous.Candidates),
-					"truncated":  ambiguous.Truncated,
-				},
-			)
+		if writeServiceWorkloadAmbiguous(w, r, err) {
 			return
 		}
 		var repoAmbiguous selector.AmbiguousError

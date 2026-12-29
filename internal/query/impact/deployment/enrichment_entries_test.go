@@ -23,6 +23,10 @@ func (s stubDeploymentContentStore) ListRepoEntities(_ context.Context, repoID s
 	return s.entities[repoID], s.err
 }
 
+func (s stubDeploymentContentStore) ListRepoEntitiesByTypes(_ context.Context, repoID string, _ []string, _ int) ([]querycontract.EntityContent, error) {
+	return s.entities[repoID], s.err
+}
+
 func TestQueryProvisioningRepositoryCandidates(t *testing.T) {
 	t.Parallel()
 

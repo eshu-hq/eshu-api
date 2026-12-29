@@ -6,6 +6,8 @@ package readmodel
 import (
 	"context"
 	"fmt"
+	"sync"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
@@ -120,9 +122,33 @@ func (s PostureSection) HasData() bool {
 		s.Status == postureStatusReadFailed
 }
 
+// Posture read budget (eshu-hq/eshu-api#930). The posture legs are independent
+// Postgres reads; run back to back they made the service story's
+// supply_chain_posture stage the sum of every leg (9.7s observed). They now run
+// concurrently, at most postureLegConcurrency at once so one story cannot
+// take more than that many of the shared read pool's connections, all inside
+// one postureReadBudget deadline. A leg that overruns the deadline is recorded
+// in ReadErrors and the section keeps whatever the other legs found: the
+// story degrades honestly instead of stalling or dropping the section.
+const (
+	postureReadBudget     = 3 * time.Second
+	postureLegConcurrency = 3
+)
+
+// postureLeg is one independent posture read. It writes only its own field of
+// the section, so legs never write the same memory concurrently.
+type postureLeg struct {
+	name string
+	run  func(ctx context.Context) error
+}
+
 // ForService gathers bounded supply-chain & security posture summaries for one
 // service (identified by repoID and optional workloadID) under grant.
 func (e PostureEnricher) ForService(ctx context.Context, repoID, workloadID string, grant Grant) (PostureSection, error) {
+	return e.forServiceWithBudget(ctx, repoID, workloadID, grant, postureReadBudget)
+}
+
+func (e PostureEnricher) forServiceWithBudget(ctx context.Context, repoID, workloadID string, grant Grant, budget time.Duration) (PostureSection, error) {
 	sec := PostureSection{
 		Status:         postureStatusEmpty,
 		SecretScanning: SecretScanningPostureSummary{MetadataOnly: true},
@@ -130,36 +156,43 @@ func (e PostureEnricher) ForService(ctx context.Context, repoID, workloadID stri
 	if !e.Enabled() || grant.Empty() || (repoID == "" && workloadID == "") {
 		return sec, nil
 	}
+
+	var legs []postureLeg
+	if repoID != "" {
+		legs = append(legs,
+			postureLeg{"code_scanning_alerts", func(c context.Context) error {
+				return e.loadCodeScanningSummary(c, repoID, grant, &sec.CodeScanning)
+			}},
+			postureLeg{"secret_scanning_alerts", func(c context.Context) error {
+				return e.loadSecretScanningSummary(c, repoID, grant, &sec.SecretScanning)
+			}},
+			postureLeg{"dependabot_alerts", func(c context.Context) error {
+				return e.loadDependabotSummary(c, repoID, grant, &sec.Dependabot)
+			}},
+			postureLeg{"cve_impact", func(c context.Context) error {
+				return e.loadCVEImpactSummary(c, repoID, grant, &sec.CVEImpact)
+			}},
+			// The coverage leg writes only the two CoverageIncomplete flags,
+			// distinct memory from every field the summary legs above write.
+			postureLeg{"scanning_alert_coverage", func(c context.Context) error {
+				return e.loadScanningCoverage(c, repoID, grant, &sec)
+			}},
+		)
+	}
+	legs = append(legs, postureLeg{"package_dependencies", func(c context.Context) error {
+		return e.loadPackageSummary(c, repoID, workloadID, grant, &sec.PackageSummary)
+	}})
+
+	errs := runPostureLegs(ctx, legs, budget)
 	var firstErr error
-	recordErr := func(name string, err error) {
+	for i, err := range errs {
 		if err == nil {
-			return
+			continue
 		}
 		if firstErr == nil {
 			firstErr = err
 		}
-		sec.ReadErrors = append(sec.ReadErrors, name)
-	}
-
-	if repoID != "" {
-		if err := e.loadCodeScanningSummary(ctx, repoID, grant, &sec.CodeScanning); err != nil {
-			recordErr("code_scanning_alerts", err)
-		}
-		if err := e.loadSecretScanningSummary(ctx, repoID, grant, &sec.SecretScanning); err != nil {
-			recordErr("secret_scanning_alerts", err)
-		}
-		if err := e.loadDependabotSummary(ctx, repoID, grant, &sec.Dependabot); err != nil {
-			recordErr("dependabot_alerts", err)
-		}
-		if err := e.loadCVEImpactSummary(ctx, repoID, grant, &sec.CVEImpact); err != nil {
-			recordErr("cve_impact", err)
-		}
-		if err := e.loadScanningCoverage(ctx, repoID, grant, &sec); err != nil {
-			recordErr("scanning_alert_coverage", err)
-		}
-	}
-	if err := e.loadPackageSummary(ctx, repoID, workloadID, grant, &sec.PackageSummary); err != nil {
-		recordErr("package_dependencies", err)
+		sec.ReadErrors = append(sec.ReadErrors, legs[i].name)
 	}
 
 	switch {
@@ -171,6 +204,34 @@ func (e PostureEnricher) ForService(ctx context.Context, repoID, workloadID stri
 		sec.Status = postureStatusEmpty
 	}
 	return sec, firstErr
+}
+
+// runPostureLegs runs the legs concurrently under one deadline and returns
+// each leg's error at its own index, so the caller reports failures in leg
+// order regardless of completion order. A leg still waiting for a slot when
+// the deadline passes fails with the context error without issuing a query.
+func runPostureLegs(ctx context.Context, legs []postureLeg, budget time.Duration) []error {
+	ctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	errs := make([]error, len(legs))
+	slots := make(chan struct{}, postureLegConcurrency)
+	var wg sync.WaitGroup
+	for i := range legs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			case <-ctx.Done():
+				errs[i] = fmt.Errorf("%s: %w", legs[i].name, ctx.Err())
+				return
+			}
+			errs[i] = legs[i].run(ctx)
+		}()
+	}
+	wg.Wait()
+	return errs
 }
 
 func (s PostureSection) hasAnySignal() bool {

@@ -200,12 +200,14 @@ func LoadProvisioningSourceChainsFromCandidates(
 		return nil, nil
 	}
 
+	entitiesByCandidate, err := readProvisioningChainEntities(ctx, content, candidates)
+	if err != nil {
+		return nil, err
+	}
+
 	chains := make([]map[string]any, 0, len(candidates))
-	for _, candidate := range candidates {
-		entities, err := content.ListRepoEntities(ctx, candidate.RepoID, querycontract.RepositorySemanticEntityLimit)
-		if err != nil {
-			return nil, fmt.Errorf("list provisioning entities for %q: %w", candidate.RepoID, err)
-		}
+	for i, candidate := range candidates {
+		entities := entitiesByCandidate[i]
 		evidence := collectProvisioningChainEvidence(entities)
 		entry := map[string]any{
 			"repository":         candidate.RepoName,

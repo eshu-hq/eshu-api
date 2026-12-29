@@ -109,6 +109,80 @@ func (h *Handler) lookupWorkloadRows(
 	return admitted, denied, nil
 }
 
+// grantedAmbiguity walks the admitted candidates after the one the lookup
+// chose and returns the typed disambiguation error when more than one of them
+// passes the same grant decision firstGrantedWorkload applies, or nil when the
+// chosen workload is the only one the caller may see. Walking the rest only
+// when the name matched several admitted rows keeps the single-match path at
+// zero extra reads; the walk stops past ServiceWorkloadCandidateLimit
+// confirmed candidates, which is all the 409 can list (#930). A candidate the
+// scoped DEFINES re-check rejects is skipped, so backend drift between the
+// name read and the re-check never turns a single granted workload into a
+// conflict, and an ungranted workload is never listed or counted.
+func (h *Handler) grantedAmbiguity(
+	ctx context.Context,
+	access querycontract.RepositoryAccessFilter,
+	selector string,
+	candidates []map[string]any,
+	chosen map[string]any,
+	operation string,
+) error {
+	chosenID := querycontract.StringVal(chosen, "id")
+	rest := make([]map[string]any, 0, len(candidates))
+	seenChosen := false
+	for _, candidate := range candidates {
+		if !seenChosen {
+			seenChosen = querycontract.StringVal(candidate, "id") == chosenID
+			continue
+		}
+		rest = append(rest, candidate)
+	}
+	confirmed := []map[string]any{chosen}
+	for len(rest) > 0 && len(confirmed) <= ServiceWorkloadCandidateLimit {
+		next, _, _, _, err := h.firstGrantedWorkload(ctx, access, rest, operation)
+		if err != nil {
+			return err
+		}
+		if next == nil {
+			break
+		}
+		confirmed = append(confirmed, next)
+		nextID := querycontract.StringVal(next, "id")
+		for i, candidate := range rest {
+			if querycontract.StringVal(candidate, "id") == nextID {
+				rest = rest[i+1:]
+				break
+			}
+		}
+	}
+	if len(confirmed) < 2 {
+		return nil
+	}
+	truncated := len(confirmed) > ServiceWorkloadCandidateLimit
+	if truncated {
+		confirmed = confirmed[:ServiceWorkloadCandidateLimit]
+	}
+	out := make([]ServiceWorkloadCandidate, 0, len(confirmed))
+	for _, row := range confirmed {
+		out = append(out, ServiceWorkloadCandidate{
+			ID:         querycontract.StringVal(row, "id"),
+			Name:       querycontract.StringVal(row, "name"),
+			Kind:       querycontract.StringVal(row, "kind"),
+			RepoID:     querycontract.StringVal(row, "repo_id"),
+			MatchBasis: "workload_name",
+		})
+	}
+	if err := h.hydrateServiceWorkloadCandidateRepoNames(ctx, out); err != nil && h.Logger != nil {
+		// A failed hydration still yields a correct 409, so it logs at Warn
+		// rather than replacing the conflict with a 500.
+		h.Logger.WarnContext(ctx, "service context ambiguity candidate repository names unavailable",
+			slog.String("reason", "candidate_repo_name_hydration_failed"),
+			slog.String("error", err.Error()),
+		)
+	}
+	return serviceWorkloadAmbiguousError{Selector: selector, Candidates: out, Truncated: truncated}
+}
+
 // firstGrantedWorkload walks candidates (lowest id first) and returns the
 // first one whose repository grant holds: its own repo_id is granted, or
 // FetchWorkloadRepositoryForAccess resolves a granted DEFINES repository for

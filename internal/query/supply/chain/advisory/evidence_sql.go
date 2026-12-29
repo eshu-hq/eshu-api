@@ -16,7 +16,7 @@ var advisoryEvidenceFactKinds = []string{
 // evidence facts. Exported for the staying root evidence tests and the
 // vulnerability snapshot lockstep test, which pin its CTE shape and grant
 // predicate placement.
-const ListEvidenceQuery = `
+var ListEvidenceQuery = `
 WITH explicit_lookup_ids AS MATERIALIZED (
     SELECT DISTINCT TRIM(value) AS value
     FROM unnest($2::text[]) AS input(value)
@@ -44,7 +44,7 @@ scope_active_generations AS MATERIALIZED (
      AND generation.generation_id = scope.active_generation_id
     WHERE generation.status = 'active'
 ),
-` + advisoryGHSANewestCopyCTE + `repo_probe AS MATERIALIZED (
+repo_probe AS MATERIALIZED (
     SELECT fact.fact_id,
         fact.payload,
         fact.scope_id,
@@ -180,6 +180,7 @@ seed_candidates AS MATERIALIZED (
             )
               AND fact.fact_kind = ANY($1::text[])
               AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
+            OFFSET 0
         ) AS leg ON TRUE
         UNION ALL
         SELECT leg.fact_id, leg.scope_id, leg.generation_id, leg.fact_kind, leg.source_confidence, leg.observed_at, leg.payload, leg.schema_version
@@ -205,6 +206,7 @@ seed_candidates AS MATERIALIZED (
             )
               AND fact.fact_kind = ANY($1::text[])
               AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
+            OFFSET 0
         ) AS leg ON TRUE
         UNION ALL
         SELECT leg.fact_id, leg.scope_id, leg.generation_id, leg.fact_kind, leg.source_confidence, leg.observed_at, leg.payload, leg.schema_version
@@ -230,6 +232,7 @@ seed_candidates AS MATERIALIZED (
             )
               AND fact.fact_kind = ANY($1::text[])
               AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
+            OFFSET 0
         ) AS leg ON TRUE
         UNION ALL
         SELECT leg.fact_id, leg.scope_id, leg.generation_id, leg.fact_kind, leg.source_confidence, leg.observed_at, leg.payload, leg.schema_version
@@ -256,6 +259,7 @@ seed_candidates AS MATERIALIZED (
               )
               AND fact.fact_kind = ANY($1::text[])
               AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
+            OFFSET 0
         ) AS leg ON TRUE
         UNION ALL
         SELECT leg.fact_id, leg.scope_id, leg.generation_id, leg.fact_kind, leg.source_confidence, leg.observed_at, leg.payload, leg.schema_version
@@ -282,16 +286,17 @@ seed_candidates AS MATERIALIZED (
               )
               AND fact.fact_kind = ANY($1::text[])
               AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
+            OFFSET 0
         ) AS leg ON TRUE
 ` + advisoryEvidenceSeedPackageFiveKindLegs + `
     ) AS candidate
     ORDER BY candidate.fact_id
 ),
-seed AS (
+` + ghsaScopedNewestCopyCTE("ghsa_seed_newest_copy", "seed_candidates") + `seed AS (
     SELECT fact.fact_id, fact.scope_id, fact.generation_id, fact.fact_kind, fact.source_confidence, fact.observed_at, fact.payload
     FROM seed_candidates AS fact
     -- Newest GHSA copy (#10464): superseded window copies leave the group.
-    WHERE ` + advisoryGHSACopyKeepPredicate + `
+    WHERE ` + ghsaCopyKeepPredicateOver("ghsa_seed_newest_copy") + `
     ORDER BY COALESCE(
         NULLIF(fact.payload->>'cve_id', ''),
         NULLIF(fact.payload->>'advisory_id', ''),
@@ -363,6 +368,7 @@ matched_candidates AS MATERIALIZED (
               AND fact.fact_kind = ANY($1::text[])
               AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
               AND ($4 = '' OR LOWER(fact.payload->>'source') = $4)
+            OFFSET 0
         ) AS leg ON TRUE
         UNION ALL
         SELECT leg.fact_id, leg.scope_id, leg.generation_id, leg.fact_kind, leg.source_confidence, leg.observed_at, leg.payload, leg.schema_version
@@ -391,6 +397,7 @@ matched_candidates AS MATERIALIZED (
               AND fact.fact_kind = ANY($1::text[])
               AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
               AND ($4 = '' OR LOWER(fact.payload->>'source') = $4)
+            OFFSET 0
         ) AS leg ON TRUE
         UNION ALL
         SELECT leg.fact_id, leg.scope_id, leg.generation_id, leg.fact_kind, leg.source_confidence, leg.observed_at, leg.payload, leg.schema_version
@@ -419,6 +426,7 @@ matched_candidates AS MATERIALIZED (
               AND fact.fact_kind = ANY($1::text[])
               AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
               AND ($4 = '' OR LOWER(fact.payload->>'source') = $4)
+            OFFSET 0
         ) AS leg ON TRUE
         UNION ALL
         SELECT leg.fact_id, leg.scope_id, leg.generation_id, leg.fact_kind, leg.source_confidence, leg.observed_at, leg.payload, leg.schema_version
@@ -446,6 +454,7 @@ matched_candidates AS MATERIALIZED (
               AND fact.fact_kind = ANY($1::text[])
               AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
               AND ($4 = '' OR LOWER(fact.payload->>'source') = $4)
+            OFFSET 0
         ) AS leg ON TRUE
         UNION ALL
         SELECT leg.fact_id, leg.scope_id, leg.generation_id, leg.fact_kind, leg.source_confidence, leg.observed_at, leg.payload, leg.schema_version
@@ -473,16 +482,17 @@ matched_candidates AS MATERIALIZED (
               AND fact.fact_kind = ANY($1::text[])
               AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
               AND ($4 = '' OR LOWER(fact.payload->>'source') = $4)
+            OFFSET 0
         ) AS leg ON TRUE
 ` + advisoryEvidenceMatchedPackageFiveKindLegs + `
     ) AS candidate
     ORDER BY candidate.fact_id
 ),
-matched_facts AS (
+` + ghsaScopedNewestCopyCTE("ghsa_matched_newest_copy", "matched_candidates") + `matched_facts AS (
     SELECT fact.fact_id, fact.fact_kind, fact.source_confidence, fact.observed_at, fact.schema_version, fact.payload
     FROM matched_candidates AS fact
     -- Newest GHSA copy (#10464): superseded window copies leave the group.
-    WHERE ` + advisoryGHSACopyKeepPredicate + `
+    WHERE ` + ghsaCopyKeepPredicateOver("ghsa_matched_newest_copy") + `
     ORDER BY COALESCE(
         NULLIF(fact.payload->>'cve_id', ''),
         NULLIF(fact.payload->>'advisory_id', ''),

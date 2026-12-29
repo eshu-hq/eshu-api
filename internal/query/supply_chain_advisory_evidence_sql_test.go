@@ -127,8 +127,17 @@ func TestAdvisoryEvidenceQueryProbesLookupValueFirstWithoutScopeFanout(t *testin
 	// without it the planner flattens the membership test into a
 	// scope-outer semi-join and reintroduces one probe per active scope
 	// (~1476) on every leg. All fourteen legs must carry it.
-	if got := strings.Count(listAdvisoryEvidenceQuery, "OFFSET 0"); got != 14 {
-		t.Fatalf("advisory evidence query has %d OFFSET 0 guards, want 14 (one per leg):\n%s", got, listAdvisoryEvidenceQuery)
+	//
+	// #930 adds two more families of guards, each pinning a correlated probe
+	// the planner otherwise rewrites into a corpus-wide scan: the fourteen
+	// lateral legs themselves (the planner prices an expression on a partial
+	// index at the default selectivity, so left to itself it hashes the whole
+	// vulnerability fact set against the lookup values), and the scoped GHSA
+	// newest-copy election (three lateral legs plus the winner_has_package
+	// probe, once for the seed stage and once for the matched stage).
+	const activeGenerationGuards, lateralLegGuards, scopedElectionGuards = 14, 14, 8
+	if got, want := strings.Count(listAdvisoryEvidenceQuery, "OFFSET 0"), activeGenerationGuards+lateralLegGuards+scopedElectionGuards; got != want {
+		t.Fatalf("advisory evidence query has %d OFFSET 0 guards, want %d (14 active-generation EXISTS + 14 lateral legs + 8 scoped-election):\n%s", got, want, listAdvisoryEvidenceQuery)
 	}
 }
 

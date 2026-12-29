@@ -3,7 +3,13 @@
 
 package entity
 
-import legacyworkload "github.com/eshu-hq/eshu-api/internal/graph/legacy/workload"
+import (
+	"errors"
+	"net/http"
+
+	legacyworkload "github.com/eshu-hq/eshu-api/internal/graph/legacy/workload"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+)
 
 // ServiceWorkloadCandidate is one service-workload candidate row. Exported as the result element of QueryServiceWorkloadCandidates; see #6060.
 type ServiceWorkloadCandidate struct {
@@ -56,4 +62,29 @@ func serviceWorkloadCandidateMap(candidate ServiceWorkloadCandidate) map[string]
 		row["legacy_id"] = true
 	}
 	return row
+}
+
+// writeServiceWorkloadAmbiguous writes the 409 disambiguation response for a
+// serviceWorkloadAmbiguousError and reports whether it did. GET
+// /services/{name}/story, /investigations/services/{name}, and
+// /services/{name}/context share it so one bare name answers one payload.
+func writeServiceWorkloadAmbiguous(w http.ResponseWriter, r *http.Request, err error) bool {
+	var ambiguous serviceWorkloadAmbiguousError
+	if !errors.As(err, &ambiguous) {
+		return false
+	}
+	writeServiceStoryEnvelopeError(
+		w,
+		r,
+		http.StatusConflict,
+		querycontract.ErrorCodeAmbiguous,
+		ambiguous.Error(),
+		map[string]any{
+			"status":     "ambiguous",
+			"selector":   ambiguous.Selector,
+			"candidates": serviceWorkloadCandidateMaps(ambiguous.Candidates),
+			"truncated":  ambiguous.Truncated,
+		},
+	)
+	return true
 }
