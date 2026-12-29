@@ -41,8 +41,15 @@ func (r *Reader) ReadDNSRecords(ctx context.Context, filter Filter) (Page, error
 		return Page{}, fmt.Errorf("clouddns: read database is required")
 	}
 
-	query, args := buildReadDNSRecordsSQL(normalized, cursor)
-	queryCtx := db.WithQuerySummary(ctx, "clouddns.read_dns_records")
+	plan := readPlanUnfiltered
+	if normalized.Provider != "" {
+		plan, err = r.chooseProviderPlan(ctx, normalized)
+		if err != nil {
+			return Page{}, err
+		}
+	}
+	query, args := buildReadDNSRecordsSQLForPlan(normalized, cursor, plan)
+	queryCtx := db.WithQuerySummary(ctx, plan.summary())
 	rows, err := r.DB.QueryContext(queryCtx, query, args...)
 	if err != nil {
 		return Page{}, fmt.Errorf("read dns_records_current: %w", err)
@@ -189,19 +196,9 @@ func uniqueNonEmpty(values ...string) []string {
 	return out
 }
 
-func buildReadDNSRecordsSQL(filter Filter, cursor *Cursor) (string, []any) {
-	var b strings.Builder
-	args := make([]any, 0, 14)
-	addArg := func(v any) string {
-		args = append(args, v)
-		return fmt.Sprintf("$%d", len(args))
-	}
-
-	// OFFSET 0 keeps active-generation verification as a per-candidate correlated
-	// semi-join probe instead of letting PostgreSQL flatten (s JOIN g) into a
-	// HashAggregate outer loop that scans dns_records_current_pkey across all
-	// scopes on filtered or keyset-paginated reads.
-	b.WriteString(`SELECT
+// dnsRecordColumns is the projected column list shared by the page read and
+// the sparse plan's MATERIALIZED provider subset.
+const dnsRecordColumns = `
     r.record_uid,
     r.provider,
     r.scope_id,
@@ -221,9 +218,57 @@ func buildReadDNSRecordsSQL(filter Filter, cursor *Cursor) (string, []any) {
     r.zone_cloud_resource_uid,
     r.is_fingerprinted,
     r.owning_repo_id,
-    r.updated_at
-FROM dns_records_current r
-WHERE EXISTS (
+    r.updated_at`
+
+// buildReadDNSRecordsSQL builds the page read without a density probe: the
+// pre-#929 shape without a provider, the dense provider shape with one.
+func buildReadDNSRecordsSQL(filter Filter, cursor *Cursor) (string, []any) {
+	plan := readPlanUnfiltered
+	if _, ok := providerSQLLiteral(filter.Provider); ok {
+		plan = readPlanProviderDense
+	}
+	return buildReadDNSRecordsSQLForPlan(filter, cursor, plan)
+}
+
+// buildReadDNSRecordsSQLForPlan builds the page read for plan. Every plan
+// applies the same predicates, keyset cursor, and ORDER BY; plans differ only
+// in access path (see read_provider.go). A provider plan whose provider has
+// no fixed literal falls back to the bound-parameter shape.
+func buildReadDNSRecordsSQLForPlan(filter Filter, cursor *Cursor, plan readPlan) (string, []any) {
+	var b strings.Builder
+	args := make([]any, 0, 14)
+	addArg := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+
+	providerLiteral, literal := "", false
+	if plan != readPlanUnfiltered {
+		providerLiteral, literal = providerSQLLiteral(filter.Provider)
+	}
+	sparse := plan == readPlanProviderSparse && literal
+	source := "dns_records_current"
+	if sparse {
+		// The provider subset is bounded by the density probe and shares its
+		// predicates; the cursor stays outside so PostgreSQL never BitmapAnds
+		// the provider index with the keyset index's row-compare range.
+		b.WriteString("WITH provider_rows AS MATERIALIZED (\n    SELECT")
+		b.WriteString(strings.ReplaceAll(dnsRecordColumns, "\n    ", "\n        "))
+		b.WriteString("\n    FROM dns_records_current r\n    WHERE r.provider = ")
+		b.WriteString(providerLiteral)
+		writeProviderPrefixPredicates(&b, filter, addArg, "\n      AND ")
+		b.WriteString("\n)\n")
+		source = "provider_rows"
+	}
+
+	// OFFSET 0 keeps active-generation verification as a per-candidate correlated
+	// semi-join probe instead of letting PostgreSQL flatten (s JOIN g) into a
+	// HashAggregate outer loop that scans dns_records_current_pkey across all
+	// scopes on filtered or keyset-paginated reads.
+	b.WriteString("SELECT")
+	b.WriteString(dnsRecordColumns)
+	b.WriteString("\nFROM " + source + " r\n")
+	b.WriteString(`WHERE EXISTS (
     SELECT 1
     FROM ingestion_scopes s
     INNER JOIN scope_generations g
@@ -257,11 +302,16 @@ WHERE EXISTS (
 		}
 	}
 
-	if filter.Provider != "" {
+	switch {
+	case sparse:
+		// provider, account_id, and record_type are applied inside the CTE.
+	case literal:
+		fmt.Fprintf(&b, "\n  AND r.provider = %s", providerLiteral)
+	case filter.Provider != "":
 		p := addArg(filter.Provider)
 		fmt.Fprintf(&b, "\n  AND r.provider = %s", p)
 	}
-	if filter.AccountID != "" {
+	if filter.AccountID != "" && !sparse {
 		p := addArg(filter.AccountID)
 		if filter.Provider != "" {
 			fmt.Fprintf(&b, "\n  AND r.account_id = %s", p)
@@ -283,7 +333,7 @@ WHERE EXISTS (
 		normP := addArg(NormalizeDNSName(filter.RecordName))
 		fmt.Fprintf(&b, "\n  AND (r.normalized_record_name = %s OR r.record_name = %s)", normP, rawP)
 	}
-	if filter.RecordType != "" {
+	if filter.RecordType != "" && !sparse {
 		p := addArg(filter.RecordType)
 		fmt.Fprintf(&b, "\n  AND r.record_type = %s", p)
 	}
@@ -318,7 +368,12 @@ WHERE EXISTS (
 		)
 	}
 
-	limitP := addArg(filter.Limit + 1)
+	// Provider plans inline the validated LIMIT so a generic plan costs the
+	// page, not 10% of the table (which also triggers JIT compilation).
+	limitP := fmt.Sprintf("%d", filter.Limit+1)
+	if !literal {
+		limitP = addArg(filter.Limit + 1)
+	}
 	fmt.Fprintf(
 		&b,
 		"\nORDER BY r.normalized_record_name ASC, r.record_type ASC, r.hosted_zone_id ASC, r.record_uid ASC\nLIMIT %s",

@@ -138,6 +138,7 @@
   "GET /api/v0/security/compute-posture": "read",
   "GET /api/v0/security/compute-posture/summary": "read",
   "GET /api/v0/security/cve/{cve_id}/correlation": "read",
+  "GET /api/v0/security/edge/cloudflare": "read",
   "GET /api/v0/security/findings": "read",
   "GET /api/v0/security/findings/coverage": "read",
   "GET /api/v0/security/findings/summary": "read",

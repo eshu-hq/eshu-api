@@ -47,6 +47,7 @@ const (
 	replatformingRogueResourcesPath = "/api/v0/replatforming/rogue-resources"
 	securityNetworkGroupsPath       = "/api/v0/security/network/security-groups"
 	securityRemediationResources    = "/api/v0/security/remediation/resources"
+	securityEdgeCloudflarePath      = "/api/v0/security/edge/cloudflare"
 
 	cloudResourceTypesPath         = "/api/v0/cloud/resource-types"
 	cloudResourceRelationshipsPath = "/api/v0/cloud/resources/{id}/relationships"
@@ -79,9 +80,14 @@ var v0922ReplatformingPostureRoutes = []v0914ReadRoute{
 	{Method: http.MethodGet, Path: replatformingRogueResourcesPath, Family: "iac"},
 }
 
+// v0922SecurityPostureRoutes are the graph-only security posture reads
+// served by the impact lane. GET /api/v0/security/edge/cloudflare was
+// implemented in internal/query/security but never mounted here, so it
+// fell through to the /api/ catch-all 503 (eshu-hq/eshu-api#929).
 var v0922SecurityPostureRoutes = []v0914ReadRoute{
 	{Method: http.MethodGet, Path: securityNetworkGroupsPath, Family: "security"},
 	{Method: http.MethodGet, Path: securityRemediationResources, Family: "security"},
+	{Method: http.MethodGet, Path: securityEdgeCloudflarePath, Family: "security"},
 }
 
 var v0922PostureReadSpecKeys = []string{
@@ -89,6 +95,7 @@ var v0922PostureReadSpecKeys = []string{
 	replatformingRogueResourcesPath,
 	securityNetworkGroupsPath,
 	securityRemediationResources,
+	securityEdgeCloudflarePath,
 }
 
 var v0924ReadRoutes = []v0914ReadRoute{
