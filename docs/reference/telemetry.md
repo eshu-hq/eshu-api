@@ -72,18 +72,26 @@ listed in
   `installGlobals` whenever a compute lane builds telemetry, even
   when no OTLP endpoint is configured). Its fields are
   `traceparent`, `tracestate`, and `baggage`.
-- The production handler chain is wrapped in `otelhttp` through
-  `eshu-sdk/otel` `WrapHTTPHandler` (outermost middleware in
+- The production handler chain is wrapped in the local HTTP server
+  tracing middleware in `api/otel_http.go` (outermost middleware in
   `api.Server.Handler`, with route tracking captured around the
-  route mux inside the `/api/v1` alias rewrite). Each non-probe
-  request opens a server span whose remote parent is the extracted
-  inbound span context, named `<method> <route pattern>` once the
-  router has matched (for example
-  `POST /api/v0/admin/work-items/query`, for both the `/api/v0/*`
-  and `/api/v1/*` spellings), carrying the same pattern as the
-  `http.route` attribute and `http_route` metric label, and
-  downstream store spans opened from the request context are its
-  children.
+  route mux inside the `/api/v1` alias rewrite). It is a thin local
+  middleware rather than `otelhttp.NewHandler` because upstream
+  `otelhttp` stamps the raw path and query string onto every span.
+  Each non-probe request opens a server span whose remote parent is
+  the extracted inbound span context, named
+  `<method> <route pattern>` once the router has matched (for
+  example `POST /api/v0/admin/work-items/query`, for both the
+  `/api/v0/*` and `/api/v1/*` spellings), and downstream store spans
+  opened from the request context are its children. Server spans
+  and the request-duration metric record only bounded values — the
+  standardized `http.request.method`, `url.scheme`, the same
+  pattern as the `http.route` attribute and `http_route` metric
+  label, and `http.response.status_code` — and never record the raw
+  path, the query string, or any header value (`url.path`,
+  `url.query`, `url.full`, `user_agent.original`,
+  `http.request.header.*`), so no query-string, path-segment,
+  header, or body secret can reach trace or metric storage.
 - `GET`/`HEAD` requests to `/health`, `/healthz`, `/readyz`, and
   `/metrics` (on the cleaned path) are filtered out before any span
   or metric is recorded, so probe and scrape traffic never appears
@@ -107,7 +115,7 @@ When they exist:
 - `GET /metrics` appends the providers' private-registry exposition
   after the hand-rolled series: `target_info`, the `eshu_dp_*`
   instruments, pool gauges, and — after the first instrumented
-  request — the `otelhttp` histogram
+  request — the HTTP server histogram
   `http_server_request_duration_seconds` labeled by
   `http_request_method`, `http_response_status_code`, and the
   bounded `http_route` pattern. Every tail series carries

@@ -5,8 +5,6 @@ package api
 
 import (
 	"net/http"
-
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 // writeError writes a status-coded JSON error in the caller's negotiated
@@ -106,13 +104,13 @@ func (s *Server) routes() *http.ServeMux {
 // Handler returns the production middleware chain over the dispatch
 // routes. Layering is load-bearing and pinned by tests:
 //
-//	otelhttp (outermost: opens the server span on the original path
-//	  and filters the probes out, see otel_http.go) -> deprecation
-//	  (sees the original path, so /api/v1/* never carries deprecation
-//	  headers) -> v1 alias rewrite -> auth gate (sees the rewritten
-//	  /api/v0/* path) -> routes.
+//	HTTP server tracing (outermost: opens the server span on the
+//	  original path and filters the probes out, see otel_http.go)
+//	  -> deprecation (sees the original path, so /api/v1/* never
+//	  carries deprecation headers) -> v1 alias rewrite -> auth gate
+//	  (sees the rewritten /api/v0/* path) -> routes.
 //
-// otelhttp.RouteMiddleware wraps the route mux inside the alias
+// otelHTTPRouteMiddleware wraps the route mux inside the alias
 // rewrite on purpose: the alias clones the request, so a capture
 // outside it would read the pre-rewrite request, whose Pattern the
 // mux never sets — /api/v1/* spans would lose their route name,
@@ -120,5 +118,5 @@ func (s *Server) routes() *http.ServeMux {
 //
 // The sunset date comes from V0SunsetFromEnv at wiring time.
 func (s *Server) Handler(sunset string) http.Handler {
-	return otelHTTPMiddleware(deprecationHeadersMiddleware(v1PrefixAliasMiddleware(otelhttp.RouteMiddleware(s.routes())), sunset))
+	return otelHTTPMiddleware(deprecationHeadersMiddleware(v1PrefixAliasMiddleware(otelHTTPRouteMiddleware(s.routes())), sunset))
 }

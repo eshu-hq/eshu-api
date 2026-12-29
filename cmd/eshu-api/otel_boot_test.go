@@ -177,7 +177,7 @@ func (e *blockingSpanExporter) Shutdown(context.Context) error {
 
 // TestBootMetricsTailHTTPDurationOnlyAfterAPIRequest pins review
 // finding F3 (c) on issue #943 at the production boot: with the OTEL
-// providers installed, the otelhttp histogram appears on GET
+// providers installed, the HTTP server histogram appears on GET
 // /metrics only after an instrumented API request. Probe-only
 // traffic (including the scrape itself) never mints the series, so
 // the flag-off golden prefix stays exact.

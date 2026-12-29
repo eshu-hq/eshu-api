@@ -10,5 +10,5 @@
 //
 // Zero outbound core HTTP relay exists after ADR-0002 Phase P8. Health
 // and readiness probes (/health, /healthz, /readyz) operate purely
-// locally and stay outside the otelhttp server instrumentation.
+// locally and stay outside the HTTP server instrumentation.
 package api

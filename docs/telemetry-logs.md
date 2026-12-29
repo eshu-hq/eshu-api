@@ -11,7 +11,7 @@ One `api request` line per dispatch request at info level with
 `failure`, `duration_ms`, `core_latency_ms`, `retry_after`, and
 `correlation_id`. The line is emitted through the canonical process
 logger on the request context, so it also carries the canonical
-identity fields and — now that the handler chain opens an `otelhttp`
+identity fields and — now that the handler chain opens an HTTP
 server span per request (issue #943) — that span's `trace_id` and
 `span_id`; see the
 [telemetry reference](reference/telemetry.md#canonical-json-logs). `failure` is the closed 503 failure reason
@@ -320,7 +320,7 @@ The credential never appears. The correlation ID is the caller's
 `X-Correlation-ID` (or `X-Request-ID`) when supplied, minted otherwise,
 and the dispatch response echoes it back on the `X-Correlation-ID`
 header; probes never carry it. Trace context (`traceparent`,
-`tracestate`, `baggage`) is extracted by the `otelhttp` server
+`tracestate`, `baggage`) is extracted by the HTTP server
 middleware into the request's server span, whose context downstream
 OTEL spans and the `api request` line inherit (zero outbound core
 relay exists after ADR-0002 Phase P8), and `X-Correlation-ID` is

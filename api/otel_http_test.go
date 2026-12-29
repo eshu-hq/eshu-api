@@ -140,7 +140,7 @@ func TestHandlerOtelHTTPStitchesInboundTrace(t *testing.T) {
 
 // otelHTTPTestProviders installs the SDK tracer and meter providers
 // plus the standard propagator the way the binary boot does, so the
-// otelhttp handler built afterwards records both spans and the
+// HTTP handler built afterwards records both spans and the
 // http.server.request.duration histogram into the returned readers.
 // It touches otel globals, so callers must not run in parallel.
 func otelHTTPTestProviders(t *testing.T) (*tracetest.SpanRecorder, *sdkmetric.ManualReader) {

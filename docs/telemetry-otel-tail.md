@@ -144,7 +144,7 @@ tracer. The boot installs its tracer provider as the global only when
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT` is
 set, and only after the whole flag-on wiring has built. Otherwise the
 global stays a no-op and no span leaves the process. Since issue #943
-the production handler chain opens one `otelhttp` server span per
+the production handler chain opens one HTTP server span per
 non-probe request: the boot also installs the standard W3C
 TraceContext + Baggage propagator as the otel global, inbound
 `traceparent`/`tracestate`/`baggage` headers become the server span's

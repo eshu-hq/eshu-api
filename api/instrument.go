@@ -17,7 +17,7 @@ import (
 // latencies, outcome, and the correlation ID. It logs through
 // InfoContext on the request context, so a canonical trace-correlated
 // handler stamps the line with the trace_id and span_id of the span
-// that served the request (the otelhttp server span, issue #943).
+// that served the request (the HTTP server span, issue #943).
 func (t *Telemetry) logRequest(r *http.Request, family, via, correlationID string, rec *dispatchRecord, status int, duration time.Duration) {
 	if t.logger == nil {
 		return

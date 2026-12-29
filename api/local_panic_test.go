@@ -285,6 +285,8 @@ func TestAllLocalComputeServeFunctionsWrapPanicRecovery(t *testing.T) {
 		"RequireAuth":                     true,
 		"deprecationHeadersMiddleware":    true,
 		"instrumented":                    true,
+		"otelHTTPMiddleware":              true,
+		"otelHTTPRouteMiddleware":         true,
 		"v1PrefixAliasMiddleware":         true,
 		"callLibraryWithPanicContainment": true,
 		"serveContentLibrary":             true,
