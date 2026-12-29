@@ -76,8 +76,8 @@ func TestEcosystemCombinedLive(t *testing.T) {
 		"fn2UID":  "uid:eco-fn2-" + suffix,
 	}
 	statusGraphExec(ctx, t, raw, `
-CREATE (r:Repository {id: $repoID, name: $repoID})
-CREATE (dep:Repository {id: $depID, name: $depID})
+CREATE (r:Repository {id: $repoID, name: $repoID, evidence_source: 'projector/canonical'})
+CREATE (dep:Repository {id: $depID, name: $depID, evidence_source: 'projector/canonical'})
 CREATE (w:Workload {id: $wlID, name: $wlID, repo_id: $repoID})
 CREATE (i:WorkloadInstance {id: $instID, name: $instID, repo_id: $repoID})
 CREATE (p:Platform {id: $platID, name: $platID})
