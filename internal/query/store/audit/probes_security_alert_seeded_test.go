@@ -140,8 +140,9 @@ func TestSecurityAlertAggregateProbesRunActiveGenerationFirstSQL(t *testing.T) {
 		}
 		if !strings.Contains(aggregateSQL, "JOIN LATERAL (") ||
 			!strings.Contains(aggregateSQL, "fact.scope_id = active.scope_id") ||
-			!strings.Contains(aggregateSQL, "fact.generation_id = active.generation_id") {
-			t.Errorf("%s (%s): aggregate SQL must probe fact_records per active generation:\n%s", drive.capability, drive.variant, aggregateSQL)
+			!strings.Contains(aggregateSQL, "fact.generation_id = active.generation_id") ||
+			!strings.Contains(aggregateSQL, "OFFSET 0\n  ) AS fact ON TRUE") {
+			t.Errorf("%s (%s): aggregate SQL must probe fact_records per active generation with an OFFSET 0 fence:\n%s", drive.capability, drive.variant, aggregateSQL)
 		}
 		if strings.Contains(aggregateSQL, "candidate_facts AS MATERIALIZED") ||
 			strings.Contains(aggregateSQL, "current_fact.payload") {

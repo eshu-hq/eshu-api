@@ -177,8 +177,10 @@ func requireSecurityAlertsMatrix(t *testing.T, db *retireLiveDB, reader liveRole
 		t.Errorf("list CVE = %s, want rec-a only (stale generation excluded)", listCVE.Body.String())
 	}
 	countAll := bootScannerIdentical(b.handler, "key", secAlertsBase+"/count", "")
-	if !strings.Contains(countAll.Body.String(), `"total_reconciliations":3`) {
-		t.Errorf("count all = %s, want 3", countAll.Body.String())
+	if !strings.Contains(countAll.Body.String(), `"total_reconciliations":3`) ||
+		!strings.Contains(countAll.Body.String(), `"matched":1`) ||
+		strings.Contains(countAll.Body.String(), `"unmatched"`) {
+		t.Errorf("count all = %s, want total=3, matched=1, and no unmatched winner", countAll.Body.String())
 	}
 	invProvider := bootScannerIdentical(b.handler, "key", secAlertsBase+"/inventory?group_by=provider", "")
 	invState := bootScannerIdentical(b.handler, "key", secAlertsBase+"/inventory?group_by=provider_state", "")

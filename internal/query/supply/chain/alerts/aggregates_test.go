@@ -29,6 +29,7 @@ func TestSecurityAlertReconciliationAggregateQueriesUseCurrentProviderAlertRows(
 				"JOIN LATERAL (",
 				"fact.scope_id = active.scope_id",
 				"fact.generation_id = active.generation_id",
+				"OFFSET 0\n  ) AS fact ON TRUE",
 				"ROW_NUMBER() OVER (",
 				"PARTITION BY",
 				"security_alert_current_rank",

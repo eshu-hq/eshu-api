@@ -7,22 +7,30 @@ package alerts
 //
 // Active generations resolve FIRST (#928): active_generations materializes
 // the narrow (scope_id, active_generation_id) pairs whose generation is
-// status='active', then a LATERAL probe per pair reads fact_records by
-// (scope_id, generation_id, fact_kind) equality -- the probe predicate of
-// fact_records_scope_generation_idx -- so historical generations are never
-// scanned. The previous shape materialized candidate_facts from fact_records
-// across ALL generations (full payload included) before joining the active
-// generation, on the theory that driving from the partial alert expression
-// indexes beat looping scopes; at fleet scale that materialization exceeded
-// the 30s Postgres deadline on the count and inventory routes and stalled
-// the security posture security_alerts leg. The probe extracts only the
-// fields the ranking, filtering, rollup, and inventory stages read; the full
-// payload blob never leaves the probe, so the ranking window sorts narrow
-// rows. Requested repository scope ($1), provider/package/CVE/GHSA filters
-// ($2-$5), and the scoped-token grant set ($8) apply inside the probe,
-// before ranking, so aggregate totals and inventory buckets never include
-// reconciliation rows outside a scoped caller's granted repositories, and
-// the post-rank state/status filters ($6/$7) apply exactly as before.
+// status='active', then an optimization-fenced LATERAL probe (OFFSET 0) per
+// pair reads fact_records by (scope_id, generation_id, fact_kind) equality --
+// the probe predicate of fact_records_scope_generation_idx -- so historical
+// generations are never scanned. The previous shape materialized
+// candidate_facts from fact_records across ALL generations (full payload
+// included) before joining the active generation, on the theory that driving
+// from the partial alert expression indexes beat looping scopes; at fleet
+// scale that materialization exceeded the 30s Postgres deadline on the count
+// and inventory routes and stalled the security posture security_alerts leg.
+// OFFSET 0 prevents Postgres from flattening the lateral subquery into the
+// outer query, keeping the per-generation Nested Loop + Index Scan plan shape
+// stable and keeping the full payload blob out of the WindowAgg sort.
+//
+// Scaling note: this shape executes one index probe per active scope
+// generation, including scopes with zero reconciliation facts. At very large
+// active-scope counts (~40k+ active scopes), prefer a reducer-maintained
+// current-state read model table or narrowing active_generations to scopes
+// proven to emit reducer_security_alert_reconciliation.
+//
+// Requested repository scope ($1), provider/package/CVE/GHSA filters ($2-$5),
+// and the scoped-token grant set ($8) apply inside the probe, before ranking,
+// so aggregate totals and inventory buckets never include reconciliation rows
+// outside a scoped caller's granted repositories, and the post-rank
+// state/status filters ($6/$7) apply exactly as before.
 //
 // All SQL text below is unexported; aggregates_test.go pins the exact text
 // and grant-predicate ordering in-package
@@ -114,6 +122,7 @@ security_alert_current AS (
         OR fact.payload->>'provider_repository_id' = ANY($8::text[])
         OR fact.payload->>'scope_id' = ANY($8::text[])` + shardGrantMatch8 + `
       )
+    OFFSET 0
   ) AS fact ON TRUE
 )
 `
