@@ -31,7 +31,7 @@ const Canary = `password=hunter2 host=pg-primary.canary.internal:5432 relation "
 var canaryTokens = []string{"hunter2", "pg-primary.canary.internal", "canary_secret_table", "MATCH (n)"}
 
 // requestSpanName is the span Serve opens around each request. It stands in
-// for the otelhttp server span the API wraps every route in.
+// for the HTTP server span the API wraps every route in.
 const requestSpanName = "request"
 
 // Kind is the way one case's backend read fails.

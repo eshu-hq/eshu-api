@@ -170,7 +170,8 @@ Public here means "no shared-key check at the outer HTTP gate", not "no
 checks at all". Unconfigured lanes fail closed locally with
 `503 backend_unavailable`.
 
-Outside `/api/*`, `GET /health`, `GET /readyz`, and `GET /metrics` are
+Outside `/api/*`, `GET /health`, `GET /healthz` (an exact alias of
+`/health`), `GET /readyz`, and `GET /metrics` are
 public and answered locally. Point Kubernetes readiness probes at
 `/readyz`, never `/health`.
 

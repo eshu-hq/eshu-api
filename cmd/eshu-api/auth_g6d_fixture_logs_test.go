@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -129,18 +130,16 @@ func TestFixture_AuthG6dRealLibraryLogsCarryNoSecrets(t *testing.T) {
 		{h, g6dTestPath(g6dOIDC), forged},
 		{half, g6dTestPath(g6dOIDC), admin},
 	}
-	// Each request runs inside a recorded server span, the way an
-	// instrumented ingress would start one, so the library's failure
-	// marking (tracing.WriteServerFailure records the cause on the
-	// request span) lands where this test reads it.
-	tracer := otel.Tracer("g6d-fixture-request")
+	// Each request runs inside the HTTP server span opened by
+	// api.Server.Handler (otelHTTPMiddleware), so the library's failure
+	// marking (tracing.WriteServerFailure records the exception event
+	// and bounded error description on the active request span) lands
+	// on the SpanKindServer span where this test reads it.
 	statuses := map[int]bool{}
 	for _, l := range legs {
 		req := g6bCase(l.path, body, l.c).request()
-		ctx, span := tracer.Start(req.Context(), "g6d.fixture.request")
 		rec := httptest.NewRecorder()
-		l.h.ServeHTTP(rec, req.WithContext(ctx))
-		span.End()
+		l.h.ServeHTTP(rec, req)
 		statuses[rec.Code] = true
 	}
 	for _, code := range []int{http.StatusOK, http.StatusBadRequest, http.StatusUnauthorized, http.StatusInternalServerError} {
@@ -167,7 +166,7 @@ func TestFixture_AuthG6dRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	traced := g6bSpanText(ended)
 	marked := 0
 	for _, s := range ended {
-		if s.Name() == "g6d.fixture.request" && (s.Status().Code == codes.Error || len(s.Events()) > 0) {
+		if s.SpanKind() == trace.SpanKindServer && s.Status().Code == codes.Error && s.Status().Description != "" && len(s.Events()) > 0 {
 			marked++
 		}
 	}

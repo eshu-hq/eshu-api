@@ -14,7 +14,7 @@ import (
 // GET /api/v0/openapi.json from the same fragments that mount the
 // routes, so the document cannot drift from the router: every
 // natively mounted API operation has its spec entry, and every spec
-// operation maps to a natively mounted route — modulo the five
+// operation maps to a natively mounted route — modulo the six
 // non-API mounts below, which have no spec entry by design.
 //
 // The mounted set is rebuilt here from the exact tables and route
@@ -32,9 +32,9 @@ import (
 // and an unconfigured core origin, since the document serves with no
 // core fetch.
 //
-// Five mounted spellings stay out of the document by design (the
-// three mux-level non-API mounts (/health, /readyz, /metrics) and the
-// two compiled doc-UI shells (/api/v0/docs, /api/v0/redoc)): probes
+// Six mounted spellings stay out of the document by design (the
+// four mux-level non-API mounts (/health, /healthz, /readyz, /metrics)
+// and the two compiled doc-UI shells (/api/v0/docs, /api/v0/redoc)): probes
 // and doc browsers are not API operations and never gain path keys.
 // The D13 row-7 full-surface lane closed every disclosed API absence,
 // so the document covers the full CUTOVER route surface: every mounted
@@ -56,6 +56,7 @@ import (
 // removes it.
 var specScopeAbsent = map[string]string{
 	"GET /health":       "mux-health probe with a dest-owned shape, never an OpenAPI path (contracts/leafb-native-now.md)",
+	"GET /healthz":      "standard spelling of the mux-health probe, an exact alias of GET /health, never an OpenAPI path (issue #943)",
 	"GET /readyz":       "liveness probe, public and unchanged (docs/skeleton.md)",
 	"GET /metrics":      "Prometheus exposition, public like the probes (docs/telemetry.md)",
 	"GET /api/v0/docs":  "compiled doc-UI shell, never an OpenAPI path (contracts/leafb-native-now.md)",
@@ -73,6 +74,7 @@ func specScopeMounted() []string {
 		mounted[strings.TrimSuffix(pattern, "/")] = true
 	}
 	add("GET /health")
+	add("GET /healthz")
 	add("GET /readyz")
 	add("GET /metrics")
 	add(suppressionRoute)
@@ -354,21 +356,24 @@ func specScopeServed(t *testing.T, origin string) map[string]bool {
 // security-group rules) + 2 v0.9.24 scope-retirements routes (POST and
 // status GET) + 1 v0.9.26 NVD baseline trip close route (POST) + 1
 // Cloudflare edge posture route (eshu-hq/eshu-api#929)) = 341
-// mounted (341 native + 0 explicit relay holds);
-// the by-design exclusion count is 5 (the three mux-level non-API
+// mounted (341 native + 0 explicit relay holds), plus the 2 hosted
+// codegraph routes and the GET /healthz health-probe alias
+// (eshu-hq/eshu-api#943) = 344 mounted;
+// the by-design exclusion count is 6 (the four mux-level non-API
 // mounts plus the two doc-UI shells), so the served operation count
-// reconciles at 336: the full CUTOVER + v0.9.11 + v0.9.12 + v0.9.13 +
-// v0.9.14 + v0.9.18 + v0.9.19 + v0.9.20 Wave 3 + Wave 2-B + Wave 2-D +
+// reconciles at 338 (344 - 6): the full CUTOVER + v0.9.11 + v0.9.12 +
+// v0.9.13 + v0.9.14 + v0.9.18 + v0.9.19 + v0.9.20 Wave 3 + Wave 2-B +
+// Wave 2-D +
 // read-model + v0.9.22 + Goal 5 + posture + security triage +
 // v0.9.24 + v0.9.26 + #929 surface.
 func TestSpecScope_Frozen(t *testing.T) {
 	t.Parallel()
 
-	if got := len(specScopeMounted()); got != 343 {
-		t.Fatalf("mounted operations = %d, want 343 (+ 2 hosted codegraph routes detect-changes & repo-map): move the scope with the owning lane", got)
+	if got := len(specScopeMounted()); got != 344 {
+		t.Fatalf("mounted operations = %d, want 344 (+ 2 hosted codegraph routes detect-changes & repo-map, + GET /healthz alias): move the scope with the owning lane", got)
 	}
-	if got := len(specScopeAbsent); got != 5 {
-		t.Fatalf("non-API exclusions = %d, want 5 (health, readyz, metrics, docs, redoc): each exclusion needs its by-design rationale", got)
+	if got := len(specScopeAbsent); got != 6 {
+		t.Fatalf("non-API exclusions = %d, want 6 (health, healthz, readyz, metrics, docs, redoc): each exclusion needs its by-design rationale", got)
 	}
 }
 

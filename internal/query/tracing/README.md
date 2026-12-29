@@ -60,7 +60,7 @@ refusal.
 request context; they start no span. A server fault adds the standard
 `exception` event and sets the span status to Error with the route's fixed
 message as its description. A client cancel (499) leaves the status unset and
-adds the `eshu.request.client_canceled` event with no attributes. The otelhttp
+adds the `eshu.request.client_canceled` event with no attributes. The HTTP
 server span then also stays unset for 499, and its server request metric
 carries `http.response.status_code=499`, so a dashboard can split client walk-aways from server faults. Neither helper
 logs.

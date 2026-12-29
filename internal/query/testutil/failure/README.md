@@ -87,7 +87,7 @@ neither.
 
 With a `HandlerTracer`, exactly one span must open directly under the test's
 `request` span (`OneHandlerSpan`), and that is the span checked; without one
-the `request` span itself is checked, standing in for the otelhttp server
+the `request` span itself is checked, standing in for the HTTP server
 span. The fault description is checked only when the status is Error, so an
 Unset fault span reports `FaultSpanError` alone.
 

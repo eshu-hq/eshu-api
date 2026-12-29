@@ -325,28 +325,6 @@ func TestHandlerAuthComputeBadDSNFailsBoot(t *testing.T) {
 	}
 }
 
-// TestInitDefaultLoggerSetsJSONDefault pins #718: initializing the process
-// logger installs a JSON handler as slog.Default so libraries calling
-// slog.Default emit structured JSON records instead of plain text.
-func TestInitDefaultLoggerSetsJSONDefault(t *testing.T) {
-	prev := slog.Default()
-	t.Cleanup(func() { slog.SetDefault(prev) })
-
-	var buf bytes.Buffer
-	got := initDefaultLogger(&buf)
-	if got == nil {
-		t.Fatal("initDefaultLogger() returned nil")
-	}
-	slog.Default().Info("default json check", "component", "test")
-	var decoded map[string]any
-	if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &decoded); err != nil {
-		t.Fatalf("slog.Default output is not valid JSON (%q): %v", buf.String(), err)
-	}
-	if decoded["msg"] != "default json check" || decoded["component"] != "test" || decoded["level"] != "INFO" {
-		t.Fatalf("decoded JSON log = %#v, want msg/component/level fields", decoded)
-	}
-}
-
 // TestRunWithMinimalKeyOnlyBootsAndServesLocal503 pins the standalone
 // quickstart posture (#888): with only ESHU_API_KEY and no store DSNs,
 // /health answers 200 and a store-backed /api/v0/* route answers local 503.

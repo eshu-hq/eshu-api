@@ -80,9 +80,14 @@ func (t *telemetry) writeMetrics(w io.Writer) { t.providers.WriteMetrics(w) }
 // providers, when they exist, because the library's store spans use the
 // global tracer and the OIDC session refresh worker registers its
 // counters on the global meter; without the meter install those series
-// would never reach the /metrics registry WriteMetrics serves. SDK
-// errors (a dead collector, a dropped batch) log at WARN.
+// would never reach the /metrics registry WriteMetrics serves. It also
+// installs the standard W3C TraceContext + Baggage global propagator
+// (issue #943), so inbound traceparent headers stitch into the
+// HTTP server spans and outbound calls propagate the same fields
+// even when no tracer provider is configured. SDK errors (a dead
+// collector, a dropped batch) log at WARN.
 func (t *telemetry) installGlobals() {
+	otelsdk.InstallTextMapPropagator()
 	if tp := t.providers.TracerProvider(); tp != nil {
 		otel.SetTracerProvider(tp)
 	}

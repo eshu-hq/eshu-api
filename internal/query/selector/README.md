@@ -64,10 +64,10 @@ through the shared `WriteGraphReadError` contract.
 
 `ResolveForRequestWithAccess` has no logger, so for the 500 it writes on a
 lookup failure it records the error on the span already in the request
-context (the caller's handler span, or the `otelhttp` server span) and sets
+context (the caller's handler span, or the HTTP server span) and sets
 that span's status to Error with the fixed description
 `repository selector lookup failed`. The description never carries the
-selector. When that span is the `otelhttp` server span, `otelhttp` sets Error
+selector. When that span is the HTTP server span, the server middleware sets Error
 again with an empty description once it sees the 5xx, and the SDK keeps the
 later description, so in production the span stays Error and keeps the
 `exception` event but loses the fixed description. A family that owns a logger
