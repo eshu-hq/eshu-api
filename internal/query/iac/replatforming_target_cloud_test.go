@@ -131,7 +131,7 @@ func TestReplatformingRogueExcludesAlreadyOnTarget(t *testing.T) {
 			t.Fatalf("target=%s uids = %v, want %v", tc.target, got, tc.wantUID)
 		}
 		for _, cypher := range g.cyphers[:2] {
-			if !strings.Contains(cypher, "toLower(coalesce(r.source_system, '')) IN $target_providers") {
+			if !strings.Contains(cypher, "toLower(trim(coalesce(r.source_system, ''))) IN $target_providers") {
 				t.Fatalf("target=%s rogue cypher missing already-on-target exclusion:\n%s", tc.target, cypher)
 			}
 		}

@@ -208,7 +208,7 @@ func replatformingRoguePredicates(predicates []string, target portability.Target
 		"NOT "+replatformingCrossplaneManaged,
 	)
 	if providers := replatformingTargetProviders(target); len(providers) > 0 {
-		predicates = append(predicates, "NOT toLower(coalesce(r.source_system, '')) IN $target_providers")
+		predicates = append(predicates, "NOT toLower(trim(coalesce(r.source_system, ''))) IN $target_providers")
 	}
 	return predicates
 }

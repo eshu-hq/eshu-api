@@ -80,7 +80,7 @@ func (h *Handler) getLiveEvidenceBundle(w http.ResponseWriter, r *http.Request) 
 		IncludeCollectorFactEvidence: true,
 		SkipTerraformStateEvidence:   true,
 	}
-	_, report, err := loadStatusReportFiltered(r.Context(), h.StatusReader, time.Now(), status.DefaultOptions(), selection)
+	raw, report, err := loadStatusReportFiltered(r.Context(), h.StatusReader, time.Now(), status.DefaultOptions(), selection)
 	if err != nil {
 		if querycontract.WriteGraphReadError(w, r, err, liveEvidenceBundleCapability) {
 			return
@@ -89,7 +89,7 @@ func (h *Handler) getLiveEvidenceBundle(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	snapshot := liveEvidenceSnapshotFromReport(report, repositoryCountForEvidenceBundle(r, h.Neo4j))
+	snapshot := liveEvidenceSnapshotFromReport(raw, report, repositoryCountForEvidenceBundle(r, h.Neo4j))
 	bundle := evidencebundle.BuildLiveBundle(snapshot, evidencebundle.LiveBundleOptions{
 		CreatedAt: time.Now(),
 	})
@@ -134,7 +134,8 @@ func repositoryCountForEvidenceBundle(r *http.Request, neo4j GraphQuery) int {
 	return IntVal(row, "count")
 }
 
-// liveEvidenceSnapshotFromReport maps a status.Report -- the same typed
+// liveEvidenceSnapshotFromReport maps a status.Report (built from raw by
+// status.BuildReport) -- the same typed
 // report getPipelineStatus and listCollectors already build via
 // loadStatusReport/status.LoadReport -- into an evidencebundle.LiveSnapshot.
 // It reuses domainBacklogBuckets and queueBlockageCountsByDomain
@@ -147,7 +148,14 @@ func repositoryCountForEvidenceBundle(r *http.Request, neo4j GraphQuery) int {
 // this mapping only forwards the flag, and BuildLiveBundle is the single
 // place that turns it into Bounds.Truncated (#4045 review: a capped domain
 // list must not read as a complete one).
-func liveEvidenceSnapshotFromReport(report status.Report, repoCount int) evidencebundle.LiveSnapshot {
+func liveEvidenceSnapshotFromReport(raw status.RawSnapshot, report status.Report, repoCount int) evidencebundle.LiveSnapshot {
+	// Complete domain totals over the raw (uncapped) list, matching
+	// domainBacklogTotals(raw.DomainBacklogs) on the status routes.
+	completeOutstanding, completeInFlight := 0, 0
+	for _, backlog := range raw.DomainBacklogs {
+		completeOutstanding += backlog.Outstanding
+		completeInFlight += backlog.InFlight
+	}
 	blockedByDomain := queueBlockageCountsByDomain(report.QueueBlockages)
 	domains := make([]evidencebundle.LiveDomainBacklogSnapshot, 0, len(report.DomainBacklogs))
 	for _, backlog := range report.DomainBacklogs {
@@ -221,11 +229,14 @@ func liveEvidenceSnapshotFromReport(report status.Report, repoCount int) evidenc
 			Changed:   report.ScopeActivity.Changed,
 			Unchanged: report.ScopeActivity.Unchanged,
 		},
-		GenerationHistory:       evidencebundle.LiveGenerationHistorySnapshot(report.GenerationHistory),
-		StageSummaries:          stages,
-		DomainBacklogs:          domains,
-		DomainBacklogsTruncated: report.DomainBacklogsTruncated,
-		Collectors:              collectors,
+		GenerationHistory:                evidencebundle.LiveGenerationHistorySnapshot(report.GenerationHistory),
+		StageSummaries:                   stages,
+		DomainBacklogs:                   domains,
+		DomainBacklogsTruncated:          report.DomainBacklogsTruncated,
+		CompleteDomainBacklogOutstanding: completeOutstanding,
+		CompleteDomainBacklogInFlight:    completeInFlight,
+		HasCompleteDomainBacklogs:        true,
+		Collectors:                       collectors,
 		SemanticExtraction: evidencebundle.LiveSemanticExtractionSnapshot{
 			State:              report.SemanticExtraction.State,
 			Reason:             report.SemanticExtraction.Reason,

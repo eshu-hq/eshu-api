@@ -95,10 +95,12 @@ type PipelineStateSnapshot struct {
 
 // PipelineQueueSnapshot records reducer/ingest queue depth by state. The
 // headline fields count fact work items only; the DomainBacklog*Total fields
-// sum this bundle's domain table (fact + shared-projection domains), and the
-// SharedProjection*/Combined* fields are the exact remainder and combined
-// totals (#931 criterion 3). Derived fields stay zero-and-omitted when the
-// domain list is truncated or the derivation is incoherent.
+// sum the COMPLETE domain table (fact + shared-projection domains, over the
+// raw list before the display cap — the rows in DomainBacklogs may show only
+// the top N), and the SharedProjection*/Combined* fields are the exact
+// remainder and combined totals (#931 criterion 3). Derived fields stay
+// zero-and-omitted only when complete totals were unavailable (a truncated
+// row list with no raw sums) or the derivation is incoherent.
 type PipelineQueueSnapshot struct {
 	Total       int `json:"total"`
 	Outstanding int `json:"outstanding"`

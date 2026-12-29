@@ -46,6 +46,55 @@ func TestBuildLiveBundleQueueTotalsReconcileDomains(t *testing.T) {
 	}
 }
 
+// Regression (#931 round-1 P2): when the display rows are truncated to the
+// top 5 but the caller supplies complete raw domain totals (summed over
+// ALL >5 backlogged domains, as the status endpoints do from
+// raw.DomainBacklogs), the bundle's domain totals and the derived
+// shared/combined figures must reflect every domain, not just the 5 rows
+// shown. Only the row list is truncated; the reconciliation is not.
+func TestBuildLiveBundleQueueTotalsUseCompleteTotalsWhenRowsTruncated(t *testing.T) {
+	t.Parallel()
+	// 7 backlogged domains in the raw snapshot; BuildReport caps the
+	// display rows at 5, so only the first 5 reach DomainBacklogs.
+	// Complete raw sums: outstanding 10+9+8+7+6+5+4 = 49, of which the
+	// fact queue headline (first domain) is 10; in-flight sums to 7.
+	rows := []LiveDomainBacklogSnapshot{
+		{Domain: "repository_projection", Outstanding: 10, InFlight: 1},
+		{Domain: "d2", Outstanding: 9, InFlight: 1},
+		{Domain: "d3", Outstanding: 8, InFlight: 1},
+		{Domain: "d4", Outstanding: 7, InFlight: 1},
+		{Domain: "d5", Outstanding: 6, InFlight: 1},
+	}
+	bundle := BuildLiveBundle(LiveSnapshot{
+		HealthState:                      "progressing",
+		Queue:                            LiveQueueSnapshot{Outstanding: 10, InFlight: 1},
+		DomainBacklogs:                   rows,
+		DomainBacklogsTruncated:          true,
+		CompleteDomainBacklogOutstanding: 49,
+		CompleteDomainBacklogInFlight:    7,
+		HasCompleteDomainBacklogs:        true,
+	}, LiveBundleOptions{CreatedAt: time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)})
+	q := bundle.Contents.PipelineState.Queue
+	if q.DomainBacklogOutstandingTotal != 49 || q.DomainBacklogInFlightTotal != 7 {
+		t.Fatalf("domain totals = %d/%d, want complete 49/7 over all 7 domains", q.DomainBacklogOutstandingTotal, q.DomainBacklogInFlightTotal)
+	}
+	if q.SharedProjectionOutstanding != 39 || q.SharedProjectionInFlight != 6 {
+		t.Fatalf("shared = %d/%d, want 39/6 (complete minus fact headline)", q.SharedProjectionOutstanding, q.SharedProjectionInFlight)
+	}
+	if q.CombinedOutstanding != 49 || q.CombinedInFlight != 7 {
+		t.Fatalf("combined = %d/%d, want 49/7", q.CombinedOutstanding, q.CombinedInFlight)
+	}
+	if !bundle.Bounds.Truncated || len(bundle.Bounds.TruncatedLayers) != 1 || bundle.Bounds.TruncatedLayers[0] != "domain_backlogs" {
+		t.Fatalf("Bounds = %+v, want truncated domain_backlogs layer retained", bundle.Bounds)
+	}
+	if len(bundle.Contents.PipelineState.DomainBacklogs) != 5 {
+		t.Fatalf("display rows = %d, want capped 5", len(bundle.Contents.PipelineState.DomainBacklogs))
+	}
+	if err := Validate(bundle); err != nil {
+		t.Fatalf("Validate(bundle) = %v, want nil", err)
+	}
+}
+
 func TestBuildLiveBundleQueueTotalsOmitSharedWhenTruncated(t *testing.T) {
 	t.Parallel()
 	bundle := BuildLiveBundle(LiveSnapshot{

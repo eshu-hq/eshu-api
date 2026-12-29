@@ -109,8 +109,8 @@ func TestEvidenceBundleTerraformOmissionTheory(t *testing.T) {
 			}
 
 			options := evidencebundle.LiveBundleOptions{CreatedAt: fixed}
-			full := evidencebundle.BuildLiveBundle(liveEvidenceSnapshotFromReport(fullReport, 5), options)
-			trimmed := evidencebundle.BuildLiveBundle(liveEvidenceSnapshotFromReport(trimmedReport, 5), options)
+			full := evidencebundle.BuildLiveBundle(liveEvidenceSnapshotFromReport(tc.raw, fullReport, 5), options)
+			trimmed := evidencebundle.BuildLiveBundle(liveEvidenceSnapshotFromReport(withoutTerraform, trimmedReport, 5), options)
 			for label, bundle := range map[string]evidencebundle.Bundle{"full": full, "trimmed": trimmed} {
 				if err := evidencebundle.Validate(bundle); err != nil {
 					t.Fatalf("Validate(%s) = %v", label, err)
@@ -147,7 +147,7 @@ func TestEvidenceBundleTerraformOmissionTheory(t *testing.T) {
 			changed := withoutTerraform
 			changed.Queue.Succeeded++
 			changedBundle := evidencebundle.BuildLiveBundle(
-				liveEvidenceSnapshotFromReport(statuspkg.BuildReport(changed, statuspkg.DefaultOptions()), 5), options)
+				liveEvidenceSnapshotFromReport(changed, statuspkg.BuildReport(changed, statuspkg.DefaultOptions()), 5), options)
 			if err := evidencebundle.Validate(changedBundle); err != nil {
 				t.Fatalf("Validate(changed) = %v", err)
 			}
@@ -245,7 +245,7 @@ func checkEvidenceBundleTheorySensitivity(t *testing.T, raw statuspkg.RawSnapsho
 			changed := raw
 			tc.edit(&changed)
 			result := statuspkg.BuildReport(changed, statuspkg.DefaultOptions())
-			bundle := evidencebundle.BuildLiveBundle(liveEvidenceSnapshotFromReport(result, 5), evidencebundle.LiveBundleOptions{CreatedAt: fixed})
+			bundle := evidencebundle.BuildLiveBundle(liveEvidenceSnapshotFromReport(changed, result, 5), evidencebundle.LiveBundleOptions{CreatedAt: fixed})
 			if err := evidencebundle.Validate(bundle); err != nil {
 				t.Fatalf("Validate(changed) = %v", err)
 			}
