@@ -19,9 +19,12 @@ them.
 
 All four endpoints are public (no credential), answer locally with
 no backing-store dependency beyond the documented readiness check,
-and are excluded from HTTP server instrumentation: a request to any
-of them opens no server span and records no `http_server_*` metric,
-even when it carries a `traceparent` header.
+and are excluded from HTTP server instrumentation for `GET` and
+`HEAD` requests (matched on the cleaned path, so unclean spellings
+such as `//metrics` stay excluded): such a request opens no server
+span and records no `http_server_*` metric, even when it carries a
+`traceparent` header. Any other method on a probe path is traced
+like normal traffic (the router answers `405`).
 
 | Endpoint | Answers |
 | --- | --- |
@@ -71,15 +74,20 @@ listed in
   `traceparent`, `tracestate`, and `baggage`.
 - The production handler chain is wrapped in `otelhttp` through
   `eshu-sdk/otel` `WrapHTTPHandler` (outermost middleware in
-  `api.Server.Handler`). Each non-probe request opens a server span
-  whose remote parent is the extracted inbound span context, named
-  `<method> <route pattern>` once the router has matched (for
-  example `POST /api/v0/admin/work-items/query`), and downstream
-  store spans opened from the request context are its children.
-- `/health`, `/healthz`, `/readyz`, and `/metrics` are filtered out
-  before any span or metric is recorded, so probe and scrape
-  traffic never appears in traces and a scrape never instruments
-  itself.
+  `api.Server.Handler`, with route tracking captured around the
+  route mux inside the `/api/v1` alias rewrite). Each non-probe
+  request opens a server span whose remote parent is the extracted
+  inbound span context, named `<method> <route pattern>` once the
+  router has matched (for example
+  `POST /api/v0/admin/work-items/query`, for both the `/api/v0/*`
+  and `/api/v1/*` spellings), carrying the same pattern as the
+  `http.route` attribute and `http_route` metric label, and
+  downstream store spans opened from the request context are its
+  children.
+- `GET`/`HEAD` requests to `/health`, `/healthz`, `/readyz`, and
+  `/metrics` (on the cleaned path) are filtered out before any span
+  or metric is recorded, so probe and scrape traffic never appears
+  in traces and a scrape never instruments itself.
 
 Server spans are recorded by the OpenTelemetry global tracer
 provider the boot installs, which exists only when a compute lane

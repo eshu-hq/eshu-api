@@ -3,7 +3,11 @@
 
 package api
 
-import "net/http"
+import (
+	"net/http"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+)
 
 // writeError writes a status-coded JSON error in the caller's negotiated
 // shape: the envelope error section for envelope callers, the plain
@@ -108,7 +112,13 @@ func (s *Server) routes() *http.ServeMux {
 //	  headers) -> v1 alias rewrite -> auth gate (sees the rewritten
 //	  /api/v0/* path) -> routes.
 //
+// otelhttp.RouteMiddleware wraps the route mux inside the alias
+// rewrite on purpose: the alias clones the request, so a capture
+// outside it would read the pre-rewrite request, whose Pattern the
+// mux never sets — /api/v1/* spans would lose their route name,
+// http.route attribute, and http_route metric label (#943 F1).
+//
 // The sunset date comes from V0SunsetFromEnv at wiring time.
 func (s *Server) Handler(sunset string) http.Handler {
-	return otelHTTPMiddleware(deprecationHeadersMiddleware(v1PrefixAliasMiddleware(s.routes()), sunset))
+	return otelHTTPMiddleware(deprecationHeadersMiddleware(v1PrefixAliasMiddleware(otelhttp.RouteMiddleware(s.routes())), sunset))
 }

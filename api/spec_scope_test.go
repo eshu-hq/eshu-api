@@ -361,8 +361,9 @@ func specScopeServed(t *testing.T, origin string) map[string]bool {
 // (eshu-hq/eshu-api#943) = 344 mounted;
 // the by-design exclusion count is 6 (the four mux-level non-API
 // mounts plus the two doc-UI shells), so the served operation count
-// reconciles at 336: the full CUTOVER + v0.9.11 + v0.9.12 + v0.9.13 +
-// v0.9.14 + v0.9.18 + v0.9.19 + v0.9.20 Wave 3 + Wave 2-B + Wave 2-D +
+// reconciles at 338 (344 - 6): the full CUTOVER + v0.9.11 + v0.9.12 +
+// v0.9.13 + v0.9.14 + v0.9.18 + v0.9.19 + v0.9.20 Wave 3 + Wave 2-B +
+// Wave 2-D +
 // read-model + v0.9.22 + Goal 5 + posture + security triage +
 // v0.9.24 + v0.9.26 + #929 surface.
 func TestSpecScope_Frozen(t *testing.T) {

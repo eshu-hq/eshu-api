@@ -175,6 +175,84 @@ func (e *blockingSpanExporter) Shutdown(context.Context) error {
 	return nil
 }
 
+// TestBootMetricsTailHTTPDurationOnlyAfterAPIRequest pins review
+// finding F3 (c) on issue #943 at the production boot: with the OTEL
+// providers installed, the otelhttp histogram appears on GET
+// /metrics only after an instrumented API request. Probe-only
+// traffic (including the scrape itself) never mints the series, so
+// the flag-off golden prefix stays exact.
+func TestBootMetricsTailHTTPDurationOnlyAfterAPIRequest(t *testing.T) {
+	bootFlag(t, true)
+	restoreOtelGlobal(t)
+	prevMeter := otel.GetMeterProvider()
+	t.Cleanup(func() { otel.SetMeterProvider(prevMeter) })
+	want, err := os.ReadFile(metricsGolden)
+	if err != nil {
+		t.Fatalf("read golden: %v", err)
+	}
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	b, err := srv.build()
+	if err != nil {
+		t.Fatalf("build() = %v", err)
+	}
+	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, srv.log) })
+
+	const series = "http_server_request_duration_seconds"
+	if body := getMetrics(t, b.handler); strings.Contains(body, series) {
+		t.Fatalf("GET /metrics before any API request already carries %s:\n%s", series, body)
+	} else if !strings.HasPrefix(body, string(want)) {
+		t.Fatalf("GET /metrics before any API request lost the golden prefix:\n%s", body)
+	}
+	for _, path := range []string{"/health", "/healthz", "/readyz"} {
+		rec := httptest.NewRecorder()
+		b.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200", path, rec.Code)
+		}
+	}
+	if body := getMetrics(t, b.handler); strings.Contains(body, series) {
+		t.Fatalf("probe-only traffic minted %s:\n%s", series, body)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/admin/work-items/query", strings.NewReader(`{"limit":1}`))
+	req.Header.Set("Authorization", "Bearer key")
+	rec := httptest.NewRecorder()
+	b.handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("POST work-items/query = %d, want the local 503", rec.Code)
+	}
+	body := getMetrics(t, b.handler)
+	if !strings.Contains(body, "# TYPE "+series+" histogram") {
+		t.Fatalf("GET /metrics after the API request carries no %s family:\n%s", series, body)
+	}
+	if !strings.Contains(body, `http_route="/api/v0/admin/work-items/query"`) {
+		t.Fatalf("GET /metrics carries no bounded http_route label for the API request:\n%s", body)
+	}
+
+	// The /api/v1/* spelling lands on the same bounded series (F1):
+	// the alias rewrite must not mint a route-less point.
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/work-items/query", strings.NewReader(`{"limit":1}`))
+	req.Header.Set("Authorization", "Bearer key")
+	rec = httptest.NewRecorder()
+	b.handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("POST /api/v1/admin/work-items/query = %d, want the local 503", rec.Code)
+	}
+	body = getMetrics(t, b.handler)
+	countLine := ""
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(line, series+"_count{") && strings.Contains(line, `http_route="/api/v0/admin/work-items/query"`) {
+			countLine = line
+		}
+		if strings.HasPrefix(line, series+"_count{") && !strings.Contains(line, "http_route=") {
+			t.Fatalf("the v1 request minted a route-less %s series: %s", series, line)
+		}
+	}
+	if !strings.HasSuffix(countLine, "} 2") {
+		t.Fatalf("routed %s count line = %q, want both the v0 and v1 requests counted", series, countLine)
+	}
+}
+
 // TestTelemetryCloserSubBound pins the drain order and bound: a stuck
 // collector holds the telemetry close for its own sub-bound only, and
 // every pool after it still closes inside the shared bound.
