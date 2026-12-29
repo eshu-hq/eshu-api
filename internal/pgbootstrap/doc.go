@@ -11,8 +11,9 @@
 //  2. ESHU_BOOTSTRAP_BIN: invokes a prebuilt bootstrap binary directly with
 //     -disposable and ESHU_POSTGRES_DSN.
 //  3. Default (tools/corebootstrap): runs
-//     github.com/eshu-hq/eshu/go/coreserve/internal/corebootstrap from the
-//     isolated nested module at <repoRoot>/tools/corebootstrap with
-//     GOFLAGS=-mod=readonly, decoupling live tests from the root eshu-api
-//     go.mod.
+//     github.com/eshu-hq/eshu-api/tools/corebootstrap/cmd/corebootstrap from
+//     the isolated nested module at <repoRoot>/tools/corebootstrap with
+//     GOFLAGS=-mod=readonly. That command applies the migrations embedded in
+//     the pinned github.com/eshu-hq/eshu/go module, decoupling live tests from
+//     the root eshu-api go.mod.
 package pgbootstrap

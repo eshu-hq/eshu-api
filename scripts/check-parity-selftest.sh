@@ -96,7 +96,7 @@ d="${tmpdir}/clean"
 make_clean_repo "${d}"
 expect_pass "clean pure-Go scratch module" "${d}"
 
-# 2. Green: isolated tools/corebootstrap/go.mod referencing coreserve is allowed.
+# 2. Green: isolated tools/corebootstrap/go.mod requiring eshu/go is allowed.
 d="${tmpdir}/with-corebootstrap"
 make_clean_repo "${d}"
 mkdir -p "${d}/tools/corebootstrap"
@@ -105,7 +105,7 @@ module github.com/eshu-hq/eshu-api/tools/corebootstrap
 
 go 1.26.12
 
-require github.com/eshu-hq/eshu/go/coreserve v0.9.29
+require github.com/eshu-hq/eshu/go v0.0.0-20261229021016-ce41f26a401d
 EOF
 expect_pass "isolated tools/corebootstrap/go.mod allowed" "${d}"
 

@@ -29,7 +29,8 @@ var errLiveObjectStoreUnconfigured = errors.New("kubernetes live object database
 // plan at the cost of one replan per read (the #9586 precedent).
 const liveObjectQueryExecMode = pgx.QueryExecModeCacheDescribe
 
-// PostgresLiveObjectStore reads kubernetes_live_objects_current through a
+// PostgresLiveObjectStore reads kubernetes_live_objects_current, joined to
+// kubernetes_live_object_ownership_current for owning_repo_id, through a
 // guarded query-only connection.
 type PostgresLiveObjectStore struct {
 	reader db.Queryer
@@ -52,6 +53,9 @@ func (s PostgresLiveObjectStore) ListLiveObjects(ctx context.Context, f Resource
 	}
 	if f.Grant.empty() {
 		return nil, nil
+	}
+	if !repoReadable(f.Match, f.Grant) {
+		return []ResourceRow{}, nil
 	}
 	query, args, err := BuildListResourcesQuery(f)
 	if err != nil {
@@ -89,7 +93,7 @@ func (s PostgresLiveObjectStore) SummarizeLiveObjects(ctx context.Context, f Res
 	if f.Offset < 0 || f.Offset > resourceSummaryMaxOffset {
 		return ResourceSummary{}, fmt.Errorf("%w: offset must be between 0 and %d", errInvalidResourceFilter, resourceSummaryMaxOffset)
 	}
-	if f.Grant.empty() {
+	if f.Grant.empty() || !repoReadable(f.Match, f.Grant) {
 		return ResourceSummary{Buckets: []ResourceSummaryBucket{}}, nil
 	}
 	query, args, err := BuildResourceSummaryQuery(f)

@@ -198,9 +198,15 @@ func seedK8sLivePG(t *testing.T, db *retireLiveDB, s k8sLiveSeed) {
 	} {
 		db.exec(t, `INSERT INTO kubernetes_live_objects_current (
 			cluster_id, object_id, scope_id, generation_id, namespace, kind, api_version,
-			name, uid, owning_repo_id, observed_at
-		) VALUES ($1, $2, $3, 'gen-k8s', 'payments', $4, 'v1', $5, $2, $6, $7)`,
-			s.cluster, row.uid, s.scope, row.kind, row.name, s.bindRepo, now)
+			name, uid, observed_at
+		) VALUES ($1, $2, $3, 'gen-k8s', 'payments', $4, 'v1', $5, $2, $6)`,
+			s.cluster, row.uid, s.scope, row.kind, row.name, now)
+		// owning_repo_id is read only from the ownership read model (eshu
+		// migration 558), which the reducer writes; the legacy column stays empty.
+		db.exec(t, `INSERT INTO kubernetes_live_object_ownership_current (
+			cluster_id, object_id, scope_id, generation_id, owning_repo_id, ownership_source
+		) VALUES ($1, $2, $3, 'gen-k8s', $4, 'gitops_deploys_from')`,
+			s.cluster, row.uid, s.scope, s.bindRepo)
 	}
 }
 

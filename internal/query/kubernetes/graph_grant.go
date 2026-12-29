@@ -37,8 +37,15 @@ func (g ResourceGrant) graphParams(params map[string]any) map[string]any {
 	params[paramAllScopes] = g.AllScopes
 	params[paramAllowedScopes] = scopes
 	params[paramAllowedRepoIDs] = repos
-	params[paramGrantIDs] = cleanIDs(append(append([]string{}, scopes...), repos...))
+	params[paramGrantIDs] = g.grantIDs()
 	return params
+}
+
+// grantIDs returns the repository and scope id union, sorted and
+// deduplicated and never nil: the set `id IN $grant_ids` and the SQL
+// owning_repo_id redaction test an id against.
+func (g ResourceGrant) grantIDs() []string {
+	return cleanIDs(append(append([]string{}, g.AllowedScopeIDs...), g.AllowedRepositoryIDs...))
 }
 
 // allowsID reports whether id is in the grant union; an unscoped grant

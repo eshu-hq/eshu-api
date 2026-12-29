@@ -107,8 +107,21 @@ func TestProbeSchemaZeroDDLManifestLive(t *testing.T) {
 	if report.Verdict() != adminmut.SchemaCompatible || len(report.Findings) != 0 {
 		t.Fatalf("ProbeSchema() verdict = %s findings = %+v, want compatible with 0 findings", report.Verdict(), report.Findings)
 	}
-	if report.MigrationsExpected != 590 {
-		t.Fatalf("MigrationsExpected = %d, want 590", report.MigrationsExpected)
+	// The bootstrapped ledger must equal the embedded floor manifest, so count
+	// the manifest's data rows rather than pinning a number that drifts on
+	// every core bump.
+	manifest, err := os.ReadFile("schema_floor_manifest.txt")
+	if err != nil {
+		t.Fatalf("read schema floor manifest: %v", err)
+	}
+	wantMigrations := 0
+	for _, line := range strings.Split(string(manifest), "\n") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+			wantMigrations++
+		}
+	}
+	if wantMigrations == 0 || report.MigrationsExpected != wantMigrations {
+		t.Fatalf("MigrationsExpected = %d, want %d (manifest rows)", report.MigrationsExpected, wantMigrations)
 	}
 
 	// Additive newer migration stays compatible with MigrationsUnrecognized == 1.

@@ -93,7 +93,8 @@ legacy SQL callers.
   summary and lookup types, filter validation.
 - `resources_sql.go` — `BuildListResourcesQuery`, `BuildResourceSummaryQuery`
   and `BuildLookupLiveObjectsQuery`; the exact SQL the live EXPLAIN proof in
-  `internal/storage/postgres/kubernetes` checks.
+  `resources_plan_live_test.go` (with `resources_plan_live_fixture_test.go`)
+  checks.
 - `resources_store.go` — `PostgresLiveObjectStore`; reads use
   `pgx.QueryExecModeCacheDescribe` so each run gets a custom plan (a generic plan skips the trigram and GIN indexes).
 - `resources_cursor.go` — opaque, versioned keyset cursor tied to a digest of
@@ -119,14 +120,30 @@ legacy SQL callers.
 
 Gotchas:
 
-- `owning_repo_id` is never written by the collector, so `repo_id` goes
-  through the graph binding (`DEPLOYS_FROM` applications and their `SYNCS_RESOURCE` workloads), capped at `RepoBindingMaxObjects`; a capped
-  binding adds a `repo_binding` omission. The grant runs inside both binding
-  statements before `LIMIT`, so ungranted clusters neither evict granted
-  objects nor mark the binding truncated. A grant without `repo_id` runs no
-  graph read (`RepoBinding.NotGranted`): the list keeps the caller's own
-  `owning_repo_id` rows and adds `repo_binding.not_granted`, and
-  `ForRepository` returns `not_granted`.
+- `owning_repo_id` is not read from `kubernetes_live_objects_current` (its
+  column is legacy and stays only for expand-contract). It comes from
+  `kubernetes_live_object_ownership_current` (eshu migration 558, written by
+  the Kubernetes topology reducer, one row per `(cluster_id, object_id)`), and
+  every live-object read projects it only from there. `repo_id` unions that
+  table's rows for the repository with the graph binding (`DEPLOYS_FROM`
+  applications and their `SYNCS_RESOURCE` workloads), capped at
+  `RepoBindingMaxObjects`; a capped binding adds a `repo_binding` omission.
+  The grant runs inside both binding statements before `LIMIT`, so ungranted
+  clusters neither evict granted objects nor mark the binding truncated.
+- A `repo_id` outside the caller's grant reads nothing (`RepoBinding.NotGranted`):
+  the handler skips the store, returns an empty exact page or summary under a
+  `no_backend_read` truth with `repo_binding.not_granted`, and
+  `ForRepository` returns `not_granted`. The store and both SQL builders gate
+  it again (`repoReadable`, `errRepoNotGranted`), so a direct store caller
+  cannot reach the owner arm either: the ownership rows of an ungranted
+  repository would otherwise list objects to a caller whose scope merely
+  contains them.
+- `owning_repo_id` is redacted in SQL, not after the read: an all-scopes caller
+  gets `COALESCE(own.owning_repo_id, '')`, a scoped caller gets the owner only
+  when it is in the `$grant_ids` union (`ResourceGrant.grantIDs`, the exact SQL
+  twin of `allowsID`, minus its whitespace trim: the reducer writes canonical
+  ids, so SQL can only be stricter), else `''`. `TestOwnerRedactionMatchesAllowsID`
+  pins the parity; `ResourceRow` JSON is unchanged.
 - Topology grants run in Cypher, before each hop's `LIMIT`
   (`graph_grant.go`, `topology_cypher.go`). Each hop admits its neighbor by
   one `hopGrant` rule that mirrors `query/impact/ownership`; the withheld
@@ -145,16 +162,25 @@ Gotchas:
   `storage/cypher/kubernetes/topology` pin both on Neo4j.
 - The repo binding runs as two statements, not a `UNION`: NornicDB drops the
   second `UNION` branch.
-- Repo-scoped lists and keyed lookups (`BuildListResourcesQuery` with `repo_id`, `BuildLookupLiveObjectsQuery` with `Keys`) wrap their rows in
-  `WITH bound AS MATERIALIZED (...)` and sort outside it. At
-  `RepoBindingMaxObjects` key pairs the planner otherwise walked
-  `browse_idx` in `ORDER BY` order and filtered until `LIMIT`, a cost that
-  grows with the table. With the fence, an all-scopes caller's cost grows
-  with the repo's own rows and bound keys instead; a scoped caller's plan may
-  enter on the grant's `scope_idx`, bounded by that scope's rows. The
-  repo-scoped bound stays small only while nothing writes `owning_repo_id`.
-  `live_objects_read_plans_live_test.go` (`enrichment_keys_max`, `repo_binding_max`, `repo_binding_max_all`) and the shape tests in
-  `resources_sql_test.go` pin this; do not drop the fence.
+- Every live-object read has one shape: a `MATERIALIZED` fence (`page`, or
+  `bound` for keyed reads) that holds the browse or filter scan of
+  `kubernetes_live_objects_current` with its `ORDER BY` and `LIMIT`, then the
+  ownership table joined outside the fence, one primary-key probe per fenced
+  row, and browse order re-applied. A `repo_id` list or summary and a keyed
+  lookup first build a `keys` CTE (the ownership rows for `repo_id`, served by
+  `(owning_repo_id, cluster_id, object_id)`, `UNION` the zipped `UNNEST`
+  pairs of the graph binding; a lookup uses `SELECT DISTINCT` over the zipped
+  pairs) and probe the objects table once per key. Both joins are
+  `LATERAL (... LIMIT 1)` on purpose: at 52k objects and 20k owners the
+  planner hashes the whole table with a sequential scan for a plain
+  `LEFT JOIN` or `JOIN keys`, which costs the table size instead of the page or
+  key count. A summary without `repo_id` joins nothing. Do not drop the fence
+  or the `LIMIT 1`. `resources_plan_live_test.go` (gated on
+  `ESHU_TEST_PG_DSN`) plans every shape with `EXPLAIN (ANALYZE, BUFFERS)` and
+  fails on a sequential scan of either table; the shape tests in
+  `resources_sql_test.go` and `resources_ownership_sql_test.go` pin the text.
+  An all-scopes caller's `repo_id` cost grows with the repository's own rows
+  plus bound keys; a scoped caller's grant filters inside each probe.
 - Kinds with no graph label (ConfigMap, HPA, NetworkPolicy, PDB, PV) return
   the anchor and a `graph` omission instead of an error.
 - An object id seen in more than one cluster without `cluster_id` answers

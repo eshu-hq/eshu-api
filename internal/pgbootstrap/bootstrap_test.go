@@ -338,19 +338,19 @@ func parseGoModRequire(content, modulePath string) (string, bool) {
 	return "", false
 }
 
-func TestToolModuleCoreservePinMatchesRoot(t *testing.T) {
+func TestToolModuleParentPinMatchesSchemaFloor(t *testing.T) {
 	t.Parallel()
 
 	const coreserveMod = "github.com/eshu-hq/eshu/go/coreserve"
 
 	// Exercise both single-line and block require parsing.
-	if ver, ok := parseGoModRequire("require "+coreserveMod+" v0.9.29\n", coreserveMod); !ok || ver != "v0.9.29" {
+	if ver, ok := parseGoModRequire("require "+CoreParentModule+" v0.0.1\n", CoreParentModule); !ok || ver != "v0.0.1" {
 		t.Fatalf("single-line parse = (%q, %v)", ver, ok)
 	}
-	if ver, ok := parseGoModRequire("require (\n\t"+coreserveMod+" v0.9.29 // comment\n)\n", coreserveMod); !ok || ver != "v0.9.29" {
+	if ver, ok := parseGoModRequire("require (\n\t"+CoreParentModule+" v0.0.1 // comment\n)\n", CoreParentModule); !ok || ver != "v0.0.1" {
 		t.Fatalf("block parse = (%q, %v)", ver, ok)
 	}
-	if _, ok := parseGoModRequire("module example.com/x\n", coreserveMod); ok {
+	if _, ok := parseGoModRequire("module example.com/x\n", CoreParentModule); ok {
 		t.Fatal("expected missing require to return false")
 	}
 
@@ -358,32 +358,42 @@ func TestToolModuleCoreservePinMatchesRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootMod, err := os.ReadFile(filepath.Join(root, "go.mod"))
-	if err != nil {
-		t.Fatalf("read root go.mod: %v", err)
-	}
 	toolModPath := filepath.Join(root, filepath.FromSlash(ToolModuleRelDir), "go.mod")
 	toolMod, err := os.ReadFile(toolModPath)
 	if err != nil {
 		t.Fatalf("read %s: %v", toolModPath, err)
 	}
-	toolVer, ok := parseGoModRequire(string(toolMod), coreserveMod)
+	// The retired coreserve module froze the schema at 590 migrations; the tool
+	// module must bootstrap from core's own migrations instead.
+	if _, ok := parseGoModRequire(string(toolMod), coreserveMod); ok {
+		t.Errorf("%s requires retired %s; bootstrap the schema from %s", toolModPath, coreserveMod, CoreParentModule)
+	}
+	toolVer, ok := parseGoModRequire(string(toolMod), CoreParentModule)
 	if !ok || toolVer == "" {
-		t.Fatalf("%s does not require %s", toolModPath, coreserveMod)
+		t.Fatalf("%s does not require %s", toolModPath, CoreParentModule)
 	}
-	// While root go.mod requires coreserve (pre-Wave 4), nested modules must
-	// stay on the exact same pin so schema bootstrap and runtime cannot drift.
-	rootVer, hasRoot := parseGoModRequire(string(rootMod), coreserveMod)
-	if !hasRoot {
-		return
+
+	// The bootstrap pin must be the exact core commit the schema floor manifest
+	// was generated from, so live tests apply the migrations the floor probe
+	// expects (a stale pin once left kubernetes_live_object_ownership_current
+	// missing in every live-postgres lane).
+	manifestPath := filepath.Join(root, "internal", "adminmut", "schema_floor_manifest.txt")
+	manifest, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", manifestPath, err)
 	}
-	if toolVer != rootVer {
-		t.Errorf("%s pins %s=%s, want root go.mod pin %s", toolModPath, coreserveMod, toolVer, rootVer)
-	}
-	consumerModPath := filepath.Join(root, "coreserveconsumer", "go.mod")
-	if consumerMod, err := os.ReadFile(consumerModPath); err == nil {
-		if consumerVer, ok := parseGoModRequire(string(consumerMod), coreserveMod); !ok || consumerVer != rootVer {
-			t.Errorf("%s pins %s=%q (ok=%v), want root go.mod pin %s", consumerModPath, coreserveMod, consumerVer, ok, rootVer)
+	const sourcePrefix = "# source: eshu@"
+	var floorSHA string
+	for _, line := range strings.Split(string(manifest), "\n") {
+		if strings.HasPrefix(line, sourcePrefix) {
+			floorSHA = strings.TrimSpace(strings.TrimPrefix(line, sourcePrefix))
+			break
 		}
+	}
+	if floorSHA == "" {
+		t.Fatalf("%s has no %q header", manifestPath, sourcePrefix)
+	}
+	if !strings.HasSuffix(toolVer, "-"+floorSHA) {
+		t.Errorf("%s pins %s=%s, want a pseudo-version ending in -%s (schema floor source)", toolModPath, CoreParentModule, toolVer, floorSHA)
 	}
 }

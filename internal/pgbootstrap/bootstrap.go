@@ -24,9 +24,9 @@ const (
 	// with -disposable and ESHU_POSTGRES_DSN.
 	EnvBootstrapBin = "ESHU_BOOTSTRAP_BIN"
 
-	// CoreBootstrapPkg is the internal command package inside coreserve that
-	// applies core's PostgreSQL bootstrap schema.
-	CoreBootstrapPkg = "github.com/eshu-hq/eshu/go/coreserve/internal/corebootstrap"
+	// CoreBootstrapPkg is the command package inside the nested tools/corebootstrap
+	// module that applies the pinned core module's PostgreSQL bootstrap schema.
+	CoreBootstrapPkg = "github.com/eshu-hq/eshu-api/tools/corebootstrap/cmd/corebootstrap"
 	// CoreParentModule is the core module whose pinned version corebootstrap
 	// reports upon completion.
 	CoreParentModule = "github.com/eshu-hq/eshu/go"

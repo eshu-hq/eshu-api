@@ -31,7 +31,7 @@ const KubernetesLive = `
             "name": "repo_id",
             "in": "query",
             "schema": {"type": "string"},
-            "description": "Repository whose GitOps applications deploy the objects. Resolved through the graph (DEPLOYS_FROM applications and their SYNCS_RESOURCE workloads) to at most 500 exact (cluster_id, object_id) pairs within the caller's grant; a capped binding adds a repo_binding omission. A scoped caller with no grant on repo_id reads no binding: only rows whose own owning_repo_id matches are returned, and a repo_binding.not_granted omission is added."
+            "description": "Repository whose GitOps applications deploy the objects. Resolved through the graph (DEPLOYS_FROM applications and their SYNCS_RESOURCE workloads) to at most 500 exact (cluster_id, object_id) pairs within the caller's grant; a capped binding adds a repo_binding omission. A scoped caller with no grant on repo_id reads nothing for it: no rows (or an empty summary) are returned and a repo_binding.not_granted omission is added. Rows are the objects the topology reducer attributes to repo_id (kubernetes_live_object_ownership_current) plus the graph-bound pairs."
           },
           {"name": "cursor", "in": "query", "schema": {"type": "string"}, "description": "next_cursor from a truncated page."},
           {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}, "description": "Page size; a value outside 1-200 is a 400, not a clamp.", "required": true},
@@ -66,7 +66,7 @@ const KubernetesLive = `
                           "node_name": {"type": "string", "description": "Scheduled node."},
                           "hostnames": {"type": "array", "items": {"type": "string"}, "description": "Ingress or route hostnames."},
                           "lb_hostnames": {"type": "array", "items": {"type": "string"}, "description": "Load balancer hostnames."},
-                          "owning_repo_id": {"type": "string", "description": "Owning repository ID when the collector recorded one."},
+                          "owning_repo_id": {"type": "string", "description": "The single deploy-source repository ID the Kubernetes topology reducer resolved for this object (kubernetes_live_object_ownership_current); empty when none is resolved, and redacted to empty when the repository is outside a scoped caller's grant."},
                           "workload_id": {"type": "string", "description": "Owning workload object ID."},
                           "argocd_app": {"type": "string", "description": "Argo CD application tracking the object."},
                           "observed_at": {"type": "string", "format": "date-time", "description": "When the live collector last observed the object."}
@@ -123,7 +123,7 @@ const KubernetesLive = `
             "name": "repo_id",
             "in": "query",
             "schema": {"type": "string"},
-            "description": "Repository whose GitOps applications deploy the objects. Resolved through the graph (DEPLOYS_FROM applications and their SYNCS_RESOURCE workloads) to at most 500 exact (cluster_id, object_id) pairs within the caller's grant; a capped binding adds a repo_binding omission. A scoped caller with no grant on repo_id reads no binding: only rows whose own owning_repo_id matches are returned, and a repo_binding.not_granted omission is added."
+            "description": "Repository whose GitOps applications deploy the objects. Resolved through the graph (DEPLOYS_FROM applications and their SYNCS_RESOURCE workloads) to at most 500 exact (cluster_id, object_id) pairs within the caller's grant; a capped binding adds a repo_binding omission. A scoped caller with no grant on repo_id reads nothing for it: no rows (or an empty summary) are returned and a repo_binding.not_granted omission is added. Rows are the objects the topology reducer attributes to repo_id (kubernetes_live_object_ownership_current) plus the graph-bound pairs."
           },
           {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}, "description": "Page size; a value outside 1-200 is a 400, not a clamp.", "required": true},
           {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}, "description": "Zero-based bucket offset; a value outside 0-10000 is a 400, not a clamp."}
@@ -214,7 +214,7 @@ const KubernetesLive = `
                         "node_name": {"type": "string", "description": "Scheduled node."},
                         "hostnames": {"type": "array", "items": {"type": "string"}, "description": "Ingress or route hostnames."},
                         "lb_hostnames": {"type": "array", "items": {"type": "string"}, "description": "Load balancer hostnames."},
-                        "owning_repo_id": {"type": "string", "description": "Owning repository ID when the collector recorded one."},
+                        "owning_repo_id": {"type": "string", "description": "The single deploy-source repository ID the Kubernetes topology reducer resolved for this object (kubernetes_live_object_ownership_current); empty when none is resolved, and redacted to empty when the repository is outside a scoped caller's grant."},
                         "workload_id": {"type": "string", "description": "Owning workload object ID."},
                         "argocd_app": {"type": "string", "description": "Argo CD application tracking the object."},
                         "observed_at": {"type": "string", "format": "date-time", "description": "When the live collector last observed the object."}

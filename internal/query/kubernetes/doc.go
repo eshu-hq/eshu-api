@@ -27,7 +27,11 @@
 // opaque versioned cursor bound to the filter, and the listed filters.
 // repo_id is a two-phase read: RepoLiveObjectBinder resolves the repository
 // to exact (cluster_id, object_id) pairs through the graph, then the store
-// reads those pairs. GET /api/v0/kubernetes/resources/summary counts the same
+// reads those pairs together with the objects
+// kubernetes_live_object_ownership_current assigns to the repository. That
+// ownership table is also the only source of owning_repo_id: each read joins
+// it after the page fence and redacts the owner in SQL to the caller's grant.
+// A repo_id outside the grant reads no live objects at all. GET /api/v0/kubernetes/resources/summary counts the same
 // rows grouped by an allowlisted column with bounded limit/offset continuation
 // and reports freshness from MAX(observed_at). GET /api/v0/kubernetes/topology/{object_id}
 // anchors on the graph node whose uid equals the live object_id and reads six bounded
