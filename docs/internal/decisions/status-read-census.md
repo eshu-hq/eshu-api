@@ -1043,7 +1043,8 @@ Statement keys below are compared byte for byte — no
 parsing, no normalization, no interpolation — and the
 `Run`/`RunSingle` column is part of the allowlist: a
 statement arriving through the other method is refused
-before any session opens. Seven distinct texts:
+before any session opens. Nine distinct texts (seven from
+PR5 plus two `#931` unscoped whole-graph totals `I3`/`I4`):
 
 | # | Statement (byte-exact) | Params | Call | When |
 |---|---|---|---|---|
@@ -1054,13 +1055,16 @@ before any session opens. Seven distinct texts:
 | H5 | ``MATCH (rp:Repository)-[d:DEFINES]->(t:Workload)\nWHERE t.id IN $twin_ids AND t.generation_id IS NOT NULL\nRETURN t.id AS id, rp.id AS repo_id`` (`twinCypher`) | `{twin_ids: []string}` | `Run` | per page with ≥1 twin id (Detect skips an empty twin set) |
 | H6 | ``MATCH (w:Workload)-[r]-(o)\nWHERE w.id IN $ids\nRETURN w.id AS id, type(r) AS type, startNode(r) = w AS outgoing, o.id AS other_id, labels(o) AS other_labels`` (`relationshipsCypher`) | `{ids: []string}` | `Run` | per non-empty Detect page |
 | I2 | ``MATCH (r:Repository)\nRETURN r.evidence_source AS src, count(*) AS count`` (`indexStatusRepositoryCountByStateCypher`) | nil | `Run` | index only, behind the auto-built retirements reader |
+| I3 | `MATCH (n) RETURN count(n) AS node_count` (`statusGraphNodeCountCypher`) | nil | `RunSingle` | unscoped index-status only (`#931`), whole-graph node count |
+| I4 | `MATCH ()-[r]->() RETURN count(r) AS relationship_count` (`statusGraphRelationshipCountCypher`) | nil | `RunSingle` | unscoped index-status only (`#931`), whole-graph relationship count |
 
 (`\n` above is a literal newline in the raw-string
 constants; the guard test pins the Go literals themselves,
 not this table's rendering.)
 
-Parameter shapes, from `detect.go` at the pin: H1/I1 and I2
-bind no parameters (nil, accepted as nil-or-empty only). H2
+Parameter shapes, from `detect.go` at the pin: H1/I1, I2,
+I3, and I4 bind no parameters (nil, accepted as nil-or-empty
+only). H2
 binds exactly `{after, limit}`: `after` is a string (empty
 on the first page, then the last id of the previous page)
 and `limit` is `want + 1` with `want` in 1..500 (page size
@@ -1106,7 +1110,7 @@ not assumed: the adapter refuses the scoped byte string and
 its parameter shapes in unit tests, and the live proof wraps
 the reference mux's graph with a recorder and asserts every
 statement the shared-key class actually emits is one of the
-seven above. A scoped caller that ever did reach the mux
+nine above. A scoped caller that ever did reach the mux
 would fail closed at the adapter (the library's 500 for the
 scoped count), never a widened allowlist. Hosted-readiness
 has no scoped graph branch: `scopedAuthContext` only
@@ -1236,7 +1240,7 @@ nor registry collectors).
 
 Recorded after the wiring below landed; see the PR body for
 the commands. Adapter: `internal/graphread/status_*_test.go`
-(byte-exact census of the seven texts with method and
+(byte-exact census of the nine texts with method and
 parameter-shape pins, refusal of the scoped count bytes,
 `candidatesByIDsCypher`, and the delete statement, RunSingle
 first-row/nil semantics, deadline/slot/retry reuse, and the
@@ -1259,7 +1263,7 @@ over seeded graph state — repository counts and by-state
 splits that change with the seed, a name-only Workload with
 a scoped twin that flips the leftovers check, tombstone
 rows that carry the retirements block — with the recorded
-statement census asserted equal to the seven allowlisted
+statement census asserted equal to the nine allowlisted
 texts, least-privilege and column-necessity sweeps over the
 new table, dead-DSN and dead/wrong-credential graph legs
 answering the local 503, and the OFF rollback;

@@ -11,7 +11,7 @@ import "errors"
 // pinned to the method (Run or RunSingle) its call site uses, and each bound
 // to one reviewed parameter shape. This is a separate reviewed surface from
 // the delta-union single statement in statement.go, which is not widened. The
-// census is docs/decisions/status-read-census.md (PR5 section); the
+// census is docs/internal/decisions/status-read-census.md (PR5 section); the
 // independent literal re-pins live in status_statement_test.go, so an upstream
 // statement change fails a test instead of silently serving new Cypher.
 

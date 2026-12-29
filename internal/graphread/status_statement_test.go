@@ -9,10 +9,11 @@ import (
 	"testing"
 )
 
-// reviewedStatusStatements is the reviewed, pinned text of the seven
+// reviewedStatusStatements is the reviewed, pinned text of the nine
 // status statements (parent internal/query/status.go,
-// status_hosted_readiness.go, status_index_retirement.go, and
-// internal/graph/legacy/workload/cypher.go at coreserve v0.8.2). The
+// status_hosted_readiness.go, status_index_retirement.go,
+// status_graph_totals.go (#931), and internal/graph/legacy/workload/cypher.go
+// at coreserve v0.8.2). The
 // implementation's allowlist keys alias no constant — the handlers
 // build them internally — so these literals are the census, and a pin
 // change upstream must fail here and be re-reviewed in the census.
@@ -59,7 +60,7 @@ func goodStatusParams(stmt string) map[string]any {
 }
 
 // TestStatusAllowlistIsTheReviewedCensus pins the allowlist to exactly
-// the seven reviewed statement texts and their Run/RunSingle side.
+// the nine reviewed statement texts and their Run/RunSingle side.
 func TestStatusAllowlistIsTheReviewedCensus(t *testing.T) {
 	t.Parallel()
 
