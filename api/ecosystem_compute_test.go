@@ -73,7 +73,9 @@ func (s ecosystemFakeSession) Run(ctx context.Context, cypher string, params map
 	}
 
 	switch {
-	case cypher == "MATCH (r:Repository) RETURN count(r) AS c":
+	case strings.Contains(cypher, "(r:Repository)") && strings.Contains(cypher, "RETURN count(r) AS c"):
+		// Since #931 the repo_count read carries the indexed-repository
+		// predicate (evidence_source filter), matching /repositories.
 		return []map[string]any{{"c": int64(4)}}, nil
 	case cypher == "MATCH (w:Workload) RETURN count(w) AS c":
 		return []map[string]any{{"c": int64(7)}}, nil

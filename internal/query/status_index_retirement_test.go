@@ -96,8 +96,8 @@ func TestServeIndexStatusRetirementBlocks(t *testing.T) {
 	if retirements.calls != 1 {
 		t.Fatalf("retirement summary reads = %d, want exactly 1", retirements.calls)
 	}
-	if got := graph.callCount(); got != 2 {
-		t.Fatalf("graph reads = %d, want 2 (count plus by-state)", got)
+	if got := graph.callCount(); got != 4 {
+		t.Fatalf("graph reads = %d, want 4 (count, node/relationship totals, by-state)", got)
 	}
 
 	// Counts only, no ids: neither block may name a repository.

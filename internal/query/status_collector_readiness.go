@@ -5,6 +5,7 @@ package query
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
@@ -131,12 +132,17 @@ func (h *StatusHandler) getCollectorReadiness(w http.ResponseWriter, r *http.Req
 		"version":      buildinfo.AppVersion(),
 		"generated_at": asOf.UTC().Format(time.RFC3339),
 		"readiness":    page,
-		"count":        len(page),
-		"limit":        limit,
-		"offset":       offset,
-		"truncated":    truncated,
-		"next_offset":  statusListNextOffset(offset, len(page), truncated),
-		"pagination":   pagination.OffsetExact(len(page), limit, offset, total, truncated, ""),
+		// status_counts is the complete server-side breakdown over ALL
+		// entries before pagination (#931): its values sum strictly to
+		// pagination.total, so a paginated page can never make the
+		// category counts disagree with the total.
+		"status_counts": collectorReadinessStatusCounts(entries),
+		"count":         len(page),
+		"limit":         limit,
+		"offset":        offset,
+		"truncated":     truncated,
+		"next_offset":   statusListNextOffset(offset, len(page), truncated),
+		"pagination":    pagination.OffsetExact(len(page), limit, offset, total, truncated, ""),
 	}
 
 	WriteSuccess(w, r, http.StatusOK, payload, &TruthEnvelope{
@@ -147,6 +153,32 @@ func (h *StatusHandler) getCollectorReadiness(w http.ResponseWriter, r *http.Req
 			ObservedAt: asOf.UTC().Format(time.RFC3339),
 		},
 	})
+}
+
+// collectorReadinessStatusCounts folds every entry into its promotion_state
+// bucket (#931). All eight canonical promotion states are present even at
+// zero; an empty state buckets as "unknown" and any future state keeps its
+// own bucket, so the values always sum to len(entries) — the same total the
+// handler reports as pagination.total.
+func collectorReadinessStatusCounts(entries []collectorReadinessEntry) map[string]int {
+	counts := map[string]int{
+		collector.PromotionImplemented:      0,
+		collector.PromotionPartial:          0,
+		collector.PromotionFailed:           0,
+		collector.PromotionStale:            0,
+		collector.PromotionGated:            0,
+		collector.PromotionDisabled:         0,
+		collector.PromotionPermissionHidden: 0,
+		collector.PromotionUnsupported:      0,
+	}
+	for _, entry := range entries {
+		state := strings.TrimSpace(entry.PromotionState)
+		if state == "" {
+			state = "unknown"
+		}
+		counts[state]++
+	}
+	return counts
 }
 
 // collectorReadinessEntries projects promotion proofs into the readiness wire

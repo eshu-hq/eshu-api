@@ -93,7 +93,13 @@ func statusReportToMap(r status.Report) map[string]any {
 }
 
 func statusReportToMapWithRaw(r status.Report, raw status.RawSnapshot) map[string]any {
-	return statusReportToMapWithAWS(r, raw.DomainBacklogs, raw.QueueBlockages)
+	result := statusReportToMapWithAWS(r, raw.DomainBacklogs, raw.QueueBlockages)
+	// The raw snapshot carries the complete domain list, so the queue can
+	// carry the exact domain-table reconciliation (#931 criterion 3). The
+	// no-raw shape keeps the plain fact-queue headline: its truncated
+	// domain list cannot support the subtraction.
+	result["queue"] = queueToMapWithDomainTotals(r.Queue, raw.DomainBacklogs)
+	return result
 }
 
 func statusReportToMapWithAWS(

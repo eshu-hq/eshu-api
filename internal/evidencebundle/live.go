@@ -270,11 +270,46 @@ func buildPipelineStateSnapshot(snapshot LiveSnapshot) PipelineStateSnapshot {
 	for _, collector := range snapshot.Collectors {
 		collectors = append(collectors, PipelineCollectorReadinessSnapshot(collector))
 	}
+	queue := PipelineQueueSnapshot{
+		Total:                 snapshot.Queue.Total,
+		Outstanding:           snapshot.Queue.Outstanding,
+		OverdueClaims:         snapshot.Queue.OverdueClaims,
+		OldestOutstandingAgeS: snapshot.Queue.OldestOutstandingAgeS,
+		Pending:               snapshot.Queue.Pending,
+		InFlight:              snapshot.Queue.InFlight,
+		Retrying:              snapshot.Queue.Retrying,
+		Succeeded:             snapshot.Queue.Succeeded,
+		Failed:                snapshot.Queue.Failed,
+		DeadLetter:            snapshot.Queue.DeadLetter,
+	}
+	// Reconcile the fact-queue headline against this bundle's own domain
+	// table (#931 criterion 3): the table also lists shared-projection
+	// domains, so its totals exceed the headline by exactly the shared
+	// remainder. The derivation is only sound over a complete domain list;
+	// a truncated list keeps the partial totals (Bounds already records the
+	// truncation) and omits the derived fields.
+	domainOutstanding, domainInFlight := 0, 0
+	for _, domain := range snapshot.DomainBacklogs {
+		domainOutstanding += domain.Outstanding
+		domainInFlight += domain.InFlight
+	}
+	queue.DomainBacklogOutstandingTotal = domainOutstanding
+	queue.DomainBacklogInFlightTotal = domainInFlight
+	if !snapshot.DomainBacklogsTruncated {
+		sharedOutstanding := domainOutstanding - queue.Outstanding
+		sharedInFlight := domainInFlight - queue.InFlight
+		if sharedOutstanding >= 0 && sharedInFlight >= 0 {
+			queue.SharedProjectionOutstanding = sharedOutstanding
+			queue.SharedProjectionInFlight = sharedInFlight
+			queue.CombinedOutstanding = domainOutstanding
+			queue.CombinedInFlight = domainInFlight
+		}
+	}
 	return PipelineStateSnapshot{
 		RepositoryCount:   snapshot.RepositoryCount,
 		HealthState:       snapshot.HealthState,
 		HealthReasons:     append([]string(nil), snapshot.HealthReasons...),
-		Queue:             PipelineQueueSnapshot(snapshot.Queue),
+		Queue:             queue,
 		QueueBlockedCount: snapshot.QueueBlockedCount,
 		ScopeActivity: PipelineScopeActivitySnapshot{
 			Active:    snapshot.ScopeActivity.Active,

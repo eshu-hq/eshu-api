@@ -115,6 +115,7 @@ const Operations = `
                       "items": ` + domainBacklogItemSchema + `
                     },
                     "queue": ` + queueSnapshotSchema + `,
+                    "domain_backlogs_truncated": {"type": "boolean", "description": "True when the domain_backlogs rows above were cut to the report domain limit; the queue domain totals are reconciled against the complete list regardless (#931). Withheld from scoped callers with the other aggregate sections."},
                     "active_work_source": {"$ref": "#/components/schemas/ActiveWorkSource"},
                     "live_activity": {
                       "type": "array",

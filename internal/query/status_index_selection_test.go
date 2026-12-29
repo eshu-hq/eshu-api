@@ -288,10 +288,10 @@ func TestHostedReadinessAndOperationsCarryTheActiveWorkSource(t *testing.T) {
 	}
 
 	ops := statuspkg.Operations(report, nil, false, 10)
-	if source, ok := operationsToMapWithOffset(ops, 0, false)["active_work_source"].(*statuspkg.ActiveWorkSourceJSON); !ok || source.Reason != "stale" {
-		t.Fatalf("operations active_work_source = %#v", operationsToMapWithOffset(ops, 0, false)["active_work_source"])
+	if source, ok := operationsToMapWithOffset(ops, 0, false, snapshot.DomainBacklogs)["active_work_source"].(*statuspkg.ActiveWorkSourceJSON); !ok || source.Reason != "stale" {
+		t.Fatalf("operations active_work_source = %#v", operationsToMapWithOffset(ops, 0, false, snapshot.DomainBacklogs)["active_work_source"])
 	}
-	if _, present := operationsToMapWithOffset(ops, 0, true)["active_work_source"]; present {
+	if _, present := operationsToMapWithOffset(ops, 0, true, snapshot.DomainBacklogs)["active_work_source"]; present {
 		t.Fatal("a scoped operations response, which withholds the queue sections, still carries active_work_source")
 	}
 }

@@ -120,8 +120,11 @@ func (f *ecosystemOverviewScopedGraphReader) RunSingle(
 			}
 		}
 	}
-	if !strings.Contains(cypher, "WHERE") {
+	if params == nil {
 		// Unscoped/admin path: pretend the whole corpus has these counts.
+		// Params-nil is the signal, not WHERE absence: since #931 the
+		// unscoped repo_count cypher carries the indexed-repository
+		// predicate (a WHERE) with no grant params bound.
 		switch {
 		case strings.Contains(cypher, "(r:Repository)"):
 			return map[string]any{"c": int64(50)}, nil
@@ -225,7 +228,10 @@ func TestGetEcosystemOverviewScopedGrantBindsWhereClauseAndReturnsRealRowData(t 
 
 // TestGetEcosystemOverviewUnscopedQueryStaysUnfiltered is the no-regression
 // counterpart: a shared/admin caller (no AuthContext) must still issue the
-// byte-identical unscoped queries with no WHERE clause.
+// unscoped queries with no grant WHERE clause. Since #931 the repo_count
+// query alone carries the indexed-repository predicate (no grant params),
+// matching the /repositories default contract; workload, platform, and
+// instance counts stay byte-identical unfiltered statements.
 func TestGetEcosystemOverviewUnscopedQueryStaysUnfiltered(t *testing.T) {
 	t.Parallel()
 
@@ -242,6 +248,12 @@ func TestGetEcosystemOverviewUnscopedQueryStaysUnfiltered(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body = %s", got, want, w.Body.String())
 	}
 	for _, call := range reader.calls {
+		if strings.Contains(call.cypher, "(r:Repository)") {
+			if !strings.Contains(call.cypher, ecosystemOverviewIndexedRepoCondition) {
+				t.Fatalf("unscoped repo_count must carry the indexed-repository predicate (#931): %s", call.cypher)
+			}
+			continue
+		}
 		if strings.Contains(call.cypher, "WHERE") {
 			t.Fatalf("unscoped/admin call must stay unfiltered, got: %s", call.cypher)
 		}

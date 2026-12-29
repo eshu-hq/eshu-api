@@ -93,7 +93,12 @@ type PipelineStateSnapshot struct {
 	Collectors        []PipelineCollectorReadinessSnapshot `json:"collectors,omitempty"`
 }
 
-// PipelineQueueSnapshot records reducer/ingest queue depth by state.
+// PipelineQueueSnapshot records reducer/ingest queue depth by state. The
+// headline fields count fact work items only; the DomainBacklog*Total fields
+// sum this bundle's domain table (fact + shared-projection domains), and the
+// SharedProjection*/Combined* fields are the exact remainder and combined
+// totals (#931 criterion 3). Derived fields stay zero-and-omitted when the
+// domain list is truncated or the derivation is incoherent.
 type PipelineQueueSnapshot struct {
 	Total       int `json:"total"`
 	Outstanding int `json:"outstanding"`
@@ -107,6 +112,16 @@ type PipelineQueueSnapshot struct {
 	Succeeded             int     `json:"succeeded"`
 	Failed                int     `json:"failed"`
 	DeadLetter            int     `json:"dead_letter"`
+	// Domain-table totals and the derived shared-projection remainder
+	// (#931). Omitempty: a zero total carries no information beyond the
+	// domain rows already listed, and an omitted derivation must not read
+	// as a measured zero.
+	DomainBacklogOutstandingTotal int `json:"domain_backlog_outstanding_total,omitempty"`
+	DomainBacklogInFlightTotal    int `json:"domain_backlog_in_flight_total,omitempty"`
+	SharedProjectionOutstanding   int `json:"shared_projection_outstanding,omitempty"`
+	SharedProjectionInFlight      int `json:"shared_projection_in_flight,omitempty"`
+	CombinedOutstanding           int `json:"combined_outstanding,omitempty"`
+	CombinedInFlight              int `json:"combined_in_flight,omitempty"`
 }
 
 // PipelineScopeActivitySnapshot records repo-scope activity counts.

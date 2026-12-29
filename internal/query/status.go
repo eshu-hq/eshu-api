@@ -41,6 +41,10 @@ const (
 	// must surface instead of reading as an empty index, the same mapping
 	// the scoped path of this route uses.
 	indexStatusRepositoryCountFailedMessage = "index status repository count failed"
+	// indexStatusGraphTotalsFailedMessage is the fixed body of a failed
+	// unscoped index-status whole-graph totals read (#931). Same contract
+	// as the repository count: a failed measure surfaces, never a zero.
+	indexStatusGraphTotalsFailedMessage = "index status graph totals failed"
 )
 
 // Capability-matrix keys for the root status read routes (#8227). Each names
@@ -210,7 +214,7 @@ func (h *StatusHandler) listIngesters(w http.ResponseWriter, r *http.Request) {
 	// Terraform-state reads (#7009).
 	var activeWorkSource, coordinatorSource status.ActiveWorkSource
 	if h.StatusReader != nil {
-		_, report, err := loadStatusReportFiltered(
+		raw, report, err := loadStatusReportFiltered(
 			r.Context(),
 			h.StatusReader,
 			time.Now(),
@@ -221,8 +225,23 @@ func (h *StatusHandler) listIngesters(w http.ResponseWriter, r *http.Request) {
 			activeWorkSource = report.ActiveWorkSource
 			coordinatorSource = report.CoordinatorSource
 			ingesters[0]["health"] = report.Health.State
+			// queue_outstanding is the fact-work-item headline — the same
+			// canonical figure /status/operations and /status/pipeline
+			// report as queue.outstanding on one snapshot (#931). The
+			// domain-table totals beside it add the shared-projection
+			// queue (pending intents happen to be the reason the
+			// ingester number once disagreed with operations by exactly
+			// the shared remainder).
 			ingesters[0]["queue_outstanding"] = report.Queue.Outstanding
+			domainOutstanding, domainInFlight, _, _, _ := domainBacklogTotals(raw.DomainBacklogs)
+			ingesters[0]["domain_backlog_outstanding_total"] = domainOutstanding
+			ingesters[0]["domain_backlog_in_flight_total"] = domainInFlight
 			if report.Coordinator != nil {
+				// collector_instances counts registered coordinator
+				// instances. It is a different universe from the
+				// collector-readiness entry count (110 vs 112 in #931):
+				// readiness also lists known families with no configured
+				// instance (unsupported), which have no instance to count.
 				ingesters[0]["collector_instances"] = len(report.Coordinator.CollectorInstances)
 			}
 		}
@@ -294,7 +313,7 @@ func (h *StatusHandler) getIngesterStatus(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	_, report, err := loadStatusReportFiltered(
+	raw, report, err := loadStatusReportFiltered(
 		r.Context(),
 		h.StatusReader,
 		time.Now(),
@@ -319,7 +338,7 @@ func (h *StatusHandler) getIngesterStatus(w http.ResponseWriter, r *http.Request
 		"ingester":        ingester,
 		"runtime_family":  "ingester",
 		"health":          healthToMap(report.Health),
-		"queue":           queueToMap(report.Queue),
+		"queue":           queueToMapWithDomainTotals(report.Queue, raw.DomainBacklogs),
 		"coordinator":     coordinator,
 		"scope_activity":  scopeActivityToMap(report.ScopeActivity),
 		"stage_summaries": stageSummariesToSlice(report.StageSummaries),
@@ -383,12 +402,26 @@ func (h *StatusHandler) getIndexStatus(w http.ResponseWriter, r *http.Request) {
 		repoCount = IntVal(row, "count")
 	}
 
+	// Whole-graph node/relationship totals (#931): dashboards read this
+	// summary for graph size, and a healthy Neo4j must never leave those
+	// fields null. A nil graph omits the block (the historical no-graph
+	// shape); a configured graph that fails surfaces exactly like the
+	// repository count above, never as silent zeros.
+	graphTotals, totalsErr := indexStatusGraphTotals(r.Context(), h.Neo4j)
+	if totalsErr != nil {
+		if WriteGraphReadError(w, r, totalsErr, indexStatusCapability) {
+			return
+		}
+		tracing.WriteServerFailure(w, r, totalsErr, http.StatusInternalServerError, indexStatusGraphTotalsFailedMessage)
+		return
+	}
+
 	payload := map[string]any{
 		"version":             buildinfo.AppVersion(),
 		"status":              report.Health.State,
 		"reasons":             report.Health.Reasons,
 		"repository_count":    repoCount,
-		"queue":               queueToMap(report.Queue),
+		"queue":               queueToMapWithDomainTotals(report.Queue, raw.DomainBacklogs),
 		"queue_blockages":     queueBlockagesToSlice(raw.QueueBlockages),
 		"coordinator":         coordinatorToMap(report.Coordinator),
 		"scope_activity":      scopeActivityToMap(report.ScopeActivity),
@@ -424,6 +457,9 @@ func (h *StatusHandler) getIndexStatus(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		payload["repository_retirements"] = indexRetirementSummaryToMap(summary)
+	}
+	if graphTotals != nil {
+		payload["graph"] = graphTotals
 	}
 	payload["terraform_state"] = terraformStateStatusToMap(report.TerraformState)
 	withActiveWorkSource(payload, report.ActiveWorkSource)

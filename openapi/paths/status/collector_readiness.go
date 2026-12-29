@@ -15,6 +15,7 @@ const collectorReadinessResponseSchema = `{
                     "version": {"type": "string", "description": "Serving binary version from buildinfo; identical for scoped and unscoped callers."},
                     "generated_at": {"type": "string", "format": "date-time", "description": "Snapshot time of this payload in UTC; the readiness cache keys freshness off it."},
                     "count": {"type": "integer", "description": "Number of entries in readiness."},
+                    "status_counts": {"type": "object", "description": "Complete promotion-state breakdown over ALL readiness entries before pagination (#931): every canonical state (implemented, partial, failed, stale, gated, disabled, permission_hidden, unsupported) is present even at zero, an empty state buckets as unknown, and any future state keeps its own bucket. The values sum strictly to pagination.total_count.", "additionalProperties": {"type": "integer"}},
                     "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100)."},
                     "offset": {"type": "integer", "description": "Applied zero-based offset."},
                     "truncated": {"type": "boolean", "description": "True when more readiness rows exist past offset+count."},

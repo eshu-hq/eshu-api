@@ -42,6 +42,16 @@ type replatformingPostureRow struct {
 
 func (row replatformingPostureRow) rogue() int { return max(0, row.total-row.iacManaged) }
 
+// rogueForTarget is the rogue count for one target: zero when the row's
+// provider already is the target cloud (#931), since those resources need
+// no replatforming. Totals and managed counts are unaffected.
+func (row replatformingPostureRow) rogueForTarget(target portability.Target) int {
+	if providerMatchesTarget(row.provider, target) {
+		return 0
+	}
+	return row.rogue()
+}
+
 // handleReplatformingPosture answers GET /api/v0/replatforming/posture: an
 // aggregated IaC coverage and migration-readiness view over CloudResource.
 func (h *Handler) handleReplatformingPosture(w http.ResponseWriter, r *http.Request) {
@@ -134,14 +144,14 @@ func buildReplatformingPosture(
 			accounts[ak] = map[string]int{}
 		}
 		if ephemeral {
-			summary["rogue_ephemeral"] += g.rogue()
-			accounts[ak]["rogue_ephemeral"] += g.rogue()
+			summary["rogue_ephemeral"] += g.rogueForTarget(target)
+			accounts[ak]["rogue_ephemeral"] += g.rogueForTarget(target)
 			if !includeEphemeral {
 				continue
 			}
 		} else {
-			summary["rogue_actionable"] += g.rogue()
-			accounts[ak]["rogue_actionable"] += g.rogue()
+			summary["rogue_actionable"] += g.rogueForTarget(target)
+			accounts[ak]["rogue_actionable"] += g.rogueForTarget(target)
 		}
 		summary["total"] += g.total
 		summary["iac"] += g.iacManaged
@@ -181,7 +191,7 @@ func buildReplatformingPosture(
 		typeRows = append(typeRows, row)
 	}
 	slices.SortFunc(typeRows, func(a, b *replatformingPostureRow) int {
-		return cmp.Or(cmp.Compare(b.rogue(), a.rogue()), cmp.Compare(a.provider, b.provider),
+		return cmp.Or(cmp.Compare(b.rogueForTarget(target), a.rogueForTarget(target)), cmp.Compare(a.provider, b.provider),
 			cmp.Compare(a.resourceType, b.resourceType))
 	})
 	byType := make([]map[string]any, 0, len(typeRows))
@@ -195,18 +205,18 @@ func buildReplatformingPosture(
 		ephemeral := portability.IsEphemeral(row.resourceType)
 		byType = append(byType, map[string]any{
 			"provider": row.provider, "resource_type": row.resourceType,
-			"total": row.total, "managed_by_iac": row.iacManaged, "rogue_count": row.rogue(),
+			"total": row.total, "managed_by_iac": row.iacManaged, "rogue_count": row.rogueForTarget(target),
 			"ephemeral":        ephemeral,
 			"portability_tier": class.PortabilityTier, "target_equivalent": class.TargetEquivalent,
 			"migration_effort": class.MigrationEffort, "migration_notes": class.MigrationNotes,
 		})
 		tier := readiness[class.PortabilityTier]
 		tier["iac_managed"] += row.iacManaged
-		tier["rogue"] += row.rogue()
+		tier["rogue"] += row.rogueForTarget(target)
 		tier["total"] += row.total
-		if !ephemeral && row.rogue() > 0 && len(blockers) < replatformingBlockerCap {
+		if !ephemeral && row.rogueForTarget(target) > 0 && len(blockers) < replatformingBlockerCap {
 			blockers = append(blockers, map[string]any{
-				"provider": row.provider, "resource_type": row.resourceType, "rogue_count": row.rogue(),
+				"provider": row.provider, "resource_type": row.resourceType, "rogue_count": row.rogueForTarget(target),
 				"portability_tier": class.PortabilityTier, "migration_effort": class.MigrationEffort,
 			})
 		}
@@ -250,6 +260,7 @@ func replatformingPostureLimitations(includeEphemeral, truncated bool) []string 
 		"crossplane management is read from CloudResource.managed_by, which no collector writes today, so managed_by_crossplane is 0 until one does; the graph has no Crossplane claim-to-CloudResource edge",
 		"kubernetes management covers BACKED_BY, EXPOSED_VIA, and READS_REMOTE_SECRET edges from Kubernetes nodes, PVCs, ingresses, gateway routes, and external secrets",
 		"portability tiers come from a static resource-type catalog; unknown types default to managed_equivalent with medium effort",
+		"resources whose provider already matches target_cloud are excluded from rogue counts, blockers, and the rogue-resources list for that target (#931)",
 	}
 	if !includeEphemeral {
 		limits = append(limits, "ephemeral resource types are excluded from totals, coverage, and by_resource_type; their unmanaged count is reported as rogue_ephemeral_count")
@@ -307,7 +318,10 @@ func (h *Handler) handleReplatformingRogueResources(w http.ResponseWriter, r *ht
 		return
 	}
 	params := map[string]any{}
-	predicates := replatformingRoguePredicates(replatformingCloudWhere(access, filter, params))
+	if providers := replatformingTargetProviders(target); len(providers) > 0 {
+		params["target_providers"] = providers
+	}
+	predicates := replatformingRoguePredicates(replatformingCloudWhere(access, filter, params), target)
 	params = access.GraphParams(params)
 	countRow, err := h.Graph.RunSingle(r.Context(), replatformingRogueCountCypher(predicates), params)
 	if err != nil {

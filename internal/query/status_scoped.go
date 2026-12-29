@@ -83,6 +83,9 @@ var indexStatusWithheldSections = []string{
 	// that caller's retiring repositories.
 	"repository_count_by_state",
 	"repository_retirements",
+	// Whole-graph totals (#931) are deployment-wide graph aggregates, not
+	// attributable to a caller's grant.
+	"graph",
 }
 
 // indexStatusScopedRepositoryCountCypher counts only the Repository nodes the

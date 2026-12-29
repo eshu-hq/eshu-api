@@ -166,7 +166,7 @@ const Routes = `
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "repo_count": {"type": "integer", "description": "Repository node count emitted by query.runEcosystemOverviewCounts (zero for a scoped caller with no grants, without a graph read)."},
+                    "repo_count": {"type": "integer", "description": "Indexed repository count emitted by query.runEcosystemOverviewCounts: Repository nodes with a non-empty name and evidence_source projector/canonical or retirement/repository — the same indexed-only contract GET /repositories applies by default, so the two totals agree on the same authorized dataset (#931). Unindexed stub and empty-name placeholder nodes are excluded. Zero for a scoped caller with no grants, without a graph read."},
                     "workload_count": {"type": "integer", "description": "Workload node count emitted by query.runEcosystemOverviewCounts (zero for a scoped caller with no grants, without a graph read)."},
                     "platform_count": {"type": "integer", "description": "Platform node count emitted by query.runEcosystemOverviewCounts (zero for a scoped caller with no grants, without a graph read)."},
                     "instance_count": {"type": "integer", "description": "Workload-instance node count emitted by query.runEcosystemOverviewCounts (zero for a scoped caller with no grants, without a graph read)."}
