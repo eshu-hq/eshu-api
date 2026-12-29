@@ -183,6 +183,61 @@ func TestFleetEnricherOnCallHealsPersistedRows(t *testing.T) {
 	}
 }
 
+// TestProjectOnCallRespondersCanonicalizesUserAndTimestampKeys verifies that
+// duplicate rows for the same user_id collapse even if display_name or RFC 3339
+// timezone offset representation differs, while distinct no-ID display names
+// stay separate and a zero reference clock disables expiry filtering.
+func TestProjectOnCallRespondersCanonicalizesUserAndTimestampKeys(t *testing.T) {
+	t.Parallel()
+
+	first := map[string]any{
+		"user_id":              "U1",
+		"display_name":         "Alice",
+		"escalation_level":     float64(1),
+		"escalation_policy_id": "PEP1",
+		"start":                "2026-12-28T09:00:00Z",
+		"end":                  "2026-12-29T09:00:00Z",
+	}
+	sameUserDifferentNameAndOffset := map[string]any{
+		"user_id":              "U1",
+		"display_name":         "Alice Smith",
+		"escalation_level":     float64(1),
+		"escalation_policy_id": "PEP2",
+		"start":                "2026-12-28T04:00:00-05:00",
+		"end":                  "2026-12-29T09:00:00+00:00",
+	}
+	noIDOne := map[string]any{
+		"display_name":     "On-Call A",
+		"escalation_level": float64(1),
+		"start":            "2026-12-28T09:00:00Z",
+		"end":              "2026-12-29T09:00:00Z",
+	}
+	noIDTwo := map[string]any{
+		"display_name":     "On-Call B",
+		"escalation_level": float64(1),
+		"start":            "2026-12-28T09:00:00Z",
+		"end":              "2026-12-29T09:00:00Z",
+	}
+
+	got := projectOnCallResponders(map[string]any{
+		"current_on_calls": []any{first, sameUserDifferentNameAndOffset, noIDOne, noIDTwo},
+	}, oncallNormalizeNow)
+	if len(got) != 3 {
+		t.Fatalf("len = %d, want 3 (U1 once + two distinct no-ID names): %+v", len(got), got)
+	}
+	if got[0].Start != "2026-12-28T09:00:00Z" || got[0].DisplayName != "Alice" {
+		t.Fatalf("first projected row = %+v, want verbatim first occurrence", got[0])
+	}
+
+	// Zero reference clock explicitly skips expiry filtering.
+	expiredOnly := projectOnCallResponders(map[string]any{
+		"current_on_calls": []any{oncallShift("U9", 1, "2026-12-14T09:00:00Z", "2026-12-21T09:00:00Z")},
+	}, time.Time{})
+	if len(expiredOnly) != 1 {
+		t.Fatalf("zero now len = %d, want 1", len(expiredOnly))
+	}
+}
+
 // TestFleetNowDefaultsToWallClock keeps the zero value usable in production
 // wiring where no clock is injected.
 func TestFleetNowDefaultsToWallClock(t *testing.T) {

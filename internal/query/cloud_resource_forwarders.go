@@ -156,10 +156,8 @@ func (s *PostgresCloudResourceListStore) listCloudResourceIdentitiesByOriginPage
 
 // cloudResourceRegionKeyExpr is the canonical region key of the owner row:
 // trimmed and lowercased, so persisted "US", "us", and " us " are one value.
-// The summary bucket key and the list filter derive from it so a bucket and the
-// filter that selects it agree (#13513). The other owner-row region filters
-// (summary_*.go, resource_types_store.go, cloud_runtime_drift_store.go) still
-// match exactly and should adopt cloudResourceRegionMatchPredicate.
+// Summary buckets and owner-row region filters derive from it so non-empty
+// region buckets and the filters that select them agree (#13513).
 const cloudResourceRegionKeyExpr = "LOWER(BTRIM(owner.winning_row->>'region'))"
 
 // cloudResourceRegionMatchPredicate returns the case-insensitive owner-row

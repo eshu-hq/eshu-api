@@ -96,3 +96,68 @@ func TestCloudResourceListQueryRegionFilterIsCaseInsensitive(t *testing.T) {
 		}
 	}
 }
+
+// TestAllCloudResourceRegionFilterBuildersFoldCase verifies that every
+// Postgres and Neo4j cloud-resource builder (summary, owning-repo summary,
+// origin-filtered list, and resource-types) uses case-insensitive region
+// matching so summary buckets and filters never disagree (#13513).
+func TestAllCloudResourceRegionFilterBuildersFoldCase(t *testing.T) {
+	t.Parallel()
+
+	assertPGFolded := func(t *testing.T, name, query string, args []any, region string) {
+		t.Helper()
+		var regionArg string
+		for i, arg := range args {
+			if s, ok := arg.(string); ok && s == region {
+				regionArg = fmt.Sprintf("$%d", i+1)
+			}
+		}
+		if regionArg == "" {
+			t.Fatalf("%s: region %q not bound in args %v", name, region, args)
+		}
+		want := "LOWER(BTRIM(owner.winning_row->>'region')) = LOWER(BTRIM(" + regionArg + "::text))"
+		if !strings.Contains(query, want) {
+			t.Fatalf("%s: query missing %q:\n%s", name, want, query)
+		}
+		if strings.Contains(query, "owner.winning_row->>'region' = ") {
+			t.Fatalf("%s: exact-match region predicate must be gone:\n%s", name, query)
+		}
+	}
+
+	const region = " US-EAST-1 "
+
+	qSummary, argsSummary := buildCloudResourceSummaryQuery(
+		CloudResourceSummaryFilter{AllScopes: true, GroupBy: "region", Region: region},
+		cloudResourceFactMatches{}, true, true,
+	)
+	assertPGFolded(t, "buildCloudResourceSummaryQuery", qSummary, argsSummary, region)
+
+	qRepo, argsRepo := buildCloudResourceOwningRepoSummaryBatch(
+		CloudResourceSummaryFilter{AllScopes: true, GroupBy: "region", Region: region},
+		cloudResourceFactMatches{}, "", "", 100, true,
+	)
+	assertPGFolded(t, "buildCloudResourceOwningRepoSummaryBatch", qRepo, argsRepo, region)
+
+	qOrigin, argsOrigin := buildCloudResourceOriginListQuery(
+		CloudResourceListPageFilter{AllScopes: true, ManagementOrigin: "observed", Region: region, Limit: 10},
+		cloudResourceFactMatches{}, true, true,
+	)
+	assertPGFolded(t, "buildCloudResourceOriginListQuery", qOrigin, argsOrigin, region)
+
+	qTypesPG, argsTypesPG := buildCloudResourceTypeSummaryQuery(
+		CloudResourceTypeSummaryFilter{AllScopes: true, Region: region},
+		true, true,
+	)
+	assertPGFolded(t, "buildCloudResourceTypeSummaryQuery", qTypesPG, argsTypesPG, region)
+
+	cypherTypes, paramsTypes := buildCloudResourceTypesNeo4jQuery(cloudResourceListFilter{Region: region})
+	if !strings.Contains(cypherTypes, "toLower(trim(n.region)) = toLower(trim($region))") {
+		t.Fatalf("buildCloudResourceTypesNeo4jQuery missing folded predicate:\n%s", cypherTypes)
+	}
+	if strings.Contains(cypherTypes, "n.region = $region") {
+		t.Fatalf("buildCloudResourceTypesNeo4jQuery still has exact-match predicate:\n%s", cypherTypes)
+	}
+	if got := paramsTypes["region"]; got != region {
+		t.Fatalf("params[region] = %v, want %q", got, region)
+	}
+}

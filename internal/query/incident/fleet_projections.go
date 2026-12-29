@@ -211,21 +211,25 @@ func projectOnCallResponders(summary map[string]any, now time.Time) []FleetOnCal
 // escalation policy is deliberately not part of the key: PagerDuty reports a
 // schedule once per escalation policy that routes to it, so the same person on
 // the same level and window arrives as several rows that differ only by policy.
+// User identity uses UserID when present and falls back to DisplayName when
+// UserID is blank, matching schedule+user+level+window semantics.
 type onCallShiftKey struct {
-	userID      string
-	displayName string
-	level       int
-	hasLevel    bool
-	start       string
-	end         string
+	userKey  string
+	level    int
+	hasLevel bool
+	start    string
+	end      string
 }
 
 func newOnCallShiftKey(e FleetOnCallResponder) onCallShiftKey {
+	userKey := "id:" + e.UserID
+	if e.UserID == "" {
+		userKey = "name:" + e.DisplayName
+	}
 	key := onCallShiftKey{
-		userID:      e.UserID,
-		displayName: e.DisplayName,
-		start:       e.Start,
-		end:         e.End,
+		userKey: userKey,
+		start:   canonicalOnCallTimestamp(e.Start),
+		end:     canonicalOnCallTimestamp(e.End),
 	}
 	if e.EscalationLevel != nil {
 		key.level = *e.EscalationLevel
@@ -234,10 +238,25 @@ func newOnCallShiftKey(e FleetOnCallResponder) onCallShiftKey {
 	return key
 }
 
+// canonicalOnCallTimestamp normalizes parseable RFC 3339 timestamps to UTC
+// RFC3339Nano for dedupe-key comparison while leaving the projected response
+// fields verbatim. Unparseable or empty strings are returned unchanged.
+func canonicalOnCallTimestamp(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		return raw
+	}
+	return parsed.UTC().Format(time.RFC3339Nano)
+}
+
 // onCallShiftExpired reports whether end parses as an RFC 3339 timestamp that
-// is strictly before now. A shift ending exactly at now is still current.
+// is strictly before now. A shift ending exactly at now is still current, and
+// a zero reference clock disables expiry filtering explicitly.
 func onCallShiftExpired(end string, now time.Time) bool {
-	if end == "" {
+	if end == "" || now.IsZero() {
 		return false
 	}
 	endAt, err := time.Parse(time.RFC3339Nano, end)

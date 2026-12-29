@@ -115,7 +115,7 @@ func (w *cloudPopulatedWorld) queryCloudInventory(query string, args []driver.Na
 func (w *cloudPopulatedWorld) queryCloudResourceIdentities(query string, args []driver.NamedValue) (driver.Rows, error) {
 	prov := boundStr(query, args, "owner.winning_row->>'collector_kind' = $")
 	rtype := boundStr(query, args, "owner.winning_row->>'resource_type' = $")
-	reg := boundStr(query, args, "owner.winning_row->>'region' = $")
+	reg := boundStr(query, args, "LOWER(BTRIM(owner.winning_row->>'region')) = LOWER(BTRIM($")
 	acct := boundStr(query, args, "owner.winning_row->>'account_id' = $")
 	if strings.Contains(query, "owner.uid = ANY") {
 		// coreserve v0.9.8 enrichment target probe: the populated owner
@@ -142,7 +142,7 @@ func (w *cloudPopulatedWorld) queryCloudResourceIdentities(query string, args []
 			continue
 		}
 		if (prov != "" && r.collectorKind != prov) || (rtype != "" && r.resourceType != rtype) ||
-			(reg != "" && r.region != reg) || (acct != "" && r.accountID != acct) {
+			(reg != "" && !strings.EqualFold(strings.TrimSpace(r.region), strings.TrimSpace(reg))) || (acct != "" && r.accountID != acct) {
 			continue
 		}
 		if afterID != "" && (r.resourceType < afterType || (r.resourceType == afterType && r.uid <= afterID)) {
