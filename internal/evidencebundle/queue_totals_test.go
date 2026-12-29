@@ -116,3 +116,37 @@ func TestBuildLiveBundleQueueTotalsOmitSharedWhenTruncated(t *testing.T) {
 		t.Fatal("truncated bundle must record Bounds.Truncated")
 	}
 }
+
+func TestBuildLiveBundleQueueTotalsOmitSharedWhenCompleteTotalsIncoherent(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name             string
+		completeOut      int
+		completeInFlight int
+		queueOut         int
+		queueInFlight    int
+	}{
+		{name: "zero_complete_with_nonzero_fact_headline", completeOut: 0, completeInFlight: 0, queueOut: 5, queueInFlight: 1},
+		{name: "negative_shared_remainder", completeOut: 4, completeInFlight: 1, queueOut: 10, queueInFlight: 3},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bundle := BuildLiveBundle(LiveSnapshot{
+				HealthState:                      "progressing",
+				Queue:                            LiveQueueSnapshot{Outstanding: tc.queueOut, InFlight: tc.queueInFlight},
+				CompleteDomainBacklogOutstanding: tc.completeOut,
+				CompleteDomainBacklogInFlight:    tc.completeInFlight,
+				HasCompleteDomainBacklogs:        true,
+			}, LiveBundleOptions{CreatedAt: time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)})
+			q := bundle.Contents.PipelineState.Queue
+			if q.DomainBacklogOutstandingTotal != tc.completeOut || q.DomainBacklogInFlightTotal != tc.completeInFlight {
+				t.Fatalf("domain totals = %d/%d, want %d/%d", q.DomainBacklogOutstandingTotal, q.DomainBacklogInFlightTotal, tc.completeOut, tc.completeInFlight)
+			}
+			if q.SharedProjectionOutstanding != 0 || q.SharedProjectionInFlight != 0 || q.CombinedOutstanding != 0 || q.CombinedInFlight != 0 {
+				t.Fatalf("incoherent remainder must omit derived shared/combined, got shared=%d/%d combined=%d/%d",
+					q.SharedProjectionOutstanding, q.SharedProjectionInFlight, q.CombinedOutstanding, q.CombinedInFlight)
+			}
+		})
+	}
+}
