@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -269,9 +270,14 @@ func TestBuildLibraryAuthInstallsTracerGlobal(t *testing.T) {
 }
 
 // TestInstallGlobalsWithoutTracer pins the no-endpoint install: the
-// otel global tracer stays as it was, and SDK errors log at WARN.
+// otel global tracer stays as it was, the standard W3C propagator is
+// installed anyway (issue #943, so inbound traceparent still stitches
+// when a tracer provider is configured later), and SDK errors log at
+// WARN.
 func TestInstallGlobalsWithoutTracer(t *testing.T) {
 	restoreOtelGlobal(t)
+	prevProp := otel.GetTextMapPropagator()
+	t.Cleanup(func() { otel.SetTextMapPropagator(prevProp) })
 	prev := otel.GetTracerProvider()
 	var logs bytes.Buffer
 	p, err := otelsdk.New(context.Background(), otelsdk.Config{})
@@ -286,6 +292,12 @@ func TestInstallGlobalsWithoutTracer(t *testing.T) {
 	tel.installGlobals()
 	if otel.GetTracerProvider() != prev {
 		t.Fatal("installGlobals without a tracer provider replaced the otel global")
+	}
+	fields := otel.GetTextMapPropagator().Fields()
+	for _, want := range []string{"traceparent", "tracestate", "baggage"} {
+		if !slices.Contains(fields, want) {
+			t.Fatalf("installGlobals propagator fields = %v, want %q present", fields, want)
+		}
 	}
 	otel.Handle(errors.New("collector unavailable"))
 	if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), "eshu-api otel sdk error") {

@@ -143,7 +143,16 @@ with `db.system`, `db.operation`, and `eshu.store`) use the otel global
 tracer. The boot installs its tracer provider as the global only when
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT` is
 set, and only after the whole flag-on wiring has built. Otherwise the
-global stays a no-op and no span leaves the process. eshu-api opens no
-server span yet, so library spans are trace roots unless the caller's
-context already carries a span. OTEL SDK errors, such as a dead
+global stays a no-op and no span leaves the process. Since issue #943
+the production handler chain opens one `otelhttp` server span per
+non-probe request: the boot also installs the standard W3C
+TraceContext + Baggage propagator as the otel global, inbound
+`traceparent`/`tracestate`/`baggage` headers become the server span's
+remote parent, and library store spans opened from the request context
+hang under it (see the
+[telemetry reference](reference/telemetry.md#w3c-trace-propagation-and-http-server-spans)).
+While those providers run, instrumented requests also file the
+`http_server_request_duration_seconds` histogram (by
+`http_request_method`, `http_response_status_code`, and the bounded
+`http_route` pattern) into the tail. OTEL SDK errors, such as a dead
 collector or a dropped batch, log `eshu-api otel sdk error` at WARN.

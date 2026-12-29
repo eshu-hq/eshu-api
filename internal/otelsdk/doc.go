@@ -29,6 +29,10 @@
 // and returns the function that counts one failure. Shutdown flushes queued spans and stops both providers within
 // the caller's context; the drain calls it before the pools close.
 //
-// The package sets no otel global: the boot does that once the whole
-// flag-ON wiring has succeeded.
+// The package installs no otel global provider on its own: the boot
+// does that once the whole flag-ON wiring has succeeded.
+// InstallTextMapPropagator is the one global install this package
+// owns — the standard W3C TraceContext + Baggage propagator
+// (eshu-sdk/otel.NewPropagator) — and the boot calls it from
+// installGlobals alongside the provider installs.
 package otelsdk

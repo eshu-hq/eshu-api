@@ -28,7 +28,8 @@ the rest as you need it.
 
 These pages sit beside the tree above:
 
-- [Telemetry](telemetry.md) — core `/metrics` series, outcome semantics, panic containment, and family routing:
+- [Telemetry](reference/telemetry.md) — the standard telemetry entry point: probe endpoints, canonical log fields, trace propagation, and the detailed signal pages below.
+- [Destination telemetry](telemetry.md) — core `/metrics` series, outcome semantics, panic containment, and family routing:
   - [OTEL tail, pools, and traces](telemetry-otel-tail.md) — OTEL tail `/metrics` instruments, cohesive Postgres pools, connection budget, admin mutation boot logs, and traces.
   - [Auth compute lanes and budgets](telemetry-auth-lanes.md) — auth-G2 through auth-G7b dispatch outcomes, unmounted boot warnings, governance audit counts, and request or write/login budgets.
   - [Structured logs and store spans](telemetry-logs.md) — `api request` fields, per-lane logs and store spans, shutdown drain logs, and correlation IDs.

@@ -12,7 +12,7 @@ against PostgreSQL and Neo4j (with zero dependency on
 `github.com/eshu-hq/eshu/go` and zero outbound HTTP relay to a core
 process). Any unconfigured lane fails closed locally with
 `503 backend_unavailable`. It serves `/api/v0/` and `/api/v1/` alongside
-`/health`, `/readyz`, and `/metrics`.
+`/health` (and its `/healthz` alias), `/readyz`, and `/metrics`.
 
 ```mermaid
 flowchart LR
@@ -97,7 +97,7 @@ The OpenAPI 3.0.3 specification is served at `GET /api/v0/openapi.json`.
 | [Configuration reference](docs/reference/configuration.md) | Every flag and env var, plus how auth actually behaves |
 | [Architecture](docs/architecture/README.md) | Place in Eshu, components, and stack |
 | [Diagrams](docs/diagrams/README.md) | Every diagram, with captions and text versions |
-| [Telemetry](docs/telemetry.md) | Metrics on `/metrics` and the fields in each log line |
+| [Telemetry](docs/reference/telemetry.md) | Probe endpoints, canonical log fields, trace propagation, and metrics on `/metrics` |
 | [Release](docs/release.md) | Tags, images, and how to check a published digest |
 | [Core read contracts](contracts/core-read-contracts.md) | The versioned read contracts dispatch relies on |
 

@@ -9,7 +9,12 @@ Part of [Destination telemetry](telemetry.md). See also
 One `api request` line per dispatch request at info level with
 `method`, `family`, `via`, `status`, `status_class`, `outcome`,
 `failure`, `duration_ms`, `core_latency_ms`, `retry_after`, and
-`correlation_id`. `failure` is the closed 503 failure reason
+`correlation_id`. The line is emitted through the canonical process
+logger on the request context, so it also carries the canonical
+identity fields and — now that the handler chain opens an `otelhttp`
+server span per request (issue #943) — that span's `trace_id` and
+`span_id`; see the
+[telemetry reference](reference/telemetry.md#canonical-json-logs). `failure` is the closed 503 failure reason
 (`connection_refused`, `timeout`, `other`, `unconfigured`); it records
 why an unconfigured fallback lane failed (`unconfigured` on the
 unmounted `/api/` catch-all or disabled compute lanes) or stays empty on
@@ -315,7 +320,9 @@ The credential never appears. The correlation ID is the caller's
 `X-Correlation-ID` (or `X-Request-ID`) when supplied, minted otherwise,
 and the dispatch response echoes it back on the `X-Correlation-ID`
 header; probes never carry it. Trace context (`traceparent`,
-`tracestate`) enters local OTEL spans untouched (zero outbound core
+`tracestate`, `baggage`) is extracted by the `otelhttp` server
+middleware into the request's server span, whose context downstream
+OTEL spans and the `api request` line inherit (zero outbound core
 relay exists after ADR-0002 Phase P8), and `X-Correlation-ID` is
 always echoed or minted on the dispatch response. Dest invents no truth
 levels or error codes: the synthetic unconfigured error stays the

@@ -14,9 +14,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract"
+
 	"github.com/eshu-hq/eshu-api/internal/askwiring"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
@@ -147,8 +150,21 @@ func buildServer(addr string, handler http.Handler) *http.Server {
 	}
 }
 
+// initDefaultLogger builds the process logger on Eshu's canonical
+// JSON log schema (telemetrycontract.NewLoggerWithWriter, issue #943):
+// timestamp, severity_text, and message keys, the eshu-api/eshu
+// service identity with component and runtime_role "api", and
+// trace_id/span_id injected from the active span context. It also
+// installs the logger as slog.Default so library code logging through
+// the default emits the same canonical records.
 func initDefaultLogger(w io.Writer) *slog.Logger {
-	logger := slog.New(slog.NewJSONHandler(w, nil))
+	bootstrap, err := telemetrycontract.NewBootstrap(otelsdk.ServiceName)
+	if err != nil {
+		// otelsdk.ServiceName is a non-blank constant, so NewBootstrap
+		// cannot fail here; a failure is a programming error.
+		panic(fmt.Sprintf("eshu-api: telemetry bootstrap: %v", err))
+	}
+	logger := telemetrycontract.NewLoggerWithWriter(bootstrap, "api", "api", w)
 	slog.SetDefault(logger)
 	return logger
 }

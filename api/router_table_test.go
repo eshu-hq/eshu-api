@@ -71,6 +71,7 @@ var routeTableWildcard = regexp.MustCompile(`\{[^}]*\}`)
 // table.
 var routeTableInlineLiterals = []string{
 	"GET /health",
+	"GET /healthz",
 	"GET /readyz",
 	"GET /metrics",
 	"/api/",

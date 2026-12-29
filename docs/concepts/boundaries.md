@@ -13,7 +13,7 @@ picture is in [Diagrams](../diagrams/README.md).
   `/api/v0/` and `/api/v1/` handling.
 - The request and response shapes under `contracts/` (start with
   [Core read contracts](../../contracts/core-read-contracts.md)).
-- Local answers: `GET /health`, `GET /readyz`, `GET /metrics`, the
+- Local answers: `GET /health`, `GET /healthz`, `GET /readyz`, `GET /metrics`, the
   compiled `GET /api/v0/openapi.json` document, docs/redoc shells, and
   all native HTTP, query, and admin compute lanes executed locally over
   PostgreSQL, Neo4j, and shared `eshu-sdk` contracts.

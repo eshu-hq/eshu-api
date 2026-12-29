@@ -23,8 +23,12 @@ import (
 )
 
 // The pins below are the vocabulary and window the collector-failure reader
-// applies against github.com/eshu-hq/eshu-sdk/runtimecontract v0.1.0
+// applies against github.com/eshu-hq/eshu-sdk/runtimecontract v0.5.0
 // (status/collector/terminal_failure_classes.go and scope/collector_kind.go).
+// The v0.2.0 -> v0.5.0 bump changed only comments in
+// terminal_failure_classes.go (reviewed: no class was added, removed, or
+// renamed), so the vocabulary literals below are unchanged and only its
+// digest was re-pinned.
 // They replace the retired differential oracle (the satellite's own copy of
 // the bounding rules): the tests drive Store over the local reader on the
 // scripted driver and compare every answer to these literals, so an
@@ -95,7 +99,7 @@ var (
 	// pinnedSources is the sha256 of each runtimecontract file that defines
 	// the vocabulary, relative to the runtimecontract module root.
 	pinnedSources = map[string]string{
-		"status/collector/terminal_failure_classes.go": "5b68456f4bdc8c1745a9c1e2d44c33ddeb2aa26beb583ce98f9dca7a22a13ecb",
+		"status/collector/terminal_failure_classes.go": "ef362c741d11e6295e3e95548f3323cb27ab98ff8fd4e93c6e957b6afebf3a81",
 		"scope/collector_kind.go":                      "86e1a4dcdc4fd400ed0f5f428d9003957431986a3584a028c4db28d4650149c8",
 	}
 )

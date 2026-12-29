@@ -52,7 +52,7 @@ Three kinds of traffic arrive here:
 ## What goes out
 
 Replies come from the local handlers and configured compute lanes:
-probe JSON (`/health`, `/readyz`, `/metrics`), the compiled OpenAPI
+probe JSON (`/health` and its `/healthz` alias, `/readyz`, `/metrics`), the compiled OpenAPI
 document, the docs and redoc shells, wired compute-lane answers, that
 `401`, or the fail-closed local `503`. Errors come back in the shape you
 asked for: ask for `application/eshu.envelope+json` and you get the

@@ -45,6 +45,10 @@ func writeError(w http.ResponseWriter, r *http.Request, status int, code, messag
 func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.health)
+	// GET /healthz is the standard spelling of the health probe
+	// (issue #943): an exact alias of GET /health, public and
+	// uninstrumented like the other probes.
+	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /readyz", s.ready)
 	mux.HandleFunc("GET /metrics", s.metrics)
 
@@ -98,11 +102,13 @@ func (s *Server) routes() *http.ServeMux {
 // Handler returns the production middleware chain over the dispatch
 // routes. Layering is load-bearing and pinned by tests:
 //
-//	deprecation (outer: sees the original path, so /api/v1/* never
-//	  carries deprecation headers) -> v1 alias rewrite -> auth gate
-//	  (sees the rewritten /api/v0/* path) -> routes.
+//	otelhttp (outermost: opens the server span on the original path
+//	  and filters the probes out, see otel_http.go) -> deprecation
+//	  (sees the original path, so /api/v1/* never carries deprecation
+//	  headers) -> v1 alias rewrite -> auth gate (sees the rewritten
+//	  /api/v0/* path) -> routes.
 //
 // The sunset date comes from V0SunsetFromEnv at wiring time.
 func (s *Server) Handler(sunset string) http.Handler {
-	return deprecationHeadersMiddleware(v1PrefixAliasMiddleware(s.routes()), sunset)
+	return otelHTTPMiddleware(deprecationHeadersMiddleware(v1PrefixAliasMiddleware(s.routes()), sunset))
 }

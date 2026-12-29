@@ -14,7 +14,10 @@ import (
 
 // logRequest emits the single structured line per dispatch request.
 // The credential never appears: only method, closed labels, status,
-// latencies, outcome, and the correlation ID.
+// latencies, outcome, and the correlation ID. It logs through
+// InfoContext on the request context, so a canonical trace-correlated
+// handler stamps the line with the trace_id and span_id of the span
+// that served the request (the otelhttp server span, issue #943).
 func (t *Telemetry) logRequest(r *http.Request, family, via, correlationID string, rec *dispatchRecord, status int, duration time.Duration) {
 	if t.logger == nil {
 		return
@@ -25,7 +28,7 @@ func (t *Telemetry) logRequest(r *http.Request, family, via, correlationID strin
 		outcome, coreLatency, localLatency, retryAfter = rec.outcome, rec.coreLatency, rec.localLatency, rec.retryAfter
 		failure = rec.failure
 	}
-	t.logger.Info("api request",
+	t.logger.InfoContext(r.Context(), "api request",
 		"method", r.Method,
 		"family", family,
 		"via", via,
