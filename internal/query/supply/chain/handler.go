@@ -6,6 +6,7 @@ package chain
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/supply/chain/advisory"
@@ -63,6 +64,11 @@ type Handler struct {
 	SecurityAlerts           SecurityAlertReconciliationStore
 	SecurityAlertAggregates  SecurityAlertReconciliationAggregateStore
 	Readiness                impact.ReadinessStore
+	// readinessBudget bounds one readiness snapshot read so a stalled
+	// snapshot degrades to a readiness_unavailable envelope instead of
+	// consuming the request deadline (#930). Zero uses
+	// defaultReadinessReadBudget; only tests set it.
+	readinessBudget time.Duration
 	// SuppressionMutations is the versioned #8872 admission-contract port
 	// for the single bounded in-API mutation. The handler takes the
 	// admission contract, never a direct table handle; the core-owned

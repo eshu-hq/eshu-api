@@ -17,7 +17,6 @@ func TestAdvisoryReadsServeNewestGHSACopy(t *testing.T) {
 	t.Parallel()
 
 	for _, want := range []string{
-		"ghsa_newest_copy AS (",
 		"SELECT DISTINCT ON",
 		"modified_ts DESC NULLS LAST",
 	} {
@@ -27,5 +26,10 @@ func TestAdvisoryReadsServeNewestGHSACopy(t *testing.T) {
 		if !strings.Contains(ListEvidenceQuery, want) {
 			t.Errorf("ListEvidenceQuery missing newest-copy marker %q", want)
 		}
+	}
+	// The catalog elects over the whole corpus; the evidence read elects only
+	// among the candidate advisories' copies (see ghsa_scoped_copy_sql_test.go).
+	if !strings.Contains(ListCatalogQuery, "ghsa_newest_copy AS (") {
+		t.Error("ListCatalogQuery missing the corpus-wide ghsa_newest_copy CTE")
 	}
 }

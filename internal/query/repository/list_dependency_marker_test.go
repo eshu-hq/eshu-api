@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/internal/query/auth"
@@ -31,6 +32,7 @@ import (
 func TestListRepositoriesPageCypherHasNoDependencyMarkerExpression(t *testing.T) {
 	t.Parallel()
 
+	var mu sync.Mutex // the role-summary legs call the fake concurrently
 	var capturedPageCypher string
 	reader := graph.FakeRepoGraphReader{
 		RunSingleFn: func(context.Context, string, map[string]any) (map[string]any, error) {
@@ -41,7 +43,9 @@ func TestListRepositoriesPageCypherHasNoDependencyMarkerExpression(t *testing.T)
 			case strings.Contains(cypher, "(s:Repository)-[:DEPENDS_ON]->(t:Repository)"):
 				return []map[string]any{}, nil
 			case strings.Contains(cypher, "MATCH (r:Repository)"):
+				mu.Lock()
 				capturedPageCypher = cypher
+				mu.Unlock()
 				return []map[string]any{{"id": "repository:lib", "name": "lib"}}, nil
 			default:
 				return []map[string]any{{"total": 1}}, nil

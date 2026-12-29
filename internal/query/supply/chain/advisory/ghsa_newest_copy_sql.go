@@ -52,15 +52,11 @@ const advisoryGHSACopyModifiedSQL = `CASE WHEN NULLIF(TRIM(fact.payload->>'modif
 // first.
 const advisoryGHSACopyRetractedSQL = `COALESCE(LOWER(TRIM(fact.payload->>'status')) IN ('rejected', 'withdrawn') OR NULLIF(TRIM(fact.payload->>'withdrawn_at'), '') IS NOT NULL, FALSE)`
 
-// advisoryGHSANewestCopyCTE elects the winning copy per advisory record for
-// GHSA-sourced vulnerability.cve facts: DISTINCT ON the advisory id, newest
-// modified first with unparseable oldest, live before retracted, greater
-// fact id last. winner_has_package records whether the winning scope holds
-// an affected_package fact of its own, so package evidence that lives only
-// in a superseded copy's scope still reads when the winner names none.
-const advisoryGHSANewestCopyCTE = `ghsa_newest_copy AS (
-    SELECT DISTINCT ON (ranked.advisory_norm) ranked.advisory_norm, ranked.scope_id, ranked.generation_id,
-        EXISTS (
+// advisoryGHSAWinnerHasPackageSQL is the winner_has_package column of the
+// election: whether the winning scope and generation hold an
+// affected_package fact of their own for the advisory. The corpus-wide and
+// scoped elections share it so the two cannot drift.
+const advisoryGHSAWinnerHasPackageSQL = `EXISTS (
             SELECT 1 FROM fact_records AS pkg
             JOIN ingestion_scopes AS pscope
               ON pkg.scope_id = pscope.scope_id
@@ -76,7 +72,17 @@ const advisoryGHSANewestCopyCTE = `ghsa_newest_copy AS (
               AND UPPER(TRIM(COALESCE(NULLIF(TRIM(pkg.payload->>'advisory_id'), ''), NULLIF(TRIM(pkg.payload->>'ghsa_id'), ''), NULLIF(TRIM(pkg.payload->>'cve_id'), '')))) = ranked.advisory_norm
               AND pkg.scope_id = ranked.scope_id
               AND pkg.generation_id = ranked.generation_id
-        ) AS winner_has_package
+        ) AS winner_has_package`
+
+// advisoryGHSANewestCopyCTE elects the winning copy per advisory record for
+// GHSA-sourced vulnerability.cve facts: DISTINCT ON the advisory id, newest
+// modified first with unparseable oldest, live before retracted, greater
+// fact id last. winner_has_package records whether the winning scope holds
+// an affected_package fact of its own, so package evidence that lives only
+// in a superseded copy's scope still reads when the winner names none.
+const advisoryGHSANewestCopyCTE = `ghsa_newest_copy AS (
+    SELECT DISTINCT ON (ranked.advisory_norm) ranked.advisory_norm, ranked.scope_id, ranked.generation_id,
+        ` + advisoryGHSAWinnerHasPackageSQL + `
     FROM (
         SELECT ` + advisoryGHSACopyNormSQL + ` AS advisory_norm,
             fact.scope_id, fact.generation_id, fact.fact_id AS fact_id,

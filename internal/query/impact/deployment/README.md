@@ -127,3 +127,12 @@ tasks by cluster ARN and service group. A separate same-generation active
 service identity and incomplete task enumeration omit the runtime count rather
 than turning an unknown into zero. The count never materializes
 `WorkloadInstance` nodes.
+
+## Provisioning chain reads (#930)
+
+`LoadProvisioningSourceChainsFromCandidates` reads each candidate repository's
+`TerraformModule`, `TerragruntConfig`, and `TerragruntDependency` entities with
+one type-filtered `ListRepoEntitiesByTypes` call, at most four candidates at a
+time, instead of a sequential unfiltered 5000-entity read per candidate. The
+output order is still the `(repository, repo_id)` sort, and the first read
+failure is returned wrapped with the failing repository.

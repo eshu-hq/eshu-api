@@ -138,9 +138,16 @@ func buildDependabotPostureQuery(repoID string, grant Grant) (string, []any) {
          fact.ingested_at,
          fact.payload
   FROM fact_records AS fact
+  JOIN ingestion_scopes AS scope
+    ON scope.scope_id = fact.scope_id
+   AND scope.active_generation_id = fact.generation_id
+  JOIN scope_generations AS generation
+    ON generation.scope_id = fact.scope_id
+   AND generation.generation_id = fact.generation_id
   WHERE fact.fact_kind = 'reducer_security_alert_reconciliation'
     AND fact.domain_family = 'reducer_derived'
     AND fact.is_tombstone = FALSE
+    AND generation.status = 'active'
     AND ` + strings.Join(extraPreds, " AND ") + `
 ),
 current_alerts AS (
@@ -168,13 +175,6 @@ current_alerts AS (
              fact.fact_id DESC
          ) AS alert_rank
   FROM candidate_facts AS fact
-  JOIN ingestion_scopes AS scope
-    ON scope.scope_id = fact.scope_id
-   AND scope.active_generation_id = fact.generation_id
-  JOIN scope_generations AS generation
-    ON generation.scope_id = fact.scope_id
-   AND generation.generation_id = fact.generation_id
-  WHERE generation.status = 'active'
 )
 SELECT COALESCE(payload->>'severity', '') AS severity,
        COUNT(*) AS total_count,

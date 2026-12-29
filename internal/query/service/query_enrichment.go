@@ -364,18 +364,22 @@ func EnrichServiceQueryContextWithOptions(
 
 	timer = StartServiceQueryStage(ctx, opts.Logger, operation, serviceName, repoID, "documentation_overview")
 	documentationOverview := buildServiceDocumentationOverview(ctx, graph, workloadContext, evidence)
-	targetDocumentation, err := loadServiceStoryTargetDocumentationForOperation(ctx, content, workloadContext, operation)
+	targetDocumentation, documentationReadErr, err := loadServiceStoryTargetDocumentationOrDegrade(
+		ctx, opts.Logger, content, workloadContext, operation, serviceName,
+	)
 	timer.Done(
 		ctx,
 		slog.Bool("has_result", len(documentationOverview) > 0 || len(targetDocumentation) > 0),
 		slog.Bool("has_target_documentation", len(targetDocumentation) > 0),
 		slog.Int("target_documentation_finding_count", querycontract.IntVal(targetDocumentation, "finding_count")),
 		slog.Bool("error", err != nil),
+		slog.Bool("degraded", documentationReadErr != nil),
 	)
 	if err != nil {
-		return fmt.Errorf("load service story target documentation: %w", err)
+		return err
 	}
 	documentationOverview = querycontract.AttachStoryTargetDocumentation(documentationOverview, targetDocumentation)
+	documentationOverview = markDocumentationOverviewDegraded(documentationOverview, documentationReadErr)
 	if len(documentationOverview) > 0 {
 		workloadContext["documentation_overview"] = documentationOverview
 	}

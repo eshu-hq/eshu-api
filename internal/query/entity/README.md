@@ -125,7 +125,7 @@ bound counts granted rows only (past the 128-term SHAPE-A cap it fails closed an
 workloads that share a name no longer depend on which row an unordered
 `LIMIT 1` happened to return. A page over the bound returns
 `querycontract.ErrWorkloadSelectorCandidatesExceedBound`, which the handler
-writes as a count-free 409. An id-only lookup still reads one row, because
+writes as a count-free 409. A bare service name on `/services/{name}/context` that matches more than one granted workload answers the same 409 ambiguity envelope as `/services/{name}/story` (status, selector, candidates, truncated), never a 200 empty stub (#930); the id rung and non-service callers are unchanged. An id-only lookup still reads one row, because
 `Workload.id` is unique. `fetchServiceWorkloadContext` counts
 `reason=grant_denied` once per request, and only when the name lookup, the id
 lookup, and the read model all came back empty.

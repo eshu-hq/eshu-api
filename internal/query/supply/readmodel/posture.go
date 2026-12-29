@@ -6,6 +6,7 @@ package readmodel
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
@@ -123,6 +124,10 @@ func (s PostureSection) HasData() bool {
 // ForService gathers bounded supply-chain & security posture summaries for one
 // service (identified by repoID and optional workloadID) under grant.
 func (e PostureEnricher) ForService(ctx context.Context, repoID, workloadID string, grant Grant) (PostureSection, error) {
+	return e.forServiceWithBudget(ctx, repoID, workloadID, grant, postureReadBudget)
+}
+
+func (e PostureEnricher) forServiceWithBudget(ctx context.Context, repoID, workloadID string, grant Grant, budget time.Duration) (PostureSection, error) {
 	sec := PostureSection{
 		Status:         postureStatusEmpty,
 		SecretScanning: SecretScanningPostureSummary{MetadataOnly: true},
@@ -130,36 +135,43 @@ func (e PostureEnricher) ForService(ctx context.Context, repoID, workloadID stri
 	if !e.Enabled() || grant.Empty() || (repoID == "" && workloadID == "") {
 		return sec, nil
 	}
+
+	var legs []postureLeg
+	if repoID != "" {
+		legs = append(legs,
+			postureLeg{"code_scanning_alerts", func(c context.Context) error {
+				return e.loadCodeScanningSummary(c, repoID, grant, &sec.CodeScanning)
+			}},
+			postureLeg{"secret_scanning_alerts", func(c context.Context) error {
+				return e.loadSecretScanningSummary(c, repoID, grant, &sec.SecretScanning)
+			}},
+			postureLeg{"dependabot_alerts", func(c context.Context) error {
+				return e.loadDependabotSummary(c, repoID, grant, &sec.Dependabot)
+			}},
+			postureLeg{"cve_impact", func(c context.Context) error {
+				return e.loadCVEImpactSummary(c, repoID, grant, &sec.CVEImpact)
+			}},
+			// The coverage leg writes only the two CoverageIncomplete flags,
+			// distinct memory from every field the summary legs above write.
+			postureLeg{"scanning_alert_coverage", func(c context.Context) error {
+				return e.loadScanningCoverage(c, repoID, grant, &sec)
+			}},
+		)
+	}
+	legs = append(legs, postureLeg{"package_dependencies", func(c context.Context) error {
+		return e.loadPackageSummary(c, repoID, workloadID, grant, &sec.PackageSummary)
+	}})
+
+	errs := runPostureLegs(ctx, legs, budget)
 	var firstErr error
-	recordErr := func(name string, err error) {
+	for i, err := range errs {
 		if err == nil {
-			return
+			continue
 		}
 		if firstErr == nil {
 			firstErr = err
 		}
-		sec.ReadErrors = append(sec.ReadErrors, name)
-	}
-
-	if repoID != "" {
-		if err := e.loadCodeScanningSummary(ctx, repoID, grant, &sec.CodeScanning); err != nil {
-			recordErr("code_scanning_alerts", err)
-		}
-		if err := e.loadSecretScanningSummary(ctx, repoID, grant, &sec.SecretScanning); err != nil {
-			recordErr("secret_scanning_alerts", err)
-		}
-		if err := e.loadDependabotSummary(ctx, repoID, grant, &sec.Dependabot); err != nil {
-			recordErr("dependabot_alerts", err)
-		}
-		if err := e.loadCVEImpactSummary(ctx, repoID, grant, &sec.CVEImpact); err != nil {
-			recordErr("cve_impact", err)
-		}
-		if err := e.loadScanningCoverage(ctx, repoID, grant, &sec); err != nil {
-			recordErr("scanning_alert_coverage", err)
-		}
-	}
-	if err := e.loadPackageSummary(ctx, repoID, workloadID, grant, &sec.PackageSummary); err != nil {
-		recordErr("package_dependencies", err)
+		sec.ReadErrors = append(sec.ReadErrors, legs[i].name)
 	}
 
 	switch {

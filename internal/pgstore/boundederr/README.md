@@ -50,6 +50,12 @@ would touch about 300 handler sites; this package bounds the value once, at
   are unchanged. A `database/sql` call on a connection the pgx stdlib driver
   already sees as closed usually gets `driver.ErrBadConn`, which passes through
   and logs nothing.
+  A transaction `Rollback` that fails only because the connection or
+  transaction is already closed (`pgconn.ErrConnClosed`, `sql.ErrConnDone`,
+  `sql.ErrTxDone`) is bounded for the caller but logs nothing (#930): a
+  statement canceled by its deadline closes the connection, the server has
+  already ended the transaction, and the original timeout is the fault record.
+  Any other rollback failure still logs once.
 - `detail.go`: what the record may say about the cause.
 
 ## What the record may say

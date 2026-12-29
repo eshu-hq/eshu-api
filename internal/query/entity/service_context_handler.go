@@ -53,6 +53,9 @@ func (h *Handler) GetServiceContext(w http.ResponseWriter, r *http.Request) {
 
 	ctx, err := h.fetchServiceWorkloadContext(r.Context(), serviceName, "service_context")
 	if err != nil {
+		if writeServiceWorkloadAmbiguous(w, r, err) {
+			return
+		}
 		if querycontract.WriteWorkloadSelectorOverflow(w, err) {
 			return
 		}

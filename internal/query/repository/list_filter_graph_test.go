@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
@@ -83,10 +84,13 @@ func graphNameFilteredFake(t *testing.T, rows []map[string]any) graph.FakeGraphR
 func TestListRepositoriesNameFilterGraphPath(t *testing.T) {
 	t.Parallel()
 
+	var mu sync.Mutex // the role-summary legs call the fake concurrently
 	var sawCountPredicate, sawPagePredicate bool
 	fake := graphNameFilteredFake(t, graphFilterCannedRows())
 	inner := fake.RunFn
 	fake.RunFn = func(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+		mu.Lock()
+		defer mu.Unlock()
 		if strings.Contains(cypher, "count(r) AS total") {
 			sawCountPredicate = strings.Contains(cypher, "name_contains")
 		} else {

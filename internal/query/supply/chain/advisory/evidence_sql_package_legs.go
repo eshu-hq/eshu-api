@@ -52,6 +52,7 @@ const advisoryEvidenceSeedPackageFiveKindLegs = `
               AND fact.fact_kind = ANY($1::text[])
               AND fact.is_tombstone = FALSE
               AND fact.domain_family = 'supply_chain'
+            OFFSET 0
         ) AS leg ON TRUE
         UNION ALL
         SELECT leg.fact_id, leg.scope_id, leg.generation_id, leg.fact_kind, leg.source_confidence, leg.observed_at, leg.payload, leg.schema_version
@@ -85,6 +86,7 @@ const advisoryEvidenceSeedPackageFiveKindLegs = `
               AND fact.fact_kind = ANY($1::text[])
               AND fact.is_tombstone = FALSE
               AND fact.domain_family = 'supply_chain'
+            OFFSET 0
         ) AS leg ON TRUE
 `
 
@@ -122,6 +124,7 @@ const advisoryEvidenceMatchedPackageFiveKindLegs = `
               AND fact.is_tombstone = FALSE
               AND fact.domain_family = 'supply_chain'
               AND ($4 = '' OR LOWER(fact.payload->>'source') = $4)
+            OFFSET 0
         ) AS leg ON TRUE
         UNION ALL
         SELECT leg.fact_id, leg.scope_id, leg.generation_id, leg.fact_kind, leg.source_confidence, leg.observed_at, leg.payload, leg.schema_version
@@ -156,5 +159,6 @@ const advisoryEvidenceMatchedPackageFiveKindLegs = `
               AND fact.is_tombstone = FALSE
               AND fact.domain_family = 'supply_chain'
               AND ($4 = '' OR LOWER(fact.payload->>'source') = $4)
+            OFFSET 0
         ) AS leg ON TRUE
 `

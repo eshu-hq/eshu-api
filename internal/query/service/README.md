@@ -104,3 +104,11 @@ error text. `querycontract.WriteGraphReadError` runs first (a stale or timed-out
 `499` when the caller canceled the request. The handler span now starts
 the package-local `catalogHandlerTracer` seam, seeded
 `tracing.HandlerTracer`, so the failure test can swap in a recorder.
+
+## Documentation overview degradation (#930)
+
+The `documentation_overview` stage reads target documentation under its own
+3 s budget. A failed or overrun read no longer fails the story: the section is
+attached with `partial: true` and `read_errors: ["target_documentation"]`, and
+a `service story target documentation read degraded` WARN carries the bounded
+cause. Caller cancellation still fails the request.
