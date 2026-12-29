@@ -29,7 +29,7 @@ func TestBuildListResourcesQueryJoinsOwnershipOutsideThePageFence(t *testing.T) 
 	if err != nil {
 		t.Fatalf("BuildListResourcesQuery: %v", err)
 	}
-	if !strings.HasPrefix(query, "WITH page AS MATERIALIZED (\nSELECT ") {
+	if !strings.HasPrefix(query, "WITH bound AS MATERIALIZED (\nSELECT ") {
 		t.Fatalf("list is not fenced in a page CTE:\n%s", query)
 	}
 	limit := strings.Index(query, "LIMIT $")
@@ -37,10 +37,10 @@ func TestBuildListResourcesQueryJoinsOwnershipOutsideThePageFence(t *testing.T) 
 	if limit < 0 || join < limit {
 		t.Fatalf("ownership join is not outside the LIMIT (limit at %d, join at %d):\n%s", limit, join, query)
 	}
-	if !strings.HasSuffix(query, "ORDER BY page.cluster_id, page.namespace, page.kind, page.name, page.object_id") {
+	if !strings.HasSuffix(query, "ORDER BY bound.cluster_id, bound.namespace, bound.kind, bound.name, bound.object_id") {
 		t.Fatalf("final select does not re-apply browse order:\n%s", query)
 	}
-	if !strings.Contains(query, "WHERE o.cluster_id = page.cluster_id AND o.object_id = page.object_id\nLIMIT 1\n) AS own ON true") {
+	if !strings.Contains(query, "WHERE o.cluster_id = bound.cluster_id AND o.object_id = bound.object_id\nLIMIT 1\n) AS own ON true") {
 		t.Fatalf("ownership join is not a one-row primary-key probe per page row:\n%s", query)
 	}
 	assertNoLegacyOwningRepo(t, query)
@@ -137,7 +137,7 @@ func TestBuildLookupLiveObjectsQueryZipsKeysThroughUnnest(t *testing.T) {
 	assertNoLegacyOwningRepo(t, query)
 
 	anchor, _, err := BuildLookupLiveObjectsQuery(LiveObjectLookup{ObjectID: "o", ClusterID: "c", Grant: ResourceGrant{AllScopes: true}, Limit: 2})
-	if err != nil || !strings.HasPrefix(anchor, "WITH page AS MATERIALIZED (\nSELECT ") ||
+	if err != nil || !strings.HasPrefix(anchor, "WITH bound AS MATERIALIZED (\nSELECT ") ||
 		!strings.Contains(anchor, "WHERE object_id = $1\n  AND cluster_id = $2") ||
 		strings.Contains(anchor, "keys") {
 		t.Fatalf("object id lookup shape: %v\n%s", err, anchor)

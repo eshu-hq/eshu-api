@@ -179,10 +179,10 @@ func keyedBody(preds []string, limit string) string {
 // the planner cannot hash the whole ownership table for a 201-row page), and
 // re-applies browse order.
 func livePagedRowsQuery(body, owner string) string {
-	return "WITH page AS MATERIALIZED (\n" + body + "\n)\nSELECT " + outerLiveObjectColumns("page", owner) +
-		"\nFROM page\nLEFT JOIN LATERAL (\nSELECT o.owning_repo_id FROM " + liveOwnershipTable +
-		" AS o\nWHERE o.cluster_id = page.cluster_id AND o.object_id = page.object_id\nLIMIT 1\n) AS own ON true\n" +
-		qualifiedBrowseOrder("page")
+	return "WITH bound AS MATERIALIZED (\n" + body + "\n)\nSELECT " + outerLiveObjectColumns("bound", owner) +
+		"\nFROM bound\nLEFT JOIN LATERAL (\nSELECT o.owning_repo_id FROM " + liveOwnershipTable +
+		" AS o\nWHERE o.cluster_id = bound.cluster_id AND o.object_id = bound.object_id\nLIMIT 1\n) AS own ON true\n" +
+		qualifiedBrowseOrder("bound")
 }
 
 func liveBoundRowsQuery(keysCTE, body, owner string) string {
