@@ -18,7 +18,6 @@ var readGrantsA = []adminmut.Grant{
 	tableGrant("public", "advisory_catalog_rollup", privSelect, "advisory_key,cve_id,cvss_score,ecosystems,ghsa_id,kev,package_ids,published_at,severity_label,sources"),
 	tableGrant("public", "advisory_catalog_rollup_packages", privSelect, "advisory_key,token_lower"),
 	tableGrant("public", "advisory_catalog_rollup_state", privSelect, "backfill_complete,contract_version,singleton"),
-	tableGrant("public", "aws_freshness_triggers", privSelect, "not_before,received_at,status"),
 	tableGrant("public", "aws_scan_status", privSelect, "account_id,api_call_count,budget_exhausted,collector_instance_id,commit_status,credential_failed,failure_class,failure_message,generation_id,last_completed_at,last_observed_at,last_started_at,last_successful_at,region,relationship_count,resource_count,scope_id,service_kind,status,tag_observation_count,throttle_count,updated_at,warning_count"),
 	tableGrant("public", "changed_since_key_state", privSelect, "fact_category,fact_kind,scope_id,stable_fact_key"),
 	tableGrant("public", "changed_since_link_deltas", privSelect, "classification,current_fact_kind,current_state,current_tombstoned,fact_category,generation_id,prior_fact_kind,prior_generation_id,prior_state,scope_id,stable_fact_key"),

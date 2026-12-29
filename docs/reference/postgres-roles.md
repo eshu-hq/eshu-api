@@ -96,7 +96,6 @@ GRANT SELECT ("anchor_id", "anchor_kind", "candidate_id", "candidate_kind", "can
 GRANT SELECT ("advisory_key", "cve_id", "cvss_score", "ecosystems", "ghsa_id", "kev", "package_ids", "published_at", "severity_label", "sources") ON TABLE "public"."advisory_catalog_rollup" TO "eshu_api_read";
 GRANT SELECT ("advisory_key", "token_lower") ON TABLE "public"."advisory_catalog_rollup_packages" TO "eshu_api_read";
 GRANT SELECT ("backfill_complete", "contract_version", "singleton") ON TABLE "public"."advisory_catalog_rollup_state" TO "eshu_api_read";
-GRANT SELECT ("not_before", "received_at", "status") ON TABLE "public"."aws_freshness_triggers" TO "eshu_api_read";
 GRANT SELECT ("account_id", "api_call_count", "budget_exhausted", "collector_instance_id", "commit_status", "credential_failed", "failure_class", "failure_message", "generation_id", "last_completed_at", "last_observed_at", "last_started_at", "last_successful_at", "region", "relationship_count", "resource_count", "scope_id", "service_kind", "status", "tag_observation_count", "throttle_count", "updated_at", "warning_count") ON TABLE "public"."aws_scan_status" TO "eshu_api_read";
 GRANT SELECT ("fact_category", "fact_kind", "scope_id", "stable_fact_key") ON TABLE "public"."changed_since_key_state" TO "eshu_api_read";
 GRANT SELECT ("classification", "current_fact_kind", "current_state", "current_tombstoned", "fact_category", "generation_id", "prior_fact_kind", "prior_generation_id", "prior_state", "scope_id", "stable_fact_key") ON TABLE "public"."changed_since_link_deltas" TO "eshu_api_read";
