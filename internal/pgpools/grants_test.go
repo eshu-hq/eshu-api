@@ -91,7 +91,7 @@ func TestReadGrantsComplete(t *testing.T) {
 		t.Fatalf("ReadGrants rows = %d, want the frozen 138", len(read))
 	}
 	if units := grantUnits(read); len(units) != 1376 {
-		t.Fatalf("ReadGrants units = %d, want the frozen 1383", len(units))
+		t.Fatalf("ReadGrants units = %d, want the frozen 1376", len(units))
 	}
 	assertSubset(t, "adminmut CollectorFailureReadGrants", adminmut.CollectorFailureReadGrants(), read)
 	// Least privilege: zero write privileges anywhere.

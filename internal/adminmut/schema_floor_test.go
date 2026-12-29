@@ -12,7 +12,7 @@ func TestExpectedMigrationsEmbeddedManifest(t *testing.T) {
 	t.Parallel()
 
 	entries := expectedMigrations()
-	if got, want := len(entries), 590; got != want {
+	if got, want := len(entries), 597; got != want {
 		t.Fatalf("len(expectedMigrations()) = %d, want %d", got, want)
 	}
 	for i, e := range entries {
