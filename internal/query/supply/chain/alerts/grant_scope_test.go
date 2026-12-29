@@ -23,7 +23,7 @@ func TestSecurityAlertReconciliationSQLLetsABaseGrantCoverItsShards(t *testing.T
 	}{
 		{"list", listQuery, shardGrantMatch11, "LIMIT $10"},
 		{"rollup", aggregateRollupQuery, shardGrantMatch8, "GROUP BY GROUPING SETS"},
-		{"inventory", fmt.Sprintf(inventoryQueryTemplate, "current_fact.payload->>'provider'"), shardGrantMatch8, "GROUP BY"},
+		{"inventory", fmt.Sprintf(inventoryQueryTemplate, "current_fact.provider"), shardGrantMatch8, "GROUP BY"},
 	} {
 		if !strings.Contains(tc.query, tc.fragment) {
 			t.Fatalf("%s query is missing the shard grant disjunct:\n%s", tc.name, tc.query)

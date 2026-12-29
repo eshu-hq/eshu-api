@@ -4,6 +4,7 @@
 package alerts
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -22,14 +23,23 @@ func TestSecurityAlertReconciliationAggregateQueriesUseCurrentProviderAlertRows(
 			t.Parallel()
 
 			for _, want := range []string{
-				"candidate_facts AS MATERIALIZED (",
+				"active_generations AS MATERIALIZED (",
+				"scope.active_generation_id AS generation_id",
+				"generation.status = 'active'",
+				"JOIN LATERAL (",
+				"fact.scope_id = active.scope_id",
+				"fact.generation_id = active.generation_id",
+				"OFFSET 0\n  ) AS fact ON TRUE",
 				"ROW_NUMBER() OVER (",
 				"PARTITION BY",
 				"security_alert_current_rank",
-				"COALESCE(NULLIF(fact.payload->>'provider_alert_id', ''),",
-				"COALESCE(NULLIF(fact.payload->>'provider_repository_id', ''),",
-				"COALESCE(NULLIF(fact.payload->'cve_ids', 'null'::jsonb), '[]'::jsonb)",
-				"COALESCE(NULLIF(fact.payload->'ghsa_ids', 'null'::jsonb), '[]'::jsonb)",
+				"COALESCE(NULLIF(fact.provider_alert_id, ''),",
+				"COALESCE(NULLIF(fact.provider_repository_id, ''),",
+				"COALESCE(NULLIF(fact.cve_ids, 'null'::jsonb), '[]'::jsonb)",
+				"COALESCE(NULLIF(fact.ghsa_ids, 'null'::jsonb), '[]'::jsonb)",
+				"fact.payload->>'provider' AS provider",
+				"fact.payload->>'repository_id' AS repository_id",
+				"fact.payload->'cve_ids' AS cve_ids",
 				"COALESCE(cardinality($1::text[]), 0) = 0",
 				"fact.payload->>'repository_id' = ANY($1::text[])",
 				"fact.payload->>'provider_repository_id' = ANY($1::text[])",
@@ -40,21 +50,32 @@ func TestSecurityAlertReconciliationAggregateQueriesUseCurrentProviderAlertRows(
 					t.Fatalf("%s aggregate query missing %q:\n%s", name, want, query)
 				}
 			}
-			// candidate_facts must materialize the fact_records filter BEFORE
-			// joining ingestion_scopes and scope_generations so Postgres drives
-			// from the partial alert index rather than looping active scopes.
-			candIdx := strings.Index(query, "candidate_facts AS MATERIALIZED")
-			scopeJoinIdx := strings.Index(query, "JOIN ingestion_scopes")
-			if candIdx < 0 || scopeJoinIdx < 0 || candIdx > scopeJoinIdx {
-				t.Fatalf("%s aggregate query must materialize candidate_facts before joining ingestion_scopes:\n%s", name, query)
+			// Active scopes/generations must resolve BEFORE any fact_records
+			// scan (#928): the old shape materialized every historical
+			// generation's candidate facts, payload included, ahead of the
+			// active-generation join and timed out at 30s.
+			activeIdx := strings.Index(query, "active_generations AS MATERIALIZED")
+			factScanIdx := strings.Index(query, "FROM fact_records AS fact")
+			if activeIdx < 0 || factScanIdx < 0 || activeIdx > factScanIdx {
+				t.Fatalf("%s aggregate query must resolve active_generations before scanning fact_records:\n%s", name, query)
+			}
+			if strings.Contains(query, "candidate_facts AS MATERIALIZED") {
+				t.Fatalf("%s aggregate query must not materialize unfiltered historical candidate_facts (#928):\n%s", name, query)
+			}
+			// Only the extracted minimal fields may leave the per-generation
+			// probe: the full payload blob must never be carried as a bare
+			// column into the ranking window or read back downstream.
+			if strings.Contains(query, "fact.payload,") || strings.Contains(query, "fact.payload\n") ||
+				strings.Contains(query, "current_fact.payload") {
+				t.Fatalf("%s aggregate query must not carry the full fact payload past the probe (#928):\n%s", name, query)
 			}
 			currentRank := strings.Index(query, "security_alert_current_rank = 1")
 			if currentRank < 0 {
 				t.Fatalf("%s aggregate query missing current-rank filter:\n%s", name, query)
 			}
 			for _, filter := range []string{
-				"current_fact.payload->>'provider_state' = $6",
-				"current_fact.payload->>'reconciliation_status' = $7",
+				"current_fact.provider_state = $6",
+				"current_fact.reconciliation_status = $7",
 			} {
 				filterIndex := strings.Index(query, filter)
 				if filterIndex < currentRank {
@@ -68,15 +89,51 @@ func TestSecurityAlertReconciliationAggregateQueriesUseCurrentProviderAlertRows(
 	}
 }
 
+// TestSecurityAlertReconciliationInventoryQueriesResolveActiveGenerationsFirst
+// pins the #928 active-first shape for every inventory group-by dimension,
+// formatted exactly as SecurityAlertReconciliationInventory formats it.
+func TestSecurityAlertReconciliationInventoryQueriesResolveActiveGenerationsFirst(t *testing.T) {
+	t.Parallel()
+
+	for _, dimension := range []supplychain.SecurityAlertReconciliationInventoryDimension{
+		supplychain.SecurityAlertReconciliationInventoryByStatus,
+		supplychain.SecurityAlertReconciliationInventoryByProvider,
+		supplychain.SecurityAlertReconciliationInventoryByProviderState,
+		supplychain.SecurityAlertReconciliationInventoryByRepository,
+		supplychain.SecurityAlertReconciliationInventoryByPackage,
+	} {
+		expr, err := inventoryGroupExpression(dimension)
+		if err != nil {
+			t.Fatalf("dimension %q: %v", dimension, err)
+		}
+		if strings.Contains(expr, "payload") {
+			t.Fatalf("dimension %q group expression must read the extracted current_fact columns, not payload: %q", dimension, expr)
+		}
+		query := fmt.Sprintf(inventoryQueryTemplate, expr)
+		activeIdx := strings.Index(query, "active_generations AS MATERIALIZED")
+		factScanIdx := strings.Index(query, "FROM fact_records AS fact")
+		if activeIdx < 0 || factScanIdx < 0 || activeIdx > factScanIdx {
+			t.Fatalf("dimension %q inventory query must resolve active generations before scanning fact_records:\n%s", dimension, query)
+		}
+		if !strings.Contains(query, expr+" AS bucket") {
+			t.Fatalf("dimension %q inventory query missing its group expression:\n%s", dimension, query)
+		}
+	}
+}
+
 func TestSecurityAlertReconciliationAggregateSourceFreshnessUsesCurrentFactAlias(t *testing.T) {
 	t.Parallel()
 
-	if strings.Contains(sourceFreshnessGroupExpr, "NULLIF(fact.payload") ||
-		strings.Contains(sourceFreshnessGroupExpr, "WHEN fact.payload") {
-		t.Fatalf("source freshness expression must use the current_fact alias after the CTE:\n%s", sourceFreshnessGroupExpr)
+	if strings.Contains(sourceFreshnessGroupExpr, "payload") {
+		t.Fatalf("source freshness expression must use the extracted current_fact columns after the CTE, not payload:\n%s", sourceFreshnessGroupExpr)
 	}
-	if !strings.Contains(sourceFreshnessGroupExpr, "current_fact.payload") {
-		t.Fatalf("source freshness expression missing current_fact alias:\n%s", sourceFreshnessGroupExpr)
+	for _, want := range []string{
+		"NULLIF(current_fact.source_freshness, '')",
+		"current_fact.collection_coverage_state = 'incomplete'",
+	} {
+		if !strings.Contains(sourceFreshnessGroupExpr, want) {
+			t.Fatalf("source freshness expression missing %q:\n%s", want, sourceFreshnessGroupExpr)
+		}
 	}
 }
 

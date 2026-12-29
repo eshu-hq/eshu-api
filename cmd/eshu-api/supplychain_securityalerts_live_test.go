@@ -58,6 +58,15 @@ VALUES ($1, 'sec-scope', $2, 'reducer_security_alert_reconciliation', $1, 'test'
 	fact("sec-rec-b", "sec-scope-gen", `{"provider":"github","provider_alert_id":"2","provider_alert_number":2,"provider_state":"fixed","repository_id":"repo:acme/widgets","provider_repository_id":"security-alert:github:acme/widgets","package_id":"npm:express","cve_ids":["CVE-2026-0002"],"ghsa_ids":[],"reconciliation_status":"fixed"}`)
 	fact("sec-rec-c", "sec-scope-gen", `{"provider":"gitlab","provider_alert_id":"3","provider_alert_number":3,"provider_state":"dismissed","repository_id":"repo:acme/gadgets","provider_repository_id":"security-alert:gitlab:acme/gadgets","package_id":"pypi:requests","cve_ids":[],"ghsa_ids":["GHSA-dddd-eeee-ffff"],"reconciliation_status":"dismissed"}`)
 	fact("sec-rec-stale", "sec-scope-old", `{"provider":"github","provider_alert_id":"9","provider_alert_number":9,"provider_state":"open","repository_id":"repo:acme/widgets","package_id":"npm:lodash","cve_ids":["CVE-2026-0001"],"ghsa_ids":[],"reconciliation_status":"stale"}`)
+	// #928 regression seed: an older duplicate of sec-rec-a's alert key in
+	// the SAME active generation. The active-generation-first aggregate
+	// rewrite must keep latest-observation deduplication exact, so this
+	// row collapses into sec-rec-a (count stays 3, winner stays matched)
+	// even though it is reached through the lateral per-generation probe.
+	// The sec-catalog scope above stays fact-free, exercising the empty
+	// active-generation probe.
+	fact("sec-rec-a-older-dup", "sec-scope-gen", `{"provider":"github","provider_alert_id":"1","provider_alert_number":1,"provider_state":"open","repository_id":"repo:acme/widgets","provider_repository_id":"security-alert:github:acme/widgets","package_id":"npm:lodash","cve_ids":["CVE-2026-0001"],"ghsa_ids":["GHSA-aaaa-bbbb-cccc"],"reconciliation_status":"unmatched"}`)
+	db.exec(t, `UPDATE fact_records SET observed_at = $2 WHERE fact_id = $1`, "sec-rec-a-older-dup", now.Add(-time.Hour))
 }
 
 // seedSecurityAlertsClassifier plants an enabled security_alert
@@ -168,8 +177,10 @@ func requireSecurityAlertsMatrix(t *testing.T, db *retireLiveDB, reader liveRole
 		t.Errorf("list CVE = %s, want rec-a only (stale generation excluded)", listCVE.Body.String())
 	}
 	countAll := bootScannerIdentical(b.handler, "key", secAlertsBase+"/count", "")
-	if !strings.Contains(countAll.Body.String(), `"total_reconciliations":3`) {
-		t.Errorf("count all = %s, want 3", countAll.Body.String())
+	if !strings.Contains(countAll.Body.String(), `"total_reconciliations":3`) ||
+		!strings.Contains(countAll.Body.String(), `"matched":1`) ||
+		strings.Contains(countAll.Body.String(), `"unmatched"`) {
+		t.Errorf("count all = %s, want total=3, matched=1, and no unmatched winner", countAll.Body.String())
 	}
 	invProvider := bootScannerIdentical(b.handler, "key", secAlertsBase+"/inventory?group_by=provider", "")
 	invState := bootScannerIdentical(b.handler, "key", secAlertsBase+"/inventory?group_by=provider_state", "")
