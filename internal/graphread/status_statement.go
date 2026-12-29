@@ -91,11 +91,11 @@ var statusAllowlist = map[string]statusStatementShape{
 	statusGraphNodeCountCypher:         {single: true},
 	statusGraphRelationshipCountCypher: {single: true},
 	statusCountByStateCypher:           {},
-	statusCandidatePageCypher:    {params: map[string]statusParamKind{"after": statusParamString, "limit": statusParamPageLimit}},
-	statusInstanceEdgeCypher:     {params: map[string]statusParamKind{"ids": statusParamStringSlice}},
-	statusInstancePropertyCypher: {params: map[string]statusParamKind{"ids": statusParamStringSlice}},
-	statusTwinCypher:             {params: map[string]statusParamKind{"twin_ids": statusParamStringSlice}},
-	statusRelationshipsCypher:    {params: map[string]statusParamKind{"ids": statusParamStringSlice}},
+	statusCandidatePageCypher:          {params: map[string]statusParamKind{"after": statusParamString, "limit": statusParamPageLimit}},
+	statusInstanceEdgeCypher:           {params: map[string]statusParamKind{"ids": statusParamStringSlice}},
+	statusInstancePropertyCypher:       {params: map[string]statusParamKind{"ids": statusParamStringSlice}},
+	statusTwinCypher:                   {params: map[string]statusParamKind{"twin_ids": statusParamStringSlice}},
+	statusRelationshipsCypher:          {params: map[string]statusParamKind{"ids": statusParamStringSlice}},
 }
 
 // checkStatusRequest enforces the status allowlist. It runs before

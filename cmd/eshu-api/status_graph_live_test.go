@@ -285,9 +285,9 @@ func requireStatusRecordedCensus(t *testing.T, graph *statusRecordingGraph) {
 // the live recorder judges it (text -> RunSingle), re-pinned
 // independently of internal/graphread's own pins.
 var statusReviewedLiveStatements = map[string]bool{
-	"MATCH (r:Repository) RETURN count(r) as count":           true,
-	"MATCH (n) RETURN count(n) AS node_count":                 true,
-	"MATCH ()-[r]->() RETURN count(r) AS relationship_count":  true,
+	"MATCH (r:Repository) RETURN count(r) as count":          true,
+	"MATCH (n) RETURN count(n) AS node_count":                true,
+	"MATCH ()-[r]->() RETURN count(r) AS relationship_count": true,
 	"MATCH (w:Workload)\nWHERE 'workload:' + w.name = w.id AND w.generation_id IS NULL AND w.id > $after\nRETURN w.id AS id, w.name AS name, w.repo_id AS repo_id\nORDER BY w.id\nLIMIT $limit": false,
 	"MATCH (i:WorkloadInstance)-[r:INSTANCE_OF]->(w:Workload)\nWHERE w.id IN $ids\nRETURN DISTINCT w.id AS id":                                                                                  false,
 	"MATCH (i:WorkloadInstance)\nWHERE i.workload_id IN $ids\nRETURN DISTINCT i.workload_id AS id":                                                                                              false,
