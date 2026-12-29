@@ -43,12 +43,12 @@ func (h *Handler) fetchServiceWorkloadContext(ctx context.Context, serviceName s
 	// legacy handle-shaped node id still match exactly; only the name rung
 	// strips, so bare names behave exactly as before.
 	nameParams := map[string]any{"service_name": workloadid.StripWorkloadHandlePrefix(serviceName)}
-	result, nameDenied, err := h.fetchWorkloadContextDecision(ctx, "w.name = $service_name", nameParams, operation, true)
+	result, nameDenied, err := h.fetchWorkloadContextDecision(ctx, "w.name = $service_name", nameParams, operation, serviceName)
 	if err != nil || result != nil {
 		return result, err
 	}
 	params := map[string]any{"service_name": serviceName}
-	result, idDenied, err := h.fetchWorkloadContextDecision(ctx, "w.id = $service_name", params, operation, false)
+	result, idDenied, err := h.fetchWorkloadContextDecision(ctx, "w.id = $service_name", params, operation, "")
 	if err != nil || result != nil {
 		return result, err
 	}
@@ -65,7 +65,7 @@ func (h *Handler) fetchServiceWorkloadContext(ctx context.Context, serviceName s
 // and counts one reason=grant_denied.
 func (h *Handler) FetchWorkloadContextForOperation(ctx context.Context, whereClause string, params map[string]any, operation string) (map[string]any, error) {
 	operation = workloadContextOperation(operation)
-	result, denied, err := h.fetchWorkloadContextDecision(ctx, whereClause, params, operation, false)
+	result, denied, err := h.fetchWorkloadContextDecision(ctx, whereClause, params, operation, "")
 	if err == nil && result == nil && denied {
 		h.recordScopedGrantDenied(ctx, operation, "grant_denied")
 	}
@@ -84,10 +84,11 @@ func workloadContextOperation(operation string) string {
 // fetchWorkloadContextDecision builds workload context for the row
 // whereClause selects. denied reports that a matched workload was refused by
 // the caller's grant; callers decide whether and when to count it.
-// rejectAmbiguous makes a name-keyed lookup that matches several granted
-// workloads fail with serviceWorkloadAmbiguousError instead of serving the
-// lowest id (#930, GET /services/{name}/context parity with /story).
-func (h *Handler) fetchWorkloadContextDecision(ctx context.Context, whereClause string, params map[string]any, operation string, rejectAmbiguous bool) (map[string]any, bool, error) {
+// A non-empty ambiguousSelector makes a name-keyed lookup that matches several
+// granted workloads fail with serviceWorkloadAmbiguousError echoing that raw
+// caller selector instead of serving the lowest id (#930, GET
+// /services/{name}/context parity with /story).
+func (h *Handler) fetchWorkloadContextDecision(ctx context.Context, whereClause string, params map[string]any, operation string, ambiguousSelector string) (map[string]any, bool, error) {
 	access := querycontract.RepositoryAccessFilterFromContext(ctx)
 	if access.Empty() {
 		return nil, false, nil
@@ -116,8 +117,8 @@ func (h *Handler) fetchWorkloadContextDecision(ctx context.Context, whereClause 
 	if row == nil {
 		return nil, denied || rejected, nil
 	}
-	if rejectAmbiguous && len(candidates) > 1 {
-		if err := h.grantedAmbiguity(ctx, access, serviceName, candidates, row, operation); err != nil {
+	if ambiguousSelector != "" && len(candidates) > 1 {
+		if err := h.grantedAmbiguity(ctx, access, ambiguousSelector, candidates, row, operation); err != nil {
 			return nil, false, err
 		}
 	}

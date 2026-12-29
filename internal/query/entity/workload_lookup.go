@@ -114,11 +114,14 @@ func (h *Handler) lookupWorkloadRows(
 // passes the same grant decision firstGrantedWorkload applies, or nil when the
 // chosen workload is the only one the caller may see. Walking the rest only
 // when the name matched several admitted rows keeps the single-match path at
-// zero extra reads; the walk stops past ServiceWorkloadCandidateLimit
-// confirmed candidates, which is all the 409 can list (#930). A candidate the
-// scoped DEFINES re-check rejects is skipped, so backend drift between the
-// name read and the re-check never turns a single granted workload into a
-// conflict, and an ungranted workload is never listed or counted.
+// zero extra reads. All admitted candidates (already capped at
+// workloadLookupCandidateBound) are confirmed and sorted with
+// compareServiceWorkloadCandidates before cutting at
+// ServiceWorkloadCandidateLimit, so /context and /story return the exact same
+// candidate set and order (#930). A candidate the scoped DEFINES re-check
+// rejects is skipped, so backend drift between the name read and the re-check
+// never turns a single granted workload into a conflict, and an ungranted
+// workload is never listed or counted.
 func (h *Handler) grantedAmbiguity(
 	ctx context.Context,
 	access querycontract.RepositoryAccessFilter,
@@ -138,7 +141,7 @@ func (h *Handler) grantedAmbiguity(
 		rest = append(rest, candidate)
 	}
 	confirmed := []map[string]any{chosen}
-	for len(rest) > 0 && len(confirmed) <= ServiceWorkloadCandidateLimit {
+	for len(rest) > 0 {
 		next, _, _, _, err := h.firstGrantedWorkload(ctx, access, rest, operation)
 		if err != nil {
 			return err
@@ -158,10 +161,6 @@ func (h *Handler) grantedAmbiguity(
 	if len(confirmed) < 2 {
 		return nil
 	}
-	truncated := len(confirmed) > ServiceWorkloadCandidateLimit
-	if truncated {
-		confirmed = confirmed[:ServiceWorkloadCandidateLimit]
-	}
 	out := make([]ServiceWorkloadCandidate, 0, len(confirmed))
 	for _, row := range confirmed {
 		out = append(out, ServiceWorkloadCandidate{
@@ -171,6 +170,11 @@ func (h *Handler) grantedAmbiguity(
 			RepoID:     querycontract.StringVal(row, "repo_id"),
 			MatchBasis: "workload_name",
 		})
+	}
+	slices.SortFunc(out, compareServiceWorkloadCandidates)
+	truncated := len(out) > ServiceWorkloadCandidateLimit
+	if truncated {
+		out = out[:ServiceWorkloadCandidateLimit]
 	}
 	if err := h.hydrateServiceWorkloadCandidateRepoNames(ctx, out); err != nil && h.Logger != nil {
 		// A failed hydration still yields a correct 409, so it logs at Warn

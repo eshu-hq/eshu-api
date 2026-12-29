@@ -367,17 +367,19 @@ func dedupeServiceWorkloadCandidates(input []ServiceWorkloadCandidate) []Service
 		seen[candidate.ID] = len(output)
 		output = append(output, candidate)
 	}
-	slices.SortFunc(output, func(a, b ServiceWorkloadCandidate) int {
-		switch {
-		case a.RepoID != b.RepoID:
-			return strings.Compare(a.RepoID, b.RepoID)
-		case a.ID != b.ID:
-			return strings.Compare(a.ID, b.ID)
-		default:
-			return strings.Compare(a.Environment, b.Environment)
-		}
-	})
+	slices.SortFunc(output, compareServiceWorkloadCandidates)
 	return output
+}
+
+func compareServiceWorkloadCandidates(a, b ServiceWorkloadCandidate) int {
+	switch {
+	case a.RepoID != b.RepoID:
+		return strings.Compare(a.RepoID, b.RepoID)
+	case a.ID != b.ID:
+		return strings.Compare(a.ID, b.ID)
+	default:
+		return strings.Compare(a.Environment, b.Environment)
+	}
 }
 
 func traceServiceSelectorDisplay(selector ServiceWorkloadSelector) string {
