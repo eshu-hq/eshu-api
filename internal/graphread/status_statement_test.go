@@ -17,7 +17,9 @@ import (
 // build them internally — so these literals are the census, and a pin
 // change upstream must fail here and be re-reviewed in the census.
 var reviewedStatusStatements = map[string]bool{ // statement text -> RunSingle
-	"MATCH (r:Repository) RETURN count(r) as count": true,
+	"MATCH (r:Repository) RETURN count(r) as count":           true,
+	"MATCH (n) RETURN count(n) AS node_count":                 true,
+	"MATCH ()-[r]->() RETURN count(r) AS relationship_count":  true,
 	"MATCH (w:Workload)\nWHERE 'workload:' + w.name = w.id AND w.generation_id IS NULL AND w.id > $after\nRETURN w.id AS id, w.name AS name, w.repo_id AS repo_id\nORDER BY w.id\nLIMIT $limit": false,
 	"MATCH (i:WorkloadInstance)-[r:INSTANCE_OF]->(w:Workload)\nWHERE w.id IN $ids\nRETURN DISTINCT w.id AS id":                                                                                  false,
 	"MATCH (i:WorkloadInstance)\nWHERE i.workload_id IN $ids\nRETURN DISTINCT i.workload_id AS id":                                                                                              false,
@@ -45,7 +47,7 @@ var refusedStatusStatements = []string{
 // statement, shaped as the pinned handlers bind them.
 func goodStatusParams(stmt string) map[string]any {
 	switch stmt {
-	case StatusRepositoryCountCypher, statusCountByStateCypher:
+	case StatusRepositoryCountCypher, statusGraphNodeCountCypher, statusGraphRelationshipCountCypher, statusCountByStateCypher:
 		return nil
 	case statusCandidatePageCypher:
 		return map[string]any{"after": "", "limit": 501}
@@ -138,6 +140,8 @@ func TestCheckStatusRequestRefuses(t *testing.T) {
 		single bool
 	}{
 		{StatusRepositoryCountCypher, map[string]any{"x": 1}, true},
+		{statusGraphNodeCountCypher, map[string]any{"x": 1}, true},
+		{statusGraphRelationshipCountCypher, map[string]any{"x": 1}, true},
 		{statusCountByStateCypher, map[string]any{"ids": []string{"a"}}, false},
 		{statusCandidatePageCypher, nil, false},
 		{statusCandidatePageCypher, map[string]any{"after": ""}, false},
