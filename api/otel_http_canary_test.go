@@ -5,13 +5,16 @@ package api
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // canarySpanText flattens every ended span (name, status description,
@@ -184,6 +187,118 @@ func TestHandlerOtelHTTPSpansCarryNoRequestCanaries(t *testing.T) {
 	for i, canary := range canaries {
 		if strings.Contains(metricText.String(), canary) {
 			t.Errorf("the duration metric carries canary #%d (of %d)", i, len(canaries))
+		}
+	}
+}
+
+// TestHandlerOtelHTTP500SpanErrorMarking pins server-span error
+// marking on 5xx responses (PR #944 auth-g6d-fixtures):
+//  1. When an inner handler marks the active server span with
+//     codes.Error + a bounded description + RecordError (the exact
+//     pattern tracing.WriteServerFailure uses on 500/504), the
+//     middleware preserves both the error status description and
+//     the recorded exception event instead of clobbering the
+//     description with "".
+//  2. When an inner handler writes 500 (or the production Handler
+//     answers 503 backend_unavailable) without touching the span,
+//     the middleware still marks codes.Error with an empty
+//     description.
+//  3. Across every 5xx leg, no query, path, header, cookie, or body
+//     canary reaches any span attribute, status, or event.
+func TestHandlerOtelHTTP500SpanErrorMarking(t *testing.T) {
+	recorder, _ := otelHTTPTestProviders(t)
+
+	const boundedDesc = "failed to test provider connection"
+	const causeText = "ERROR: permission denied for table identity_provider_config_revisions (SQLSTATE 42501)"
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v0/test/marked-500", func(w http.ResponseWriter, r *http.Request) {
+		span := trace.SpanFromContext(r.Context())
+		span.RecordError(errors.New(causeText))
+		span.SetStatus(codes.Error, boundedDesc)
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	mux.HandleFunc("POST /api/v0/test/bare-500", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	wrapped := otelHTTPMiddleware(otelHTTPRouteMiddleware(mux))
+
+	var logs bytes.Buffer
+	prodHandler := otelHTTPTracedHandler(t, &logs)
+
+	canaries := []string{
+		"canary-500-query", "canary-500-bearer", "canary-500-cookie",
+		"canary-500-body", "canary-500-ua",
+	}
+	send := func(h http.Handler, target, traceID string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, target+"?secret=canary-500-query", strings.NewReader(`{"secret":"canary-500-body"}`))
+		req.Header.Set("Authorization", "Bearer canary-500-bearer")
+		req.Header.Set("User-Agent", "canary-500-ua/1.0")
+		req.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "canary-500-cookie"})
+		req.Header.Set("Traceparent", "00-"+traceID+"-"+otelHTTPTestParentID+"-01")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	const markedTrace = "1bf92f3577b34da6a3ce929d0e0e4751"
+	if rec := send(wrapped, "/api/v0/test/marked-500", markedTrace); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("marked-500 status = %d, want 500", rec.Code)
+	}
+	markedSpan := serverSpanForTrace(recorder.Ended(), markedTrace)
+	if markedSpan == nil {
+		t.Fatalf("no ended server span for marked-500 trace %s", markedTrace)
+	}
+	if markedSpan.Status().Code != codes.Error {
+		t.Errorf("marked-500 status code = %v, want codes.Error", markedSpan.Status().Code)
+	}
+	if got := markedSpan.Status().Description; got != boundedDesc {
+		t.Errorf("marked-500 status description = %q, want preserved %q", got, boundedDesc)
+	}
+	if len(markedSpan.Events()) == 0 {
+		t.Errorf("marked-500 span carries 0 events, want the recorded exception event")
+	}
+
+	const bareTrace = "2bf92f3577b34da6a3ce929d0e0e4752"
+	if rec := send(wrapped, "/api/v0/test/bare-500", bareTrace); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("bare-500 status = %d, want 500", rec.Code)
+	}
+	bareSpan := serverSpanForTrace(recorder.Ended(), bareTrace)
+	if bareSpan == nil {
+		t.Fatalf("no ended server span for bare-500 trace %s", bareTrace)
+	}
+	if bareSpan.Status().Code != codes.Error {
+		t.Errorf("bare-500 status code = %v, want codes.Error", bareSpan.Status().Code)
+	}
+	if got := bareSpan.Status().Description; got != "" {
+		t.Errorf("bare-500 status description = %q, want empty bounded description", got)
+	}
+
+	const unavailTrace = "3bf92f3577b34da6a3ce929d0e0e4753"
+	unavailReq := httptest.NewRequest(http.MethodPost, "/api/v0/admin/work-items/query?secret=canary-500-query", strings.NewReader(`{"secret":"canary-500-body"}`))
+	unavailReq.Header.Set("Authorization", "Bearer "+skeletonTestKey)
+	unavailReq.Header.Set("User-Agent", "canary-500-ua/1.0")
+	unavailReq.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "canary-500-cookie"})
+	unavailReq.Header.Set("Traceparent", "00-"+unavailTrace+"-"+otelHTTPTestParentID+"-01")
+	unavailRec := httptest.NewRecorder()
+	prodHandler.ServeHTTP(unavailRec, unavailReq)
+	if unavailRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unconfigured 503 status = %d, want 503", unavailRec.Code)
+	}
+	unavailSpan := serverSpanForTrace(recorder.Ended(), unavailTrace)
+	if unavailSpan == nil {
+		t.Fatalf("no ended server span for 503 trace %s", unavailTrace)
+	}
+	if unavailSpan.Status().Code != codes.Error {
+		t.Errorf("503 status code = %v, want codes.Error", unavailSpan.Status().Code)
+	}
+	if got := unavailSpan.Status().Description; got != "" {
+		t.Errorf("503 status description = %q, want empty bounded description", got)
+	}
+
+	spanText := canarySpanText(recorder.Ended())
+	for i, canary := range canaries {
+		if strings.Contains(spanText, canary) {
+			t.Errorf("the 5xx spans carry canary #%d (of %d)", i, len(canaries))
 		}
 	}
 }

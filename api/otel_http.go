@@ -23,6 +23,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -257,6 +258,16 @@ func (w *otelHTTPStatusWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
 
+// otelHTTPSpanHasErrorStatus reports whether the inner handler already
+// marked span with codes.Error (for example through
+// tracing.WriteServerFailure), so the middleware's 5xx fallback
+// preserves that bounded description instead of overwriting it with
+// an empty string.
+func otelHTTPSpanHasErrorStatus(span trace.Span) bool {
+	ro, ok := span.(sdktrace.ReadOnlySpan)
+	return ok && ro.Status().Code == codes.Error
+}
+
 // otelHTTPMiddleware wraps the production handler chain in the HTTP
 // server tracing for issue #943: inbound W3C traceparent, tracestate,
 // and baggage headers extract as the remote parent of a server span
@@ -335,7 +346,9 @@ func otelHTTPMiddleware(next http.Handler) http.Handler {
 		case sw.status < 100 || sw.status >= 600:
 			span.SetStatus(codes.Error, fmt.Sprintf("Invalid HTTP status code %d", sw.status))
 		case sw.status >= 500:
-			span.SetStatus(codes.Error, "")
+			if !otelHTTPSpanHasErrorStatus(span) {
+				span.SetStatus(codes.Error, "")
+			}
 		default:
 			span.SetStatus(codes.Unset, "")
 		}
