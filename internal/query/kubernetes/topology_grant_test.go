@@ -189,10 +189,13 @@ func TestBindRepoLiveObjectsUngrantedRepoReadsNothing(t *testing.T) {
 	}
 }
 
-// TestResourcesUngrantedRepoBindingKeepsOwningRepoRows pins that a repo_id
-// the caller holds no grant on still lists the caller's own owning_repo_id
-// rows and reports the GitOps binding as not granted, with no graph read.
-func TestResourcesUngrantedRepoBindingKeepsOwningRepoRows(t *testing.T) {
+// TestResourcesUngrantedRepoReadsNoLiveObjects pins that a repo_id the caller
+// holds no grant on reads nothing: no graph statement, no store call of any
+// kind, an empty exact page or summary, and the repo_binding.not_granted
+// omission. The owner arm of the repo filter reads the ownership read model,
+// so serving it would disclose another repository's objects to a caller whose
+// scope happens to contain them.
+func TestResourcesUngrantedRepoReadsNoLiveObjects(t *testing.T) {
 	t.Parallel()
 	graph := &fakeGraph{}
 	reader := GraphTopologyReader{Graph: graph}
@@ -201,13 +204,34 @@ func TestResourcesUngrantedRepoBindingKeepsOwningRepoRows(t *testing.T) {
 		"/api/v0/kubernetes/resources?limit=5&repo_id=repo-1",
 		"/api/v0/kubernetes/resources/summary?limit=5&group_by=kind&repo_id=repo-1",
 	} {
-		store := &fakeLiveObjectStore{rows: []ResourceRow{liveRow("c1", "n", "Deployment", "api", "o1")}}
+		store := &fakeLiveObjectStore{
+			rows:    []ResourceRow{liveRow("c1", "n", "Deployment", "api", "o1")},
+			summary: ResourceSummary{Buckets: []ResourceSummaryBucket{{Value: "Deployment", Count: 1}}, TotalBuckets: 1, TotalObjects: 1},
+		}
 		w, body := serve(t, &Handler{LiveObjects: store, RepoBinder: reader}, target, scoped)
-		if w.Code != http.StatusOK || store.calls != 1 {
+		if w.Code != http.StatusOK || store.calls != 0 {
 			t.Fatalf("%s: status=%d store calls=%d body=%s", target, w.Code, store.calls, w.Body.String())
 		}
-		if omissions := fmt.Sprint(body["truth"]); !strings.Contains(omissions, omissionRepoBindingNotGranted) {
-			t.Fatalf("%s: omissions = %s", target, omissions)
+		truth := fmt.Sprint(body["truth"])
+		if !strings.Contains(truth, omissionRepoBindingNotGranted) || !strings.Contains(truth, "no_backend_read") {
+			t.Fatalf("%s: truth = %s", target, truth)
+		}
+		data := body["data"].(map[string]any)
+		if data["count"].(float64) != 0 || data["truncated"] != false {
+			t.Fatalf("%s: data = %v, want an empty untruncated result", target, data)
+		}
+		meta := data["pagination"].(map[string]any)
+		if meta["returned"].(float64) != 0 || meta["total_count"].(float64) != 0 || meta["total_count_accuracy"] != "exact" || meta["has_more"] != false {
+			t.Fatalf("%s: pagination = %v, want exact zero", target, meta)
+		}
+		if rows, ok := data["resources"]; ok && len(rows.([]any)) != 0 {
+			t.Fatalf("%s: resources = %v", target, rows)
+		}
+		if buckets, ok := data["buckets"]; ok && len(buckets.([]any)) != 0 {
+			t.Fatalf("%s: buckets = %v", target, buckets)
+		}
+		if fresh := body["truth"].(map[string]any)["freshness"].(map[string]any); strings.Contains(target, "summary") && fresh["state"] != "unavailable" {
+			t.Fatalf("%s: freshness = %v, want unavailable for an empty summary", target, fresh)
 		}
 	}
 	if len(graph.seen) != 0 {

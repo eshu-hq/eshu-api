@@ -242,6 +242,7 @@ CREATE TABLE IF NOT EXISTS infra_resource_entity_backfill_markers ();
 CREATE TABLE IF NOT EXISTS infra_resource_entity_dirty_repos ();
 CREATE TABLE IF NOT EXISTS infra_resource_entity_reconcile_cursor ();
 CREATE TABLE IF NOT EXISTS ingestion_scopes ();
+CREATE TABLE IF NOT EXISTS kubernetes_live_object_ownership_current ();
 CREATE TABLE IF NOT EXISTS kubernetes_live_objects_current ();
 CREATE TABLE IF NOT EXISTS observability_assets_current ();
 CREATE TABLE IF NOT EXISTS owned_target_replan ();

@@ -25,7 +25,7 @@ import (
 // Neo4j (invoked as a subtest of TestImpactCombinedLive):
 //
 //   - GET /api/v0/kubernetes/resources, plain and with the repo_id
-//     filter (owning_repo_id in Postgres)
+//     filter (kubernetes_live_object_ownership_current in Postgres)
 //   - GET /api/v0/kubernetes/resources/summary, grouped by the two
 //     columns only the summary reads (environment, node_instance_type)
 //   - GET /api/v0/kubernetes/topology/{object_id} with an escaped
@@ -133,8 +133,16 @@ func seedK8sRoutesPG(t *testing.T, db *retireLiveDB, scope, cluster, repo, deplo
 	} {
 		db.exec(t, `INSERT INTO kubernetes_live_objects_current (
 			cluster_id, object_id, scope_id, generation_id, namespace, kind, api_version,
-			name, uid, owning_repo_id, environment, node_instance_type, observed_at
-		) VALUES ($1, $2, $3, 'gen-k8c', 'payments', $4, 'apps/v1', $5, $2, $6, 'prod', 'm7g.large', $7)`,
-			cluster, row.id, scope, row.kind, row.name, row.repo, now)
+			name, uid, environment, node_instance_type, observed_at
+		) VALUES ($1, $2, $3, 'gen-k8c', 'payments', $4, 'apps/v1', $5, $2, 'prod', 'm7g.large', $6)`,
+			cluster, row.id, scope, row.kind, row.name, now)
+		if row.repo == "" {
+			continue
+		}
+		// owning_repo_id lives in the ownership read model (eshu migration 558).
+		db.exec(t, `INSERT INTO kubernetes_live_object_ownership_current (
+			cluster_id, object_id, scope_id, generation_id, owning_repo_id, ownership_source
+		) VALUES ($1, $2, $3, 'gen-k8c', $4, 'gitops_deploys_from')`,
+			cluster, row.id, scope, row.repo)
 	}
 }

@@ -126,49 +126,60 @@ func parseResourceMatch(r *http.Request) (ResourceMatch, error) {
 
 // Repo binding omission sections. repo_binding reports a binding that hit
 // RepoBindingMaxObjects (Total is that bound). repo_binding.not_granted
-// reports that the caller's grant excludes the repository, so only rows whose
-// own owning_repo_id matches were read and the GitOps-bound rows were not
-// (Total is 0: the binding was not computed).
+// reports that the caller's grant excludes the repository, so no live objects
+// were read at all: neither the GitOps-bound rows nor the rows the ownership
+// read model assigns to it (Total is 0: nothing was computed).
 const (
 	omissionRepoBinding           = "repo_binding"
 	omissionRepoBindingNotGranted = "repo_binding.not_granted"
 )
 
+// repoBindingOutcome is what bindRepo resolved for one request.
+type repoBindingOutcome struct {
+	// omissions are the truth omissions the binding implies.
+	omissions []querycontract.TruthOmission
+	// notGranted reports that the caller's grant excludes repo_id. The read
+	// must return an empty result without querying live objects: the owning
+	// rows of an ungranted repository are as undisclosable as its binding.
+	notGranted bool
+}
+
 // bindRepo resolves the graph repo binding when repo_id is set and returns the
-// envelope omissions it implies; a failure writes failedMessage, the calling
-// route's own failure text. ok=false means a response was written.
-func (h *Handler) bindRepo(w http.ResponseWriter, r *http.Request, m *ResourceMatch, grant ResourceGrant, capability, failedMessage string) (omissions []querycontract.TruthOmission, ok bool) {
+// outcome it implies; a failure writes failedMessage, the calling route's own
+// failure text. ok=false means a response was written.
+func (h *Handler) bindRepo(w http.ResponseWriter, r *http.Request, m *ResourceMatch, grant ResourceGrant, capability, failedMessage string) (outcome repoBindingOutcome, ok bool) {
 	if m.RepoID == "" {
-		return nil, true
+		return repoBindingOutcome{}, true
 	}
 	if h.RepoBinder == nil {
 		querycontract.WriteContractError(w, r, http.StatusServiceUnavailable, repoBindingUnavailableMessage,
 			querycontract.ErrorCodeBackendUnavailable, capability, h.profile(), querycontract.RequiredProfile(capability))
-		return nil, false
+		return repoBindingOutcome{}, false
 	}
 	binding, err := h.RepoBinder.BindRepoLiveObjects(r.Context(), m.RepoID, grant, RepoBindingMaxObjects)
 	if err != nil {
 		if tracing.WriteGraphReadError(w, r, err, capability) {
-			return nil, false
+			return repoBindingOutcome{}, false
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, failedMessage)
-		return nil, false
+		return repoBindingOutcome{}, false
 	}
 	m.RepoObjectKeys = binding.Keys
 	status := "bound"
 	switch {
 	case binding.NotGranted:
 		status = "not_granted"
-		omissions = append(omissions, querycontract.TruthOmission{Section: omissionRepoBindingNotGranted, Detail: "omitted"})
+		outcome.notGranted = true
+		outcome.omissions = append(outcome.omissions, querycontract.TruthOmission{Section: omissionRepoBindingNotGranted, Detail: "omitted"})
 	case binding.Truncated:
 		status = "truncated"
-		omissions = append(omissions, querycontract.TruthOmission{Section: omissionRepoBinding, Detail: "omitted", Total: RepoBindingMaxObjects})
+		outcome.omissions = append(outcome.omissions, querycontract.TruthOmission{Section: omissionRepoBinding, Detail: "omitted", Total: RepoBindingMaxObjects})
 	}
 	trace.SpanFromContext(r.Context()).SetAttributes(
 		attribute.String("eshu.kubernetes.repo_binding.status", status),
 		attribute.Int("eshu.kubernetes.repo_binding.keys", len(binding.Keys)),
 	)
-	return omissions, true
+	return outcome, true
 }
 
 func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
@@ -198,17 +209,24 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 	envelope := querycontract.BuildTruthEnvelope(h.profile(), ResourcesCapability, querycontract.TruthBasisRuntimeState,
 		"resolved from the kubernetes_live_objects_current live object read model in browse keyset order")
 	rows := []ResourceRow{}
+	noRead := grant.empty()
 	if !grant.empty() {
-		bindingOmissions, ok := h.bindRepo(w, r, &match, grant, ResourcesCapability, listResourcesFailedMessage)
+		outcome, ok := h.bindRepo(w, r, &match, grant, ResourcesCapability, listResourcesFailedMessage)
 		if !ok {
 			return
 		}
-		envelope.Omissions = append(envelope.Omissions, bindingOmissions...)
-		rows, err = h.LiveObjects.ListLiveObjects(r.Context(), ResourceFilter{Match: match, Grant: grant, After: after, Limit: limit + 1})
-		if err != nil {
-			writeLiveReadFailure(w, r, err, ResourcesCapability, listResourcesFailedMessage)
-			return
+		if outcome.notGranted {
+			noRead = true
+			envelope = querycontract.BuildTruthEnvelope(h.profile(), ResourcesCapability, querycontract.TruthBasisNoBackendRead,
+				"scoped token grants exclude repo_id; kubernetes resources are empty")
+		} else {
+			rows, err = h.LiveObjects.ListLiveObjects(r.Context(), ResourceFilter{Match: match, Grant: grant, After: after, Limit: limit + 1})
+			if err != nil {
+				writeLiveReadFailure(w, r, err, ResourcesCapability, listResourcesFailedMessage)
+				return
+			}
 		}
+		envelope.Omissions = append(envelope.Omissions, outcome.omissions...)
 	} else {
 		envelope = querycontract.BuildTruthEnvelope(h.profile(), ResourcesCapability, querycontract.TruthBasisNoBackendRead,
 			"scoped token grants authorize no scopes; kubernetes resources are empty")
@@ -229,7 +247,7 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		nextArgs = map[string]any{"cursor": token}
 	}
 	hasCursor := after != nil
-	if grant.empty() {
+	if noRead {
 		body["pagination"] = pagination.CursorExact(0, limit, 0, hasCursor, false, nil, "count_kubernetes_resources")
 	} else {
 		body["pagination"] = pagination.CursorLowerBound(len(rows), limit, hasCursor, truncated, nextArgs, "count_kubernetes_resources")
@@ -268,22 +286,29 @@ func (h *Handler) summarizeResources(w http.ResponseWriter, r *http.Request) {
 	envelope := querycontract.BuildTruthEnvelope(h.profile(), ResourceSummaryCapability, querycontract.TruthBasisRuntimeState,
 		"grouped counts from the kubernetes_live_objects_current live object read model; value \"\" is the unbound bucket")
 	summary := ResourceSummary{Buckets: []ResourceSummaryBucket{}}
+	noRead := grant.empty()
 	if grant.empty() {
 		envelope = querycontract.BuildTruthEnvelope(h.profile(), ResourceSummaryCapability, querycontract.TruthBasisNoBackendRead,
 			"scoped token grants authorize no scopes; kubernetes resource counts are empty")
 	} else {
-		bindingOmissions, ok := h.bindRepo(w, r, &match, grant, ResourceSummaryCapability, summaryResourcesFailedMessage)
+		outcome, ok := h.bindRepo(w, r, &match, grant, ResourceSummaryCapability, summaryResourcesFailedMessage)
 		if !ok {
 			return
 		}
-		envelope.Omissions = append(envelope.Omissions, bindingOmissions...)
-		summary, err = h.LiveObjects.SummarizeLiveObjects(r.Context(), ResourceSummaryFilter{
-			Match: match, Grant: grant, GroupBy: groupBy, Limit: limit + 1, Offset: offset,
-		})
-		if err != nil {
-			writeLiveReadFailure(w, r, err, ResourceSummaryCapability, summaryResourcesFailedMessage)
-			return
+		if outcome.notGranted {
+			noRead = true
+			envelope = querycontract.BuildTruthEnvelope(h.profile(), ResourceSummaryCapability, querycontract.TruthBasisNoBackendRead,
+				"scoped token grants exclude repo_id; kubernetes resource counts are empty")
+		} else {
+			summary, err = h.LiveObjects.SummarizeLiveObjects(r.Context(), ResourceSummaryFilter{
+				Match: match, Grant: grant, GroupBy: groupBy, Limit: limit + 1, Offset: offset,
+			})
+			if err != nil {
+				writeLiveReadFailure(w, r, err, ResourceSummaryCapability, summaryResourcesFailedMessage)
+				return
+			}
 		}
+		envelope.Omissions = append(envelope.Omissions, outcome.omissions...)
 	}
 	truncated := len(summary.Buckets) > limit
 	if truncated {
@@ -292,7 +317,7 @@ func (h *Handler) summarizeResources(w http.ResponseWriter, r *http.Request) {
 	envelope.Freshness = summaryFreshness(summary)
 	var pageMeta pagination.Metadata
 	switch {
-	case grant.empty() || summary.TotalBuckets > 0 || (offset == 0 && !truncated):
+	case noRead || summary.TotalBuckets > 0 || (offset == 0 && !truncated):
 		pageMeta = pagination.OffsetExact(len(summary.Buckets), limit, offset, int(summary.TotalBuckets), truncated, "")
 	default:
 		pageMeta = pagination.OffsetLowerBound(len(summary.Buckets), limit, offset, truncated, "")

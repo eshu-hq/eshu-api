@@ -24,7 +24,7 @@ func TestBuildListResourcesQueryBindsEveryFilterAsParameter(t *testing.T) {
 			ServiceAccount: hostile, NodeName: hostile, WorkloadID: hostile, Environment: hostile,
 			RepoID: hostile, RepoObjectKeys: []ObjectKey{{ClusterID: "c1", ObjectID: "o1"}},
 		},
-		Grant: ResourceGrant{AllowedScopeIDs: []string{"scope-a"}},
+		Grant: ResourceGrant{AllowedScopeIDs: []string{"scope-a"}, AllowedRepositoryIDs: []string{hostile}},
 		After: &ResourceKeyset{ClusterID: "c", Namespace: "n", Kind: "k", Name: "a", ObjectID: "o"},
 		Limit: 51,
 	})
@@ -39,11 +39,12 @@ func TestBuildListResourcesQueryBindsEveryFilterAsParameter(t *testing.T) {
 		"labels @> $5::jsonb", "image_refs @> ARRAY[$6]::text[]",
 		"service_account = $7 AND service_account <> ''", "node_name = $8 AND node_name <> ''",
 		"workload_id = $9 AND workload_id <> ''", "environment = $10 AND environment <> ''",
-		"(owning_repo_id = $11 AND owning_repo_id <> '')",
-		"cluster_id || chr(31) || object_id = ANY($14)",
-		"(scope_id = ANY($15) OR scope_id = ANY($16))",
-		"(cluster_id, namespace, kind, name, object_id) > ($17, $18, $19, $20, $21)",
-		"ORDER BY cluster_id, namespace, kind, name, object_id\nLIMIT $22",
+		"(scope_id = ANY($11) OR scope_id = ANY($12))",
+		"(cluster_id, namespace, kind, name, object_id) > ($13, $14, $15, $16, $17)",
+		"WHERE owning_repo_id = $18",
+		"UNNEST($19::text[], $20::text[]) AS k(cluster_id, object_id)",
+		"ORDER BY obj.cluster_id, obj.namespace, obj.kind, obj.name, obj.object_id\nLIMIT $21",
+		"own.owning_repo_id = ANY($22)",
 	} {
 		if !strings.Contains(query, want) {
 			t.Errorf("query missing %q:\n%s", want, query)
@@ -63,8 +64,12 @@ func TestBuildListResourcesQueryOmitsUnsetFilters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildListResourcesQuery: %v", err)
 	}
-	if strings.Contains(query, "WHERE") || len(args) != 1 {
-		t.Fatalf("unfiltered all-scopes query = %q args=%v, want no WHERE and only LIMIT", query, args)
+	fence := query[:strings.Index(query, "\n)\n")]
+	if strings.Contains(fence, "WHERE") || len(args) != 1 {
+		t.Fatalf("unfiltered all-scopes query = %q args=%v, want no WHERE in the page fence and only LIMIT", query, args)
+	}
+	if strings.Contains(query, "obj.owning_repo_id") || strings.Contains(query, "kubernetes_live_objects_current.owning_repo_id") {
+		t.Fatalf("list reads the legacy owning_repo_id column:\n%s", query)
 	}
 }
 
@@ -188,49 +193,28 @@ func TestPostgresLiveObjectStorePlansWithBoundValues(t *testing.T) {
 	}
 }
 
-// TestBuildLookupLiveObjectsQueryMaterializesKeyedRows pins the keyed lookup
-// shape. Without the MATERIALIZED fence the planner walked the browse index in
-// ORDER BY order at RepoBindingMaxObjects pairs, filtering until LIMIT, a cost
-// that grows with the table instead of the key count
-// (live_objects_read_plans_live_test.go enrichment_keys_max).
-func TestBuildLookupLiveObjectsQueryMaterializesKeyedRows(t *testing.T) {
+// TestPostgresLiveObjectStoreRefusesUngrantedRepoWithoutQuerying pins the
+// store half of the repo_id authorization: a direct store caller that skips
+// the handler's binding short-circuit still never reaches the ownership
+// table for a repository outside the grant, and gets an empty result, not an
+// error or a null page. A granted repo_id still queries.
+func TestPostgresLiveObjectStoreRefusesUngrantedRepoWithoutQuerying(t *testing.T) {
 	t.Parallel()
-	query, _, err := BuildLookupLiveObjectsQuery(LiveObjectLookup{
-		Keys: []ObjectKey{{ClusterID: "c", ObjectID: "o"}}, Grant: ResourceGrant{AllScopes: true}, Limit: 26,
+	q := &recordingQueryer{}
+	store := NewPostgresLiveObjectStoreWithReadStore(q)
+	scoped := ResourceGrant{AllowedScopeIDs: []string{"scope-a"}, AllowedRepositoryIDs: []string{"repo-granted"}}
+	rows, err := store.ListLiveObjects(context.Background(), ResourceFilter{Match: ResourceMatch{RepoID: "repo-other"}, Grant: scoped, Limit: 2})
+	if err != nil || rows == nil || len(rows) != 0 || q.args != nil {
+		t.Fatalf("ungranted list: rows=%#v err=%v queried=%v", rows, err, q.args != nil)
+	}
+	summary, err := store.SummarizeLiveObjects(context.Background(), ResourceSummaryFilter{
+		Match: ResourceMatch{RepoID: "repo-other"}, Grant: scoped, GroupBy: GroupByKind, Limit: 2,
 	})
-	if err != nil {
-		t.Fatalf("keyed lookup: %v", err)
+	if err != nil || summary.Buckets == nil || len(summary.Buckets) != 0 || summary.TotalObjects != 0 || q.args != nil {
+		t.Fatalf("ungranted summary: %+v err=%v queried=%v", summary, err, q.args != nil)
 	}
-	if !strings.HasPrefix(query, "WITH bound AS MATERIALIZED (\nSELECT ") || !strings.Contains(query, "\nFROM bound\nORDER BY cluster_id, namespace, kind, name, object_id\nLIMIT $") {
-		t.Fatalf("keyed lookup is not key-first then sorted:\n%s", query)
-	}
-	anchor, _, err := BuildLookupLiveObjectsQuery(LiveObjectLookup{ObjectID: "o", Grant: ResourceGrant{AllScopes: true}, Limit: 2})
-	if err != nil || strings.Contains(anchor, "MATERIALIZED") {
-		t.Fatalf("object id lookup changed shape: %v\n%s", err, anchor)
-	}
-}
-
-// TestBuildListResourcesQueryMaterializesRepoRows pins the repo-scoped list
-// shape. A repo filter bounds the rows to one repo's objects plus at most
-// RepoBindingMaxObjects bound keys; without the fence the planner walked the
-// browse index filtering until LIMIT (live_objects_read_plans_live_test.go
-// repo_binding_max). Unscoped browse pages keep the plain ordered scan.
-func TestBuildListResourcesQueryMaterializesRepoRows(t *testing.T) {
-	t.Parallel()
-	query, _, err := BuildListResourcesQuery(ResourceFilter{
-		Match: ResourceMatch{RepoID: "r", RepoObjectKeys: []ObjectKey{{ClusterID: "c", ObjectID: "o"}}},
-		Grant: ResourceGrant{AllScopes: true}, Limit: 51,
-		After: &ResourceKeyset{ClusterID: "c", Namespace: "n", Kind: "k", Name: "a", ObjectID: "o"},
-	})
-	if err != nil {
-		t.Fatalf("repo list: %v", err)
-	}
-	if !strings.HasPrefix(query, "WITH bound AS MATERIALIZED (\nSELECT ") ||
-		!strings.Contains(query, "\nFROM bound\nORDER BY cluster_id, namespace, kind, name, object_id\nLIMIT $") {
-		t.Fatalf("repo list is not repo-rows-first then sorted:\n%s", query)
-	}
-	browse, _, err := BuildListResourcesQuery(ResourceFilter{Grant: ResourceGrant{AllScopes: true}, Limit: 51})
-	if err != nil || strings.Contains(browse, "MATERIALIZED") {
-		t.Fatalf("unscoped browse changed shape: %v\n%s", err, browse)
+	_, _ = store.ListLiveObjects(context.Background(), ResourceFilter{Match: ResourceMatch{RepoID: "repo-granted"}, Grant: scoped, Limit: 2})
+	if q.args == nil {
+		t.Fatal("a granted repo_id must reach the database")
 	}
 }

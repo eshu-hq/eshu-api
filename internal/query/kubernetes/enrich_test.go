@@ -159,3 +159,21 @@ func TestGrantFromAccessMapsEmptyFilterToEmptyGrant(t *testing.T) {
 		t.Fatal("zero access filter must map to an empty grant")
 	}
 }
+
+// TestLiveEnricherNotGrantedReadsNoLiveObjects pins that a repository outside
+// the caller's grant reads no live objects: the binder reports NotGranted and
+// the store, which would otherwise serve the repository's ownership rows, is
+// never called.
+func TestLiveEnricherNotGrantedReadsNoLiveObjects(t *testing.T) {
+	rows, keys := liveRows(2, "scope-a")
+	store := &keyedLiveStore{fakeLiveObjectStore: fakeLiveObjectStore{rows: rows}}
+	binder := &fakeRepoBinder{binding: RepoBinding{Keys: keys, NotGranted: true}}
+	section, err := LiveEnricher{Store: store, Binder: binder}.ForRepository(
+		context.Background(), "repo-other", ResourceGrant{AllowedScopeIDs: []string{"scope-a"}})
+	if err != nil {
+		t.Fatalf("ForRepository() error = %v", err)
+	}
+	if section.Status != LiveSectionNotGranted || section.Count != 0 || len(section.Objects) != 0 || store.calls != 0 {
+		t.Fatalf("section = %+v store calls = %d, want not_granted with no store read", section, store.calls)
+	}
+}

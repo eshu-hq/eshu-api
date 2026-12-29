@@ -6603,6 +6603,7 @@
       "capability": "kubernetes.resources.list",
       "answering_stores": [
         "read_table:kubernetes_live_objects_current",
+        "read_table:kubernetes_live_object_ownership_current",
         "graph"
       ],
       "display_name": "Kubernetes Resources List",
@@ -6679,6 +6680,7 @@
       "capability": "kubernetes.resources.summary",
       "answering_stores": [
         "read_table:kubernetes_live_objects_current",
+        "read_table:kubernetes_live_object_ownership_current",
         "graph"
       ],
       "display_name": "Kubernetes Resources Summary",
@@ -6755,6 +6757,7 @@
       "capability": "kubernetes.topology.get",
       "answering_stores": [
         "read_table:kubernetes_live_objects_current",
+        "read_table:kubernetes_live_object_ownership_current",
         "graph"
       ],
       "display_name": "Kubernetes Topology Get",
@@ -9827,6 +9830,7 @@
         "read_table:generation_retention_events",
         "read_table:workflow_work_items",
         "read_table:kubernetes_live_objects_current",
+        "read_table:kubernetes_live_object_ownership_current",
         "read_table:sbom_components_current",
         "read_table:security_scanning_alerts_current",
         "read_table:security_scanning_alert_coverage_current"
@@ -10961,7 +10965,8 @@
       "capability": "platform_impact.resource_investigation",
       "answering_stores": [
         "graph",
-        "read_table:kubernetes_live_objects_current"
+        "read_table:kubernetes_live_objects_current",
+        "read_table:kubernetes_live_object_ownership_current"
       ],
       "display_name": "Platform Impact Resource Investigation",
       "maturity": "general_availability",
@@ -11045,7 +11050,8 @@
       "capability": "platform_impact.resource_to_code",
       "answering_stores": [
         "graph",
-        "read_table:kubernetes_live_objects_current"
+        "read_table:kubernetes_live_objects_current",
+        "read_table:kubernetes_live_object_ownership_current"
       ],
       "display_name": "Platform Impact Resource To Code",
       "maturity": "general_availability",
