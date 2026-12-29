@@ -494,5 +494,5 @@ func (h *Handler) getRepositoryStory(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	enrichRepositoryStoryResponseWithEvidence(response, semanticOverview, narrativeFiles)
-	h.writeRepositoryStoryResponse(w, r, repoID, response, evidenceDetail)
+	h.writeRepositoryStoryResponse(w, r, repoID, response, evidenceDetail, contentCoverage)
 }
