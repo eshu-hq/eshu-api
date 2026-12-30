@@ -53,6 +53,7 @@ func TestOpenAPISpecStatusPathsMatchCurrentContract(t *testing.T) {
 	collectorReadinessJSON := testutil.MustMapField(t, collectorReadinessContent, "application/json")
 	collectorReadinessSchema := testutil.MustMapField(t, collectorReadinessJSON, "schema")
 	collectorReadinessProperties := testutil.MustMapField(t, collectorReadinessSchema, "properties")
+	assertCollectorCountsSchema(t, "/api/v0/status/collector-readiness", collectorReadinessProperties)
 	readinessItems := testutil.MustMapField(t, collectorReadinessProperties, "readiness")
 	readinessItemSchema := testutil.MustMapField(t, readinessItems, "items")
 	readinessItemProperties := testutil.MustMapField(t, readinessItemSchema, "properties")
@@ -201,11 +202,12 @@ func TestOpenAPISpecStatusPathsMatchCurrentContract(t *testing.T) {
 	collectorsJSON := testutil.MustMapField(t, collectorsContent, "application/json")
 	collectorsSchema := testutil.MustMapField(t, collectorsJSON, "schema")
 	collectorsProperties := testutil.MustMapField(t, collectorsSchema, "properties")
-	for _, want := range []string{"version", "updated_at", "collectors", "count", "classification_basis"} {
+	for _, want := range []string{"version", "updated_at", "collectors", "collector_counts", "count", "classification_basis"} {
 		if _, ok := collectorsProperties[want]; !ok {
 			t.Fatalf("/api/v0/status/collectors response schema missing %q", want)
 		}
 	}
+	assertCollectorCountsSchema(t, "/api/v0/status/collectors", collectorsProperties)
 	collectorsList := testutil.MustMapField(t, collectorsProperties, "collectors")
 	collectorItems := testutil.MustMapField(t, collectorsList, "items")
 	collectorItemProperties := testutil.MustMapField(t, collectorItems, "properties")
@@ -241,5 +243,30 @@ func TestOpenAPISpecStatusPathsMatchCurrentContract(t *testing.T) {
 	}
 	if _, ok := paths["/api/v0/index-runs/{run_id}/coverage"]; ok {
 		t.Fatal("OpenAPI paths unexpectedly advertise /api/v0/index-runs/{run_id}/coverage")
+	}
+}
+
+func assertCollectorCountsSchema(t *testing.T, route string, responseProperties map[string]any) {
+	t.Helper()
+	cc := testutil.MustMapField(t, responseProperties, "collector_counts")
+	if got := cc["type"]; got != "object" {
+		t.Fatalf("%s collector_counts.type = %#v, want object", route, got)
+	}
+	props := testutil.MustMapField(t, cc, "properties")
+	required := mustStringSliceField(t, cc, "required")
+	for _, field := range []string{
+		"runtime_instance_count",
+		"readiness_entry_count",
+		"retired_disabled_sibling_count",
+		"unconfigured_family_count",
+		"suppressed_unregistered_count",
+	} {
+		fieldSchema := testutil.MustMapField(t, props, field)
+		if got := fieldSchema["type"]; got != "integer" {
+			t.Fatalf("%s collector_counts.properties.%s.type = %#v, want integer", route, field, got)
+		}
+		if !containsString(required, field) {
+			t.Fatalf("%s collector_counts.required = %#v, missing %q", route, required, field)
+		}
 	}
 }

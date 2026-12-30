@@ -28,6 +28,14 @@ import (
 // it instead of silently returning an empty page for provider=aws.
 type CloudRuntimeDriftAggregateFilter struct {
 	ScopeID string
+	// AccountID is a 12-digit AWS account ID. When ScopeID is empty and
+	// AccountID is set, the read fans out with a fact.scope_id LIKE
+	// 'aws:<account>:%' prefix scan -- the same account fan-out the AWS-only
+	// surface (AWSCloudRuntimeDriftFindingFilter.AccountID) uses -- so an
+	// account-scoped cloud readback aggregates the identical AWS rows
+	// (#13595). GCP/Azure rows never match an aws: prefix, so an unfiltered
+	// provider plus an account still reads exactly the AWS rows.
+	AccountID string
 	// Provider optionally restricts the read to one provider.
 	//   - "aws" reads ONLY the AWS-specific fact kind. AWS findings carry no
 	//     stored provider column (the domain is AWS's sole writer, so
@@ -85,8 +93,11 @@ func (s MultiCloudRuntimeDriftFindingStore) ListActiveFindingsAcrossProviders(
 		return nil, fmt.Errorf("multi cloud runtime drift finding store database is required")
 	}
 	filter = normalizeCloudRuntimeDriftAggregateFilter(filter)
-	if filter.ScopeID == "" {
-		return nil, fmt.Errorf("cloud runtime drift aggregate filter requires scope_id")
+	if filter.ScopeID == "" && filter.AccountID == "" {
+		return nil, fmt.Errorf("cloud runtime drift aggregate filter requires scope_id or account_id")
+	}
+	if filter.AccountID != "" && !ValidAWSCloudRuntimeDriftAccountID(filter.AccountID) {
+		return nil, fmt.Errorf("cloud runtime drift aggregate filter account_id must be a 12-digit AWS account ID")
 	}
 	query, args := buildCloudRuntimeDriftAggregateQuery(false, filter)
 	rows, err := s.database.QueryContext(ctx, query, args...)
@@ -120,8 +131,11 @@ func (s MultiCloudRuntimeDriftFindingStore) CountActiveFindingsAcrossProviders(
 		return 0, fmt.Errorf("multi cloud runtime drift finding store database is required")
 	}
 	filter = normalizeCloudRuntimeDriftAggregateFilter(filter)
-	if filter.ScopeID == "" {
-		return 0, fmt.Errorf("cloud runtime drift aggregate filter requires scope_id")
+	if filter.ScopeID == "" && filter.AccountID == "" {
+		return 0, fmt.Errorf("cloud runtime drift aggregate filter requires scope_id or account_id")
+	}
+	if filter.AccountID != "" && !ValidAWSCloudRuntimeDriftAccountID(filter.AccountID) {
+		return 0, fmt.Errorf("cloud runtime drift aggregate filter account_id must be a 12-digit AWS account ID")
 	}
 	query, args := buildCloudRuntimeDriftAggregateQuery(true, filter)
 	rows, err := s.database.QueryContext(ctx, query, args...)
@@ -217,7 +231,14 @@ func buildCloudRuntimeDriftAggregateQuery(
 		args = append(args, value)
 		return fmt.Sprintf("$%d", len(args))
 	}
-	conditions = append(conditions, "fact.scope_id = "+addArg(filter.ScopeID))
+	if filter.ScopeID != "" {
+		conditions = append(conditions, "fact.scope_id = "+addArg(filter.ScopeID))
+	} else if filter.AccountID != "" {
+		// Account fan-out, identical to the AWS-only surface: AWS scopes are
+		// shaped aws:<account>:<region>[:<service>], so one prefix scan
+		// covers every region and service slice under the account (#13595).
+		conditions = append(conditions, "fact.scope_id LIKE "+addArg(awsScopePrefix(filter.AccountID, "")))
+	}
 	if filter.Provider == "gcp" || filter.Provider == "azure" {
 		conditions = append(conditions, "fact.payload->>'provider' = "+addArg(filter.Provider))
 	}
@@ -270,6 +291,7 @@ func normalizeCloudRuntimeDriftAggregateFilter(
 	filter CloudRuntimeDriftAggregateFilter,
 ) CloudRuntimeDriftAggregateFilter {
 	filter.ScopeID = strings.TrimSpace(filter.ScopeID)
+	filter.AccountID = strings.TrimSpace(filter.AccountID)
 	filter.Provider = strings.ToLower(strings.TrimSpace(filter.Provider))
 	filter.CloudResourceUID = strings.TrimSpace(filter.CloudResourceUID)
 	filter.FindingKinds = scalars.CleanStringSet(filter.FindingKinds)

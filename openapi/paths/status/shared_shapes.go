@@ -321,6 +321,18 @@ const (
     "recent_warnings_truncated": {"type": "boolean", "description": "Present and true only when more than tfstate.MaxRecentWarningsTotal (200) recent warnings were read across locators and the oldest were dropped; warning_summary counts the kept rows. Owner: query terraformStateStatusToMap."}
   }}`
 
+	// collectorCountsSchema is the collectorCountReconciliation block emitted
+	// by both StatusHandler.listCollectors and StatusHandler.getCollectorReadiness
+	// (#13595). It carries only aggregate counts (zero instance identities), so
+	// scoped and unscoped callers receive the identical block.
+	collectorCountsSchema = `{"type": "object", "description": "Reconciles the runtime instance inventory reported by /collectors (/status/collectors) with the promotion-readiness inventory reported by /collector-readiness (/status/collector-readiness) on the same status snapshot: readiness_entry_count = runtime_instance_count + unconfigured_family_count - retired_disabled_sibling_count - suppressed_unregistered_count. Owner: query.collectorInventoryCounts.", "required": ["runtime_instance_count", "readiness_entry_count", "retired_disabled_sibling_count", "unconfigured_family_count", "suppressed_unregistered_count"], "properties": {
+    "runtime_instance_count": {"type": "integer", "description": "Total collector runtime instances reported by /collectors (/status/collectors) on this snapshot."},
+    "readiness_entry_count": {"type": "integer", "description": "Total collector promotion-readiness entries reported by /collector-readiness (/status/collector-readiness) on this snapshot."},
+    "retired_disabled_sibling_count": {"type": "integer", "description": "Disabled or deactivated sibling instances folded into retired_disabled_instances on active families."},
+    "unconfigured_family_count": {"type": "integer", "description": "Catalog collector families with no configured runtime instance, each emitted as an unsupported readiness row."},
+    "suppressed_unregistered_count": {"type": "integer", "description": "Unregistered runtime rows suppressed on all-disabled families so unregistered evidence cannot override disabled state."}
+  }}`
+
 	// awsMaterializationDomainItemSchema is one row of the
 	// aws_materialization domains array served on the index status summary
 	// and its legacy alias. Owner:

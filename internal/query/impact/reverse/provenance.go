@@ -15,11 +15,12 @@ import (
 // ProvenanceResult holds fail-closed structured provenance roles plus synthesized
 // repository trace paths for reverse investigation/trace responses.
 type ProvenanceResult struct {
-	ProvisioningRepo   map[string]any
-	BuildRepo          map[string]any
-	ConsumingWorkloads []map[string]any
-	DerivedPaths       []map[string]any
-	Truncated          bool
+	ProvisioningRepo      map[string]any
+	BuildRepo             map[string]any
+	ConsumingWorkloads    []map[string]any
+	DerivedPaths          []map[string]any
+	Truncated             bool
+	ProvisioningTruncated bool
 }
 
 // ProvenanceFetchCeiling is the most rows one DNS target or reverse
@@ -85,6 +86,7 @@ func LoadReverseProvenance(
 	}
 	res := BuildProvenanceFromRows(allRows, access, dnsEdgePrefix, limit)
 	res.Truncated = res.Truncated || inputTruncated
+	res.ProvisioningTruncated = res.ProvisioningTruncated || inputTruncated
 	return res, nil
 }
 
@@ -203,13 +205,18 @@ func BuildProvenanceFromRows(
 		return querycontract.StringVal(workloads[i], "workload_name")+"\x00"+querycontract.StringVal(workloads[i], "workload_id")+"\x00"+querycontract.StringVal(workloads[i], "instance_id") <
 			querycontract.StringVal(workloads[j], "workload_name")+"\x00"+querycontract.StringVal(workloads[j], "workload_id")+"\x00"+querycontract.StringVal(workloads[j], "instance_id")
 	})
-	var truncated bool
+	var truncated, provisioningTruncated bool
 	if limit > 0 {
-		for _, n := range rawCypherRoleCounts {
+		for role, n := range rawCypherRoleCounts {
 			if n > limit {
 				truncated = true
-				break
+				if role == "provisioning" {
+					provisioningTruncated = true
+				}
 			}
+		}
+		if len(provCandidates) > limit {
+			provisioningTruncated = true
 		}
 	}
 	if limit > 0 && len(workloads) > limit {
@@ -235,11 +242,12 @@ func BuildProvenanceFromRows(
 	}
 
 	return ProvenanceResult{
-		ProvisioningRepo:   summarizeRepoRole(provCandidates),
-		BuildRepo:          summarizeRepoRole(buildCandidates),
-		ConsumingWorkloads: workloads,
-		DerivedPaths:       derived,
-		Truncated:          truncated,
+		ProvisioningRepo:      summarizeRepoRole(provCandidates),
+		BuildRepo:             summarizeRepoRole(buildCandidates),
+		ConsumingWorkloads:    workloads,
+		DerivedPaths:          derived,
+		Truncated:             truncated,
+		ProvisioningTruncated: provisioningTruncated,
 	}
 }
 
@@ -381,103 +389,4 @@ func sortCandidates(cands []map[string]any) {
 		kj := querycontract.StringVal(cands[j], "repo_id") + "\x00" + querycontract.StringVal(cands[j], "resolution_path") + "\x00" + querycontract.StringVal(cands[j], "terraform_state_uid")
 		return ki < kj
 	})
-}
-
-func classifyHopsResolutionPath(hops []map[string]any, fallback string) string {
-	var hasApplied, hasMatches, hasTracks, hasBuilt, hasRuns bool
-	for _, h := range hops {
-		switch querycontract.StringVal(h, "type") {
-		case "APPLIED_AS":
-			hasApplied = true
-		case "MATCHES_STATE":
-			hasMatches = true
-		case "TRACKS_STATE":
-			hasTracks = true
-		case "BUILT_FROM":
-			hasBuilt = true
-		case "RUNS_IMAGE", "AWS_lambda_function_uses_image":
-			hasRuns = true
-		}
-	}
-	switch {
-	case hasApplied && hasMatches:
-		return "applied_as_matches_state"
-	case hasApplied && hasTracks:
-		return "applied_as_tracks_state"
-	case hasRuns && hasBuilt:
-		return "runs_image_built_from"
-	case hasBuilt:
-		return "built_from"
-	default:
-		return fallback
-	}
-}
-
-func hopsForProvisioningPath(resPath string, prefix []map[string]any) []map[string]any {
-	hops := append([]map[string]any{}, prefix...)
-	switch resPath {
-	case "applied_as_matches_state":
-		hops = append(hops,
-			map[string]any{"type": "APPLIED_AS", "reason": "terraform_state_resource"},
-			map[string]any{"type": "MATCHES_STATE", "reason": "terraform_resource"},
-			map[string]any{"type": "CONTAINS", "reason": "repository_iac"},
-		)
-	case "applied_as_tracks_state":
-		hops = append(hops,
-			map[string]any{"type": "APPLIED_AS", "reason": "terraform_state_resource"},
-			map[string]any{"type": "TRACKS_STATE", "reason": "terraform_backend"},
-			map[string]any{"type": "CONTAINS", "reason": "repository_iac"},
-		)
-	case "matches_state":
-		hops = append(hops,
-			map[string]any{"type": "MATCHES_STATE", "reason": "terraform_resource"},
-			map[string]any{"type": "CONTAINS", "reason": "repository_iac"},
-		)
-	case "tracks_state":
-		hops = append(hops,
-			map[string]any{"type": "TRACKS_STATE", "reason": "terraform_backend"},
-			map[string]any{"type": "CONTAINS", "reason": "repository_iac"},
-		)
-	default:
-		hops = append(hops, map[string]any{"type": "OWNING_REPO", "reason": resPath})
-	}
-	return hops
-}
-
-func hopsForBuildPath(resPath string, prefix []map[string]any) []map[string]any {
-	hops := append([]map[string]any{}, prefix...)
-	if resPath == "workload_instance_runs_image_built_from" {
-		hops = append(hops, map[string]any{"type": "USES", "reason": "workload_instance"})
-	}
-	hops = append(hops,
-		map[string]any{"type": "RUNS_IMAGE", "reason": "container_image"},
-		map[string]any{"type": "BUILT_FROM", "reason": "source_repository"},
-	)
-	return hops
-}
-
-func hopsForConsumingWorkloadPath(prefix []map[string]any) []map[string]any {
-	hops := append([]map[string]any{}, prefix...)
-	hops = append(hops,
-		map[string]any{"type": "USES", "reason": "workload_instance"},
-		map[string]any{"type": "INSTANCE_OF", "reason": "workload"},
-		map[string]any{"type": "DEFINES", "reason": "defining_repository"},
-	)
-	return hops
-}
-
-func upsertDerivedPath(byRepo map[string]map[string]any, repoID, repoName string, hops []map[string]any) {
-	if repoID == "" {
-		return
-	}
-	depth := len(hops)
-	if existing, ok := byRepo[repoID]; ok && querycontract.IntVal(existing, "depth") <= depth {
-		return
-	}
-	byRepo[repoID] = map[string]any{
-		"repo_id":   repoID,
-		"repo_name": repoName,
-		"depth":     depth,
-		"hops":      hops,
-	}
 }

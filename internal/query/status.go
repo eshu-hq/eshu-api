@@ -182,6 +182,7 @@ func (h *StatusHandler) listCollectors(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"version":              buildinfo.AppVersion(),
 		"collectors":           page,
+		"collector_counts":     collectorInventoryCounts(runtimes),
 		"count":                len(page),
 		"limit":                limit,
 		"offset":               offset,

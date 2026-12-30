@@ -314,6 +314,19 @@ their handler had reached (a handler that returned without writing counts as
 the abort happens after that record; the ERROR `drain forced` line carries the
 true count.
 
+## Collector inventory reconciliation
+
+When `/api/v0/collector-readiness` (or `/api/v0/status/collector-readiness`)
+reconciles `collector_counts.readiness_entry_count` against the rendered
+promotion-proof entry list and detects drift
+(`reconcileCollectorCountsWithEntries`), it annotates the active request span
+with `eshu.collector_counts.readiness_drift` (`bool`),
+`eshu.collector_counts.derived_readiness_entries` (`int`), and
+`eshu.collector_counts.actual_readiness_entries` (`int`), and emits a
+structured warn log `collector_counts readiness_entry_count diverged from
+promotion proof entries` carrying `derived_readiness_entries` and
+`actual_readiness_entries`.
+
 ## Correlation IDs, trace context, and redaction
 
 The credential never appears. The correlation ID is the caller's

@@ -259,7 +259,7 @@ func TestNewInvestigationEvidencePacketMissingHopPartial(t *testing.T) {
 	}
 }
 
-func TestNewInvestigationEvidencePacketNoEvidencePartialDropsSummary(t *testing.T) {
+func TestNewInvestigationEvidencePacketNoEvidenceUnsupportedDropsSummary(t *testing.T) {
 	in := baseSupplyChainInput()
 	in.SourceFacts = nil
 	in.GraphAnswers = nil
@@ -269,11 +269,17 @@ func TestNewInvestigationEvidencePacketNoEvidencePartialDropsSummary(t *testing.
 	if err != nil {
 		t.Fatalf("build packet: %v", err)
 	}
+	if packet.Answer.Supported {
+		t.Error("no-evidence answer must be unsupported")
+	}
+	if packet.Answer.TruthClass != querycontract.AnswerTruthUnsupported {
+		t.Errorf("truth_class = %q, want unsupported", packet.Answer.TruthClass)
+	}
 	if !packet.Answer.Partial {
-		t.Error("no-evidence supported answer should be partial")
+		t.Error("no-evidence answer should be partial")
 	}
 	if packet.Answer.Summary != "" {
-		t.Error("a partial no-evidence answer must drop the confident summary")
+		t.Error("a no-evidence answer must drop the confident summary")
 	}
 }
 

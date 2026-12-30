@@ -40,7 +40,7 @@ func TestOpenAPISpecIncludesCloudRuntimeDriftFindings(t *testing.T) {
 	jsonContent := testutil.MustMapField(t, content, "application/json")
 	schema := testutil.MustMapField(t, jsonContent, "schema")
 	properties := testutil.MustMapField(t, schema, "properties")
-	for _, field := range []string{"drift_findings", "source_state_groups", "findings_count", "total_findings_count", "truncated", "next_offset"} {
+	for _, field := range []string{"scope_id", "account_id", "drift_findings", "source_state_groups", "findings_count", "total_findings_count", "truncated", "next_offset"} {
 		if _, ok := properties[field]; !ok {
 			t.Fatalf("cloud runtime drift response schema missing %q", field)
 		}
