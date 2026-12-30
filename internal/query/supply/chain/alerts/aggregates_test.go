@@ -25,8 +25,10 @@ func TestSecurityAlertReconciliationAggregateQueriesUseCurrentProviderAlertRows(
 			for _, want := range []string{
 				"active_generations AS MATERIALIZED (",
 				"scope.active_generation_id AS generation_id",
+				"scope.scope_kind = 'security_alert'",
 				"generation.status = 'active'",
 				"JOIN LATERAL (",
+				"FROM security_alert_reconciliations_current AS fact",
 				"fact.scope_id = active.scope_id",
 				"fact.generation_id = active.generation_id",
 				"OFFSET 0\n  ) AS fact ON TRUE",
@@ -35,19 +37,41 @@ func TestSecurityAlertReconciliationAggregateQueriesUseCurrentProviderAlertRows(
 				"security_alert_current_rank",
 				"COALESCE(NULLIF(fact.provider_alert_id, ''),",
 				"COALESCE(NULLIF(fact.provider_repository_id, ''),",
-				"COALESCE(NULLIF(fact.cve_ids, 'null'::jsonb), '[]'::jsonb)",
-				"COALESCE(NULLIF(fact.ghsa_ids, 'null'::jsonb), '[]'::jsonb)",
-				"fact.payload->>'provider' AS provider",
-				"fact.payload->>'repository_id' AS repository_id",
-				"fact.payload->'cve_ids' AS cve_ids",
+				"COALESCE(fact.cve_ids, '{}'::text[])",
+				"COALESCE(fact.ghsa_ids, '{}'::text[])",
+				"COALESCE(fact.payload->>'provider', '') AS provider",
+				"COALESCE(fact.payload->>'repository_id', '') AS repository_id",
 				"COALESCE(cardinality($1::text[]), 0) = 0",
-				"fact.payload->>'repository_id' = ANY($1::text[])",
-				"fact.payload->>'provider_repository_id' = ANY($1::text[])",
-				"fact.payload->>'scope_id' = ANY($1::text[])",
+				"fact.repository_id = ANY($1::text[])",
+				"fact.provider_repository_id = ANY($1::text[])",
+				"fact.payload_scope_id = ANY($1::text[])",
+				"AND ($2 = '' OR fact.provider = $2)",
+				"AND ($3 = '' OR fact.package_id = $3)",
+				"AND ($4 = '' OR $4 = ANY(fact.cve_ids))",
+				"AND ($5 = '' OR $5 = ANY(fact.ghsa_ids))",
+				"WHERE NOT EXISTS (",
+				"FROM security_alert_reconciliations_current AS current_row",
+				"WHERE current_row.scope_id = active.scope_id",
+				"AND current_row.generation_id = active.generation_id",
 				"COALESCE(cardinality($8::text[]), 0) = 0",
 			} {
 				if !strings.Contains(query, want) {
 					t.Fatalf("%s aggregate query missing %q:\n%s", name, want, query)
+				}
+			}
+			unionIdx := strings.Index(query, "UNION ALL")
+			if unionIdx < 0 {
+				t.Fatalf("%s aggregate query missing UNION ALL between read-model and fallback branches:\n%s", name, query)
+			}
+			for _, branchOnePred := range []string{
+				"AND ($2 = '' OR fact.provider = $2)",
+				"AND ($3 = '' OR fact.package_id = $3)",
+				"AND ($4 = '' OR $4 = ANY(fact.cve_ids))",
+				"AND ($5 = '' OR $5 = ANY(fact.ghsa_ids))",
+			} {
+				idx := strings.Index(query, branchOnePred)
+				if idx < 0 || idx > unionIdx {
+					t.Fatalf("%s aggregate query branch-1 predicate %q must precede UNION ALL:\n%s", name, branchOnePred, query)
 				}
 			}
 			// Active scopes/generations must resolve BEFORE any fact_records

@@ -71,8 +71,9 @@ func TestRunRejectsUnknownArguments(t *testing.T) {
 
 func TestRunAppliesSortedMigrationsAndReportsParentVersion(t *testing.T) {
 	fsys := fstest.MapFS{
-		"002_b.sql": {Data: []byte("SELECT 2;")},
-		"001_a.sql": {Data: []byte("SELECT 1;")},
+		"002_b.sql":                 {Data: []byte("SELECT 2;")},
+		"001_a.sql":                 {Data: []byte("SELECT 1;")},
+		"001_baseline.deferred.sql": {Data: []byte("SELECT 99;")},
 	}
 	var got []migration
 	var gotDSN string

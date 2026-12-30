@@ -248,8 +248,8 @@ WHERE n.nspname = 'public' AND c.relkind = 'r' ORDER BY c.relname`)
 	}
 	for _, tb := range tables {
 		for _, stmt := range []string{
-			fmt.Sprintf("INSERT INTO %s (%s) VALUES (NULL)", tb.name, tb.col),
-			fmt.Sprintf("UPDATE %s SET %s = %s", tb.name, tb.col, tb.col),
+			fmt.Sprintf("INSERT INTO %s (%s) VALUES (DEFAULT)", tb.name, tb.col),
+			fmt.Sprintf("UPDATE %s SET %s = DEFAULT", tb.name, tb.col),
 			"DELETE FROM " + tb.name,
 			"TRUNCATE " + tb.name,
 		} {

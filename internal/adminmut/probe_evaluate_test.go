@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/internal/adminmut"
@@ -355,14 +356,15 @@ func TestEvaluateLedger(t *testing.T) {
 	})
 	t.Run("superseded checksum alias is accepted", func(t *testing.T) {
 		const path = "go/internal/storage/postgres/migrations/093_cross_scope_completion_queue.sql"
+		const shipped = "c95cae2762bd4d0d42da4720eb0ad5545d2d032914bded15a65ab01acb92ce42"
 		const alias = "6cdb3e58545d3cbf13649402549ee7c1e577f99666bc2a5e0e87c1b9d0735e50"
-		cat := compatibleCatalog()
-		i := ledgerIndex(t, &cat, path)
-		if !adminmut.IsSupersededChecksum(path, "full", alias, cat.Ledger[i].Checksum) {
+		if !adminmut.IsSupersededChecksum(path, "full", alias, shipped) {
 			t.Fatalf("fixture alias is no longer accepted for %s; pick a current entry of the alias table", path)
 		}
-		cat.Ledger[i].Checksum = alias
-		requireFindings(t, adminmut.Evaluate(grants, cat, expected), adminmut.SchemaCompatible)
+		synExpected := append(slices.Clone(expected), adminmut.ExpectedMigration{Path: path, Checksum: shipped})
+		cat := compatibleCatalog()
+		cat.Ledger = append(cat.Ledger, adminmut.LedgerRow{Path: path, Variant: "full", Checksum: alias})
+		requireFindings(t, adminmut.Evaluate(grants, cat, synExpected), adminmut.SchemaCompatible)
 	})
 	t.Run("newer additive path is compatible", func(t *testing.T) {
 		cat := compatibleCatalog()
@@ -375,15 +377,24 @@ func TestEvaluateLedger(t *testing.T) {
 	})
 	t.Run("caps missing and floor findings per kind and keeps full totals", func(t *testing.T) {
 		const n = 20
+		synExpected := make([]adminmut.ExpectedMigration, 0, n+2)
 		cat := compatibleCatalog()
-		cat.Ledger = cat.Ledger[n:]
+		cat.Ledger = nil
+		for i := range n + 2 {
+			p := fmt.Sprintf("go/internal/storage/postgres/migrations/%03d_fixture.sql", i+1)
+			sum := strings.Repeat("a", 64)
+			synExpected = append(synExpected, adminmut.ExpectedMigration{Path: p, Checksum: sum})
+			if i >= n {
+				cat.Ledger = append(cat.Ledger, adminmut.LedgerRow{Path: p, Variant: "full", Checksum: sum})
+			}
+		}
 		for i := range n {
 			cat.Ledger = append(cat.Ledger,
 				adminmut.LedgerRow{Path: fmt.Sprintf("future/%03d.sql", i), Variant: "full", Checksum: "x"},
 				adminmut.LedgerRow{Path: fmt.Sprintf("breaking/%03d.sql", i), Variant: adminmut.IncompatibleFloorVariant, Checksum: "brk"},
 			)
 		}
-		report := adminmut.Evaluate(grants, cat, expected)
+		report := adminmut.Evaluate(grants, cat, synExpected)
 		if report.MigrationsMissing != n || report.MigrationsUnrecognized != n {
 			t.Fatalf("totals missing=%d unrecognized=%d, want %d each", report.MigrationsMissing, report.MigrationsUnrecognized, n)
 		}
@@ -400,8 +411,8 @@ func TestEvaluateLedger(t *testing.T) {
 			t.Fatalf("findings missing=%d floors=%d, want %d each", len(missing), len(floors), adminmut.MaxMigrationFindings)
 		}
 		for i := range missing {
-			if missing[i] != expected[i].Path {
-				t.Fatalf("missing finding %d = %s, want embed order %s", i, missing[i], expected[i].Path)
+			if missing[i] != synExpected[i].Path {
+				t.Fatalf("missing finding %d = %s, want embed order %s", i, missing[i], synExpected[i].Path)
 			}
 		}
 		if report.Verdict() != adminmut.SchemaIncompatible {
@@ -411,12 +422,16 @@ func TestEvaluateLedger(t *testing.T) {
 }
 
 func TestEvaluateLedgerCapsChangedFindingsAndKeepsFullTotal(t *testing.T) {
-	expected := adminmut.ExpectedMigrations()
 	const n = 20
-	if len(expected) <= n {
-		t.Fatalf("fixture needs more than %d embedded migrations, have %d", n, len(expected))
-	}
+	expected := make([]adminmut.ExpectedMigration, 0, n+2)
 	cat := compatibleCatalog()
+	cat.Ledger = nil
+	for i := range n + 2 {
+		p := fmt.Sprintf("go/internal/storage/postgres/migrations/%03d_fixture.sql", i+1)
+		sum := strings.Repeat("a", 64)
+		expected = append(expected, adminmut.ExpectedMigration{Path: p, Checksum: sum})
+		cat.Ledger = append(cat.Ledger, adminmut.LedgerRow{Path: p, Variant: "full", Checksum: sum})
+	}
 	changed := map[string]bool{}
 	for i := range cat.Ledger {
 		if i < n && cat.Ledger[i].Variant == "full" {

@@ -314,6 +314,7 @@ CREATE TABLE IF NOT EXISTS scoped_api_tokens ();
 CREATE TABLE IF NOT EXISTS search_vector_build_materialization ();
 CREATE TABLE IF NOT EXISTS security_alert_reconciliation_key_backfill_markers ();
 CREATE TABLE IF NOT EXISTS security_alert_reconciliation_keys ();
+CREATE TABLE IF NOT EXISTS security_alert_reconciliations_current ();
 CREATE TABLE IF NOT EXISTS security_alert_target_read_states ();
 CREATE TABLE IF NOT EXISTS security_alert_unread_repositories ();
 CREATE TABLE IF NOT EXISTS security_scanning_alert_coverage_current ();

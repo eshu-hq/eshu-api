@@ -53,4 +53,7 @@ func TestSecurityAlertReconciliationSQLAppliesScopedGrant(t *testing.T) {
 	if !strings.Contains(inventoryQueryTemplate, "LIMIT $9 OFFSET $10") {
 		t.Fatalf("inventory limit/offset must shift to $9/$10 after the grant array:\n%s", inventoryQueryTemplate)
 	}
+	if !strings.Contains(listQuery, "scope.scope_kind = 'security_alert'") {
+		t.Fatalf("listQuery must narrow ingestion_scopes to scope_kind = 'security_alert':\n%s", listQuery)
+	}
 }

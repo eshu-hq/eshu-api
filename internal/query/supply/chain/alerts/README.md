@@ -25,18 +25,7 @@ the `reducer_security_alert_reconciliation` fact
 - `queries.go` -- `listQuery`, the list read's SQL text.
 - `aggregates.go` -- `PostgresAggregateStore`, `AggregateQueryer` (its constructor parameter port), the count and inventory reads, and
   `inventoryGroupExpression`, the dimension-to-SQL-expression switch.
-- `aggregate_queries.go` -- the aggregate SQL text (`aggregateRollupQuery` using single-pass `GROUPING SETS`, `inventoryQueryTemplate`, `sourceFreshnessGroupExpr`) built on the shared unexported
-  `aggregateRankingCTE`. Since #928 it resolves `active_generations` (the
-  `ingestion_scopes`/`scope_generations` pairs whose generation is active)
-  first and probes `fact_records` per pair with an `OFFSET 0`-fenced lateral
-  `(scope_id, generation_id, fact_kind)` equality scan, extracting only the
-  payload fields the ranking/rollup/inventory stages read so Postgres does not
-  flatten the probe or carry full payload blobs into the WindowAgg sort. The
-  earlier shape materialized candidate facts across all generations before
-  the active join and timed out at 30s on the count/inventory routes. Cost now
-  scales linearly with total active scopes (~350-500 ms warm at 40k active
-  scopes); if fleet active scopes grow past that ceiling, replace with a
-  reducer-maintained current-state read model table or scope-kind narrowing.
+- `aggregate_queries.go` -- the aggregate SQL text (`aggregateRollupQuery` using single-pass `GROUPING SETS`, `inventoryQueryTemplate`, `sourceFreshnessGroupExpr`, plus defensive `aggregateFallbackRollupQuery` / `inventoryFallbackQueryTemplate` for `42P01` when wired without `ProbeRead` or on post-boot table absence) built on `activeAlertGenerationsCTE` and `aggregateRankingCTE`. Since #937, `active_generations` narrows to `scope.scope_kind = 'security_alert'` so 40k+ unrelated active scopes are never probed, and the `OFFSET 0`-fenced lateral reads scalar columns directly from `security_alert_reconciliations_current` (zero TOASTed JSONB extractions), falling back per-generation to `fact_records` only when an active generation has not yet been materialized in the read-model table (migration 004 + `eshu_api_read` grants are a required pre-deploy prerequisite under `pgpools.ProbeRead`).
 - `grant_scope.go` -- `shardGrantMatch8` and `shardGrantMatch11`, the grant
   disjuncts that let a scoped token granted an org target's base scope id read
   its shard scopes' rows: a row whose `scope_id` carries

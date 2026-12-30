@@ -36,15 +36,15 @@ const secAlertsBase = "/api/v0/supply-chain/security-alerts/reconciliations"
 func seedSecurityAlertsLive(t *testing.T, db *retireLiveDB) {
 	t.Helper()
 	now := time.Now().UTC()
-	scope := func(id, payload string) {
+	scope := func(id, scopeKind, payload string) {
 		db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload)
-VALUES ($1, 'repository', 'test', $1, 'test', 'p', $2, $2, 'active', $3::jsonb)`, id, now, payload)
+VALUES ($1, $2, 'test', $1, 'test', 'p', $3, $3, 'active', $4::jsonb)`, id, scopeKind, now, payload)
 		db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 VALUES ($1, $2, 'scheduled', $3, $3, 'active')`, id+"-gen", id, now)
 		db.exec(t, `UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, id, id+"-gen")
 	}
-	scope("sec-scope", `{}`)
-	scope("sec-catalog", `{"repo_id":"repo:acme/widgets","name":"widgets"}`)
+	scope("sec-scope", "security_alert", `{}`)
+	scope("sec-catalog", "repository", `{"repo_id":"repo:acme/widgets","name":"widgets"}`)
 	// A superseded generation on the same scope: facts under it
 	// must stay invisible behind the active-generation join.
 	db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
@@ -63,10 +63,26 @@ VALUES ($1, 'sec-scope', $2, 'reducer_security_alert_reconciliation', $1, 'test'
 	// rewrite must keep latest-observation deduplication exact, so this
 	// row collapses into sec-rec-a (count stays 3, winner stays matched)
 	// even though it is reached through the lateral per-generation probe.
-	// The sec-catalog scope above stays fact-free, exercising the empty
-	// active-generation probe.
+	// The sec-catalog scope above has scope_kind='repository' and stays
+	// fact-free, exercising the scope_kind='security_alert' narrowing exclusion.
 	fact("sec-rec-a-older-dup", "sec-scope-gen", `{"provider":"github","provider_alert_id":"1","provider_alert_number":1,"provider_state":"open","repository_id":"repo:acme/widgets","provider_repository_id":"security-alert:github:acme/widgets","package_id":"npm:lodash","cve_ids":["CVE-2026-0001"],"ghsa_ids":["GHSA-aaaa-bbbb-cccc"],"reconciliation_status":"unmatched"}`)
 	db.exec(t, `UPDATE fact_records SET observed_at = $2 WHERE fact_id = $1`, "sec-rec-a-older-dup", now.Add(-time.Hour))
+
+	// Materialize the three active rows in security_alert_reconciliations_current
+	// so matrix/* exercises the primary read-model path and proves NOT EXISTS
+	// suppresses fact_records for materialized generations.
+	readModelRow := func(id, provider, alertID, alertNum, state, repoID, provRepoID, pkgID, status string, cves, ghsas []string) {
+		db.exec(t, `INSERT INTO security_alert_reconciliations_current (
+  scope_id, generation_id, fact_id, provider, provider_alert_id, provider_alert_number,
+  provider_repository_id, payload_scope_id, repository_id, package_id, provider_state,
+  reconciliation_status, source_freshness, collection_coverage_state, cve_ids, ghsa_ids,
+  observed_at, ingested_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, '', $8, $9, $10, $11, '', '', $12, $13, $14, $14)`,
+			"sec-scope", "sec-scope-gen", id, provider, alertID, alertNum, provRepoID, repoID, pkgID, state, status, cves, ghsas, now)
+	}
+	readModelRow("sec-rec-a", "github", "1", "1", "open", "repo:acme/widgets", "security-alert:github:acme/widgets", "npm:lodash", "matched", []string{"CVE-2026-0001"}, []string{"GHSA-aaaa-bbbb-cccc"})
+	readModelRow("sec-rec-b", "github", "2", "2", "fixed", "repo:acme/widgets", "security-alert:github:acme/widgets", "npm:express", "fixed", []string{"CVE-2026-0002"}, []string{})
+	readModelRow("sec-rec-c", "gitlab", "3", "3", "dismissed", "repo:acme/gadgets", "security-alert:gitlab:acme/gadgets", "pypi:requests", "dismissed", []string{}, []string{"GHSA-dddd-eeee-ffff"})
 }
 
 // seedSecurityAlertsClassifier plants an enabled security_alert
@@ -252,6 +268,9 @@ func TestSupplyChainSecurityAlertsLive(t *testing.T) {
 	for _, mode := range []string{"auto", "force_custom_plan", "force_generic_plan"} {
 		t.Run("matrix/"+mode, func(t *testing.T) { requireSecurityAlertsMatrix(t, db, reader, reference, mode) })
 	}
+	t.Run("read model primary NOT EXISTS and unmaterialized fallback", func(t *testing.T) {
+		requireSecurityAlertsReadModelLegs(t, db, reader)
+	})
 	t.Run("empty page without classifier state", func(t *testing.T) {
 		requireSecurityAlertsEmptyLegs(t, db, reader, reference, "collector_not_configured")
 	})
@@ -279,6 +298,7 @@ func TestSupplyChainSecurityAlertsLive(t *testing.T) {
 			{"workflow_work_items", "status"},
 			{"security_alert_target_read_states", "generation_id"},
 			{"security_alert_unread_repositories", "repository"},
+			{"security_alert_reconciliations_current", "reconciliation_status"},
 			{"fact_work_items", "domain"},
 		} {
 			short := withoutColumn(manifest, drop.table, adminmut.PrivilegeSelect, drop.column)
@@ -409,9 +429,11 @@ func requireSecurityAlertsLeastPrivilege(t *testing.T, db *retireLiveDB, r liveR
 		`SELECT work_item_id, collector_kind, scope_id, updated_at, status, last_failure_class, last_failure_terminal FROM workflow_work_items`,
 		`SELECT generation_id, unread_total, unread_reasons FROM security_alert_target_read_states`,
 		`SELECT generation_id, repository, reason FROM security_alert_unread_repositories`,
+		`SELECT scope_id, generation_id, fact_id, provider, provider_alert_id, provider_alert_number, provider_repository_id, payload_scope_id, repository_id, package_id, provider_state, reconciliation_status, source_freshness, collection_coverage_state, cve_ids, ghsa_ids, observed_at, ingested_at FROM security_alert_reconciliations_current`,
 		`SELECT scope_id, domain, status FROM fact_work_items`,
 	}
 	denied := []string{
+		`DELETE FROM security_alert_reconciliations_current`,
 		`SELECT template_dialect FROM content_files`,
 		`SELECT parent_scope_id FROM ingestion_scopes`,
 		`SELECT sealed_credential FROM identity_bootstrap_credentials`,

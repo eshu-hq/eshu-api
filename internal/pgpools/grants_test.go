@@ -87,11 +87,11 @@ func TestReadGrantsComplete(t *testing.T) {
 	t.Parallel()
 	read := ReadGrants()
 	assertCensusShape(t, "ReadGrants", read)
-	if len(read) != 137 {
-		t.Fatalf("ReadGrants rows = %d, want the frozen 137", len(read))
+	if len(read) != 138 {
+		t.Fatalf("ReadGrants rows = %d, want the frozen 138", len(read))
 	}
-	if units := grantUnits(read); len(units) != 1373 {
-		t.Fatalf("ReadGrants units = %d, want the frozen 1373", len(units))
+	if units := grantUnits(read); len(units) != 1391 {
+		t.Fatalf("ReadGrants units = %d, want the frozen 1391", len(units))
 	}
 	assertSubset(t, "adminmut CollectorFailureReadGrants", adminmut.CollectorFailureReadGrants(), read)
 	// Least privilege: zero write privileges anywhere.

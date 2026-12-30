@@ -7,8 +7,12 @@
 // PostgresAggregateStore (the cheap-summary count and the grouped inventory
 // read).
 //
-// Both stores read the reducer-owned reducer_security_alert_reconciliation
-// fact kind. Every list route rejects an anchorless read before the store
+// Both stores read reducer-owned provider alert reconciliations: PostgresStore
+// reads reducer_security_alert_reconciliation facts, while
+// PostgresAggregateStore narrows active scopes to scope_kind = 'security_alert'
+// and reads the reducer-maintained scalar current-state read model
+// security_alert_reconciliations_current (#937) with per-generation and
+// undefined-table (42P01) fallbacks to fact_records during rolling upgrades. Every list route rejects an anchorless read before the store
 // runs: ListSecurityAlertReconciliations requires
 // supplychain.SecurityAlertReconciliationFilter.HasScope, and the package's
 // unexported SQL text applies the requested repository scope and the

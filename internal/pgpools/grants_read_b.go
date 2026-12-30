@@ -46,6 +46,7 @@ var readGrantsB = []adminmut.Grant{
 	tableGrant("public", "scanner_static_impact_public_advisory_evidence", privSelect, "activation_epoch,evidence_fact_id,evidence_payload_sha256,finding_fact_id,generation_receipt_id,impact_fencing_token,registration_epoch,registration_id"),
 	tableGrant("public", "scope_generations", privSelect, "activated_at,delta_baseline_commit_sha,delta_union_base_commit_sha,freshness_hint,generation_id,ingested_at,is_delta,observed_at,payload,scope_id,source_commit_sha,status,superseded_at,trigger_kind"),
 	tableGrant("public", "search_vector_build_materialization", privSelect, "embedding_model_id,materialized_at,provider_profile_id,source_class,vector_index_version"),
+	tableGrant("public", "security_alert_reconciliations_current", privSelect, "collection_coverage_state,cve_ids,fact_id,generation_id,ghsa_ids,ingested_at,observed_at,package_id,payload_scope_id,provider,provider_alert_id,provider_alert_number,provider_repository_id,provider_state,reconciliation_status,repository_id,scope_id,source_freshness"),
 	tableGrant("public", "security_alert_target_read_states", privSelect, "generation_id,unread_reasons,unread_total"),
 	tableGrant("public", "security_alert_unread_repositories", privSelect, "generation_id,reason,repository"),
 	tableGrant("public", "security_scanning_alert_coverage_current", privSelect, "alert_kind,coverage_state,generation_id,incomplete_reasons,observed_at,provider,scope_id,truncated"),

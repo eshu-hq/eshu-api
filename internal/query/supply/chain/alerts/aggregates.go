@@ -6,12 +6,16 @@ package alerts
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
+	"sync"
 
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	supplychain "github.com/eshu-hq/eshu-api/internal/query/supply/chain"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // PostgresAggregateStore reads aggregate counts directly from reducer-owned
@@ -108,6 +112,10 @@ func (s PostgresAggregateStore) CountSecurityAlertReconciliations(
 	}
 
 	rows, err := s.queryer().QueryContext(ctx, aggregateRollupQuery, args...)
+	if err != nil && isMissingReadModelTableError(err) {
+		logReadModelFallbackOnce(ctx, "count", err)
+		rows, err = s.queryer().QueryContext(ctx, aggregateFallbackRollupQuery, args...)
+	}
 	if err != nil {
 		return supplychain.SecurityAlertReconciliationAggregateCount{}, fmt.Errorf("count security alert reconciliations: %w", err)
 	}
@@ -208,9 +216,7 @@ func (s PostgresAggregateStore) SecurityAlertReconciliationInventory(
 		offset = 0
 	}
 	q := fmt.Sprintf(inventoryQueryTemplate, groupExpr)
-	rows, err := s.queryer().QueryContext(
-		ctx,
-		q,
+	args := []any{
 		array.Of(supplychain.SecurityAlertRepositoryScopeIDs(filter.RepositoryID, filter.RepositoryScopeIDs)),
 		filter.Provider,
 		filter.PackageID,
@@ -221,7 +227,13 @@ func (s PostgresAggregateStore) SecurityAlertReconciliationInventory(
 		array.Of(filter.AllowedSourceRepositoryIDs),
 		limit,
 		offset,
-	)
+	}
+	rows, err := s.queryer().QueryContext(ctx, q, args...)
+	if err != nil && isMissingReadModelTableError(err) {
+		logReadModelFallbackOnce(ctx, "inventory", err)
+		fallbackQ := fmt.Sprintf(inventoryFallbackQueryTemplate, groupExpr)
+		rows, err = s.queryer().QueryContext(ctx, fallbackQ, args...)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("inventory security alert reconciliations: %w", err)
 	}
@@ -269,4 +281,34 @@ func inventoryGroupExpression(
 	default:
 		return "", fmt.Errorf("unsupported security alert reconciliation inventory dimension: %q", dimension)
 	}
+}
+
+var readModelFallbackLogOnce sync.Once
+
+func logReadModelFallbackOnce(ctx context.Context, op string, err error) {
+	readModelFallbackLogOnce.Do(func() {
+		slog.WarnContext(
+			ctx,
+			"security_alert_reconciliations_current table unavailable; falling back to fact_records",
+			slog.String("operation", op),
+			slog.String("fallback_reason", "missing_read_model_table_42p01"),
+			slog.String("error", err.Error()),
+		)
+	})
+}
+
+const readModelTableName = "security_alert_reconciliations_current"
+
+func isMissingReadModelTableError(err error) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "42P01" {
+		return false
+	}
+	if strings.EqualFold(pgErr.TableName, readModelTableName) {
+		return true
+	}
+	msg := strings.ToLower(pgErr.Message)
+	return strings.Contains(msg, `relation "`+readModelTableName+`"`) ||
+		strings.Contains(msg, `.`+readModelTableName+`"`) ||
+		strings.Contains(msg, `."`+readModelTableName+`"`)
 }
