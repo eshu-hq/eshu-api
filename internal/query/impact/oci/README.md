@@ -68,6 +68,6 @@ From `go/`, run `go test./internal/query/impact/... -count=1`, then
 
 ## Related docs
 
-- [Source layout](../../../../docs/public/reference/source-layout.md)
-- [HTTP API](../../../../docs/public/reference/http-api.md)
+- [Source layout](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/source-layout.md)
+- [HTTP API](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api.md)
 - evidence

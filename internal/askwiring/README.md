@@ -25,7 +25,7 @@ package so the default-off semantics and engine lifecycle are implemented once.
 `ESHU_ASK_MAX_TOOL_CALLS_PER_TURN` (default 4, ceiling 16) let operators widen
 the loop budget for weaker providers without removing the hard safety cap. The
 resolved budget is logged at startup (`ask: engine budget resolved`).
-[Ask Eshu](../../../docs/public/reference/http-api/ask.md#agent-loop-budget-tunable)
+[Ask Eshu](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api/ask.md#agent-loop-budget-tunable)
 for the full contract.
 
 ## Default-off contract

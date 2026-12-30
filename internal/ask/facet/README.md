@@ -47,5 +47,5 @@ None — pure in-process text analysis.
 
 ## Related docs
 
-- [Edge Source-Tool Provenance](../../../../docs/public/reference/edge-source-tool-provenance.md)
+- [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md)
 - `go/internal/sourcetool` — the canonical source_tool vocabulary.

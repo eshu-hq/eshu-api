@@ -76,5 +76,5 @@ from `WriteResult`.
 
 ## Related docs
 
-- [Postgres migrations](../migrations/README.md)
-- [Observability asset projector](../../../reducer/obscoverage/assets/README.md)
+- [Postgres migrations](https://github.com/eshu-hq/eshu/blob/main/go/internal/storage/postgres/migrations/README.md)
+- [Observability asset projector](https://github.com/eshu-hq/eshu/blob/main/go/internal/reducer/obscoverage/assets/README.md)

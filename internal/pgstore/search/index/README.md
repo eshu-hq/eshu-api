@@ -78,7 +78,7 @@ returning a database error.
 
 ## Related docs
 
-- [Postgres storage](../../README.md)
+- [Postgres storage](https://github.com/eshu-hq/eshu/blob/main/go/internal/storage/postgres/README.md)
 
 ## Verification
 

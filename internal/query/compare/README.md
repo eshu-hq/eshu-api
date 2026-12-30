@@ -56,7 +56,7 @@ event for a client cancel.
 `querycontract.WriteError`, so the route keeps its plain
 `{"error", "detail"}` shape and has no private writer. `server_failure_test.go`
 proves it with the shared `testutil/failure` harness.
-[Compare And Semantic Search Failures](../../../../docs/public/reference/http-api/compare-and-semantic-search-failures.md).
+See [Compare and semantic search failures](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api/selector-and-read-failures.md#compare-and-semantic-search-failures).
 
 ## Move evidence
 
@@ -70,4 +70,4 @@ root's answer-metadata sweep moved here as
 
 ## Related docs
 
-- [Query plan inventory](../../queryplan/README.md)
+- Query plan inventory

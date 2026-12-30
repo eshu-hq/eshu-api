@@ -70,5 +70,5 @@ re-pinned for this body edit; its Cypher is unchanged.
 
 ## Related docs
 
-- [HTTP API: evidence and supply chain](../../../../docs/public/reference/http-api/evidence-and-supply-chain.md)
+- [HTTP API: evidence and supply chain](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api/evidence-and-supply-chain.md)
 - OpenAPI path: `internal/query/openapi/paths/repository/dependencies.go`

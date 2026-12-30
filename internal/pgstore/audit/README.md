@@ -87,8 +87,8 @@ queue-depth/drop metrics for the async write path in front of this store.
 
 ## Related docs
 
-- [Postgres storage](../../README.md)
-- [Shared database contracts](../../db/README.md)
+- [Postgres storage](https://github.com/eshu-hq/eshu/blob/main/go/internal/storage/postgres/README.md)
+- [Shared database contracts](https://github.com/eshu-hq/eshu/blob/main/go/internal/storage/postgres/db/README.md)
 
 ## Verification
 

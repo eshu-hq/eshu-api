@@ -219,7 +219,7 @@ and `content substring indexes are not ready` (global resolve and the enrichment
 each write site names its sentinel so the guard sees fixed text. The
 service story and investigation not-found answers carry only the typed
 `selector.NotFoundError` text. The operator contract is in
-[Selector And Read Failures](../../../../docs/public/reference/http-api/selector-and-read-failures.md).
+[Selector And Read Failures](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api/selector-and-read-failures.md).
 
 ## Resolve offset paging
 

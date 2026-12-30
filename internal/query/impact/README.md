@@ -194,7 +194,7 @@ keep their `503` with a fixed message. The ambiguity `409`s and the
 ambiguous-source `400` on trace-exposure-path still echo the caller's
 selector. `server_failure*_test.go` covers each route and step. The
 operator contract is in
-[Selector And Read Failures](../../../../docs/public/reference/http-api/selector-and-read-failures.md#platform-impact-read-failures).
+[Selector And Read Failures](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api/selector-and-read-failures.md#platform-impact-read-failures).
 
 ## Performance
 
@@ -356,5 +356,5 @@ the parent package instructions.
 
 ## Related docs
 
-- [Source layout](../../../../docs/public/reference/source-layout.md)
-- [HTTP API](../../../../docs/public/reference/http-api.md)
+- [Source layout](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/source-layout.md)
+- [HTTP API](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api.md)

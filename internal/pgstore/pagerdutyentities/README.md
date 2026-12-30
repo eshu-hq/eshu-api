@@ -72,5 +72,5 @@ record `eshu_dp_pagerduty_entities_rows_total{outcome}`,
 
 ## Related docs
 
-- [Postgres migrations](../migrations/README.md)
-- [Incident read-model projector](../../../reducer/incident/readmodel/README.md)
+- [Postgres migrations](https://github.com/eshu-hq/eshu/blob/main/go/internal/storage/postgres/migrations/README.md)
+- [Incident read-model projector](https://github.com/eshu-hq/eshu/blob/main/go/internal/reducer/incident/readmodel/README.md)

@@ -433,5 +433,5 @@ makes.
   `subject_kind`, `subject_id`, `host_instance_id`, and `eol_risk` metadata
   (top-level or under `provenance`) for AMI/host SBOM, SSM host, and
   Java/framework lifecycle risk exposure.
-- [HTTP API Reference](../../../../../docs/public/reference/http-api.md)
-- [Telemetry](../../../../../docs/public/reference/telemetry/index.md)
+- [HTTP API Reference](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api.md)
+- [Telemetry](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/telemetry/index.md)

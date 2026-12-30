@@ -114,7 +114,7 @@ local hybrid read on a stale reader (once 500) now answers the retryable 503;
 a scope-resolver fault that is not a reader verdict (once 503) and a stored
 result that fails normalization (once 400) now answer 500. `server_failure_test.go` proves it with the shared
 `testutil/failure` harness.
-[Compare And Semantic Search Failures](../../../../docs/public/reference/http-api/compare-and-semantic-search-failures.md).
+See [Compare and semantic search failures](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api/selector-and-read-failures.md#compare-and-semantic-search-failures).
 
 ## Move evidence
 
@@ -184,7 +184,7 @@ are withheld once the next page would start past the ranked window.
 
 ## Related docs
 
-- [HTTP API Reference](../../../../docs/public/reference/http-api.md)
-- [Telemetry](../../../../docs/public/reference/telemetry/index.md)
+- [HTTP API Reference](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api.md)
+- [Telemetry](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/telemetry/index.md)
 
 `NewPostgresSemanticSearchIndexStoreWithReadStore` uses one guarded query-only connection for persisted-index ranking and active curated documents. The legacy `*sql.DB` constructor remains.

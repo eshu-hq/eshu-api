@@ -175,7 +175,7 @@ plan contract check answers `composed replatforming plan failed contract
 validation` without the validation error, which quoted finding ids.
 `server_failure*_test.go` covers each route and step. The operator contract is
 in
-[Selector And Read Failures](../../../../docs/public/reference/http-api/selector-and-read-failures.md#iac-read-failures).
+[Selector And Read Failures](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api/selector-and-read-failures.md#iac-read-failures).
 
 ## Dead-IaC selector errors
 

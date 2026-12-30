@@ -112,7 +112,7 @@ faithfully reflects the query surface's error verdict.
 
 `MaxIterations` and `MaxToolCallsPerTurn` are operator-tunable at the wiring
 layer via `ESHU_ASK_MAX_ITERATIONS` and `ESHU_ASK_MAX_TOOL_CALLS_PER_TURN`
-(see [HTTP API Reference](../../../../docs/public/reference/http-api.md) and the
+(see [HTTP API Reference](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api.md) and the
 `askwiring` package). The engine itself only enforces the resolved bound; it
 does not read the environment.
 

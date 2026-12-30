@@ -130,6 +130,6 @@ error on the handler span, or `499` when the caller canceled the request.
 
 ## Related docs
 
-- [HTTP API Reference](../../../../../docs/public/reference/http-api.md)
-- [Telemetry](../../../../../docs/public/reference/telemetry/index.md)
-- [Architecture](../../../../../docs/public/architecture.md)
+- [HTTP API Reference](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api.md)
+- [Telemetry](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/telemetry/index.md)
+- [Architecture](https://github.com/eshu-hq/eshu/blob/main/docs/public/architecture.md)

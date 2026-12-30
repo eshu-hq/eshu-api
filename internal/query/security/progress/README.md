@@ -37,4 +37,4 @@ Longitudinal diffing and ticket verification algorithms live in
 ## Related docs
 
 - [Remediation progress engine](../../../security/remediation/README.md)
-- [Cloud posture Postgres stores](../../../storage/postgres/cloudposture/README.md)
+- [Cloud posture Postgres stores](../../../pgstore/cloudposture/README.md)

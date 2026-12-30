@@ -81,7 +81,7 @@ Layout:
   `admin_recovery.finalize_after_client_cancel` line. On any other
   mutation step, 499 only means the
   client left: each call site says what may already have committed.
-  [Admin route failures](../../../../docs/public/reference/http-api/admin-failures.md).
+  See [Admin route failures](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api/selector-and-read-failures.md#admin-route-failures).
 - `idempotency_key.go`, `keyed_outcome.go` — the optional `Idempotency-Key`
   header of backfill, dead-letter, skip, and reindex. Absent, those
   routes answer byte-for-byte as before and never touch the ledger. Present,

@@ -213,4 +213,4 @@ and `source_max_bytes`. Small files and entities keep their existing wire shape.
 
 ## Related docs
 
-- [HTTP API reference](../../../../docs/public/reference/http-api.md)
+- [HTTP API reference](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api.md)

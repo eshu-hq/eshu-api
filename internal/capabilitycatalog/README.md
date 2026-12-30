@@ -85,7 +85,7 @@ bash scripts/verify-remote-validation-artifacts.sh -update
 ```
 
 `bash scripts/verify-remote-validation-artifacts.sh` runs the check;
-[CI Gates Reference](../../../docs/public/reference/ci-gates.md) for the
+CI Gates Reference for the
 `remote-validation-artifacts` gate entry.
 
 ## Maturity
@@ -104,7 +104,7 @@ override requires a reason. Entries record both effective and derived maturity.
 unknown capability, uses an invalid state, or contradicts the catalog maturity.
 The marker is an HTML comment, so it is invisible in rendered docs. Run it with
 `go run./cmd/capability-inventory -mode docs`.
-[Capability Catalog](../../../docs/public/reference/capability-catalog.md).
+[Capability Catalog](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/capability-catalog.md).
 
 ## Product claim ledger
 
@@ -190,7 +190,7 @@ artifact fails CI.
 
 ## Related
 
-- [Capability Conformance Spec](../../../docs/public/reference/capability-conformance-spec.md)
-- [Capability Catalog](../../../docs/public/reference/capability-catalog.md)
-- [Authorization Catalog](../../../docs/public/reference/authorization-catalog.md)
+- [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md)
+- [Capability Catalog](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/capability-catalog.md)
+- [Authorization Catalog](https://github.com/eshu-hq/eshu/blob/main/specs/authorization-catalog.v1.yaml)
 - `specs/README.md`

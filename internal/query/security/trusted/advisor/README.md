@@ -39,4 +39,4 @@ OTel telemetry. SQL persistence and rollups live in
 
 ## Related docs
 
-- [Cloud posture Postgres stores](../../../storage/postgres/cloudposture/README.md)
+- [Cloud posture Postgres stores](../../../../pgstore/cloudposture/README.md)
