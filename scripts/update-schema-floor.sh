@@ -53,7 +53,7 @@ fi
 count=0
 while IFS= read -r base; do
   case "${base}" in
-    *.deferred.sql) continue ;;
+    001_baseline.deferred.sql) continue ;;
     *_*.sql) ;;
     *) continue ;;
   esac

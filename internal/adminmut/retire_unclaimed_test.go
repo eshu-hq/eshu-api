@@ -58,13 +58,15 @@ func TestOperationRoutesMatchTheirMounts(t *testing.T) {
 	}
 }
 
-// completionGuardWhenMigration is the squashed baseline migration carrying
-// former migration 372 (eshu-hq/eshu#11800) that retires the registrations row.
-const completionGuardWhenMigration = "001_baseline.sql"
+// completionGuardWhenMigration is the squashed PublicOnly baseline migration
+// carrying former migration 372 (eshu-hq/eshu#11800) that retires the
+// registrations row.
+const completionGuardWhenMigration = "002_baseline_public_only.sql"
 
 // TestManifestRetiredRowsNameEmbeddedMigrations pins the one retired row:
 // only the retire manifest's registrations SELECT row names a RetiredBy
-// migration, it names 372, and every RetiredBy file is an embedded migration.
+// migration, it names 002_baseline_public_only.sql (squashed 372), and every
+// RetiredBy file is an embedded migration.
 func TestManifestRetiredRowsNameEmbeddedMigrations(t *testing.T) {
 	t.Parallel()
 	embedded := map[string]bool{}

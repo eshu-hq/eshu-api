@@ -27,10 +27,15 @@ type migration struct {
 	Checksum string
 }
 
+// deferredBaselineName mirrors core migrations.DeferredBaselineName: the
+// embedded deferred-variant file is part of the 001 baseline body, not a
+// standalone migration definition.
+const deferredBaselineName = "001_baseline.deferred.sql"
+
 // loadMigrations mirrors core's migrations.BootstrapDefinitions: it reads the
-// top-level *.sql files, skips names without an NNN_ style underscore, rejects
-// empty SQL and duplicate definition names, and orders by full path with plain
-// string comparison (so 554_ sorts before 554a_).
+// top-level *.sql files, skips names without an NNN_ style underscore and
+// deferredBaselineName, rejects empty SQL and duplicate definition names, and
+// orders by full path with plain string comparison (so 554_ sorts before 554a_).
 func loadMigrations(fsys fs.FS) ([]migration, error) {
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
@@ -40,7 +45,7 @@ func loadMigrations(fsys fs.FS) ([]migration, error) {
 	migrations := make([]migration, 0, len(entries))
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".sql") || strings.HasSuffix(name, ".deferred.sql") {
+		if entry.IsDir() || !strings.HasSuffix(name, ".sql") || name == deferredBaselineName {
 			continue
 		}
 		parts := strings.SplitN(name, "_", 2)
