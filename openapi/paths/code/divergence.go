@@ -106,8 +106,8 @@ const Divergence = `
                       "required": ["finding_id", "kind", "fingerprint", "score", "members", "reasons"]
                     }},
                     "count": {"type": "integer", "description": "Findings on this page counted by handleDivergenceFindings."},
-                    "truncated": {"type": "boolean", "description": "True when more findings exist past this page, per handleDivergenceFindings."},
-                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset in surviving-finding order when truncated and <= 10000; null when complete or past offset 10000, per nextDivergenceOffset."},
+                    "truncated": {"type": "boolean", "description": "True when more reachable findings exist past this page or when stat/wrapper-family hydration caps were hit, per handleDivergenceFindings."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset in surviving-finding order when pagination.has_more is true and offset+count <= 10000; null when no more reachable findings exist or past offset 10000, per nextDivergenceOffset."},
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata emitted by handleDivergenceFindings."},
                     "suppressions": {"type": "object", "description": "Suppression counts by rule, per handleDivergenceFindings; keys are suppression rule names.", "additionalProperties": {"type": "integer"}},
                     "source_backend": {"type": "string", "description": "Backend that served the findings (content store, plus graph for wrapper/outlier tracks), per handleDivergenceFindings."}

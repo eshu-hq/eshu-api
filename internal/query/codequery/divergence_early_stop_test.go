@@ -469,7 +469,7 @@ type exactWithOutlierTailStore struct {
 	outlierMembers map[string]codedivergence.Member
 }
 
-func (s exactWithOutlierTailStore) DivergenceMembersByIDs(
+func (s exactWithOutlierTailStore) DivergenceMembersByEntityID(
 	_ context.Context, _ string, entityIDs []string,
 ) (map[string]codedivergence.Member, error) {
 	out := make(map[string]codedivergence.Member, len(entityIDs))
