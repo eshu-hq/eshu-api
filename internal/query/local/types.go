@@ -5,6 +5,7 @@ package local
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/auth/session"
@@ -181,6 +182,11 @@ type IdentityMFAReset struct {
 	ResetAt             time.Time
 }
 
+// ErrIdentityUserNotFound reports that an admin identity mutation named a
+// user_id with no local identity row. Handlers surface it as 404 and must
+// not emit an allowed audit event for it (eshu-hq/eshu#13594).
+var ErrIdentityUserNotFound = errors.New("local identity user not found")
+
 // IdentityDisableUser disables a user and revokes active local sessions.
 type IdentityDisableUser struct {
 	UserID     string
@@ -209,12 +215,15 @@ type IdentityBreakGlassAttempt struct {
 	Now                time.Time
 }
 
-// IdentitySessionResponse is returned after successful local login.
+// IdentitySessionResponse is returned after successful local login. Its
+// timestamps use omitzero: omitempty never omits a zero time.Time struct,
+// so unauthenticated responses would leak 0001-01-01T00:00:00Z fields
+// (eshu-hq/eshu#13594).
 type IdentitySessionResponse struct {
 	Status            string                             `json:"status"`
 	Auth              session.BrowserSessionAuthResponse `json:"auth,omitempty"`
 	CSRFToken         string                             `json:"csrf_token,omitempty"`
-	IdleExpiresAt     time.Time                          `json:"idle_expires_at,omitempty"`
-	AbsoluteExpiresAt time.Time                          `json:"absolute_expires_at,omitempty"`
-	LockedUntil       time.Time                          `json:"locked_until,omitempty"`
+	IdleExpiresAt     time.Time                          `json:"idle_expires_at,omitzero"`
+	AbsoluteExpiresAt time.Time                          `json:"absolute_expires_at,omitzero"`
+	LockedUntil       time.Time                          `json:"locked_until,omitzero"`
 }

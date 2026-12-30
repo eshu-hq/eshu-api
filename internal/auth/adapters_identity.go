@@ -219,10 +219,10 @@ func (a *corePostgresLocalIdentityAdapter) DisableLocalIdentityUser(
 	ctx context.Context,
 	disable query.LocalIdentityDisableUser,
 ) error {
-	return a.store.DisableLocalIdentityUser(ctx, pgstatus.LocalIdentityDisableUser{
+	return translateCoreIdentityUserNotFound(a.store.DisableLocalIdentityUser(ctx, pgstatus.LocalIdentityDisableUser{
 		UserID:     disable.UserID,
 		DisabledAt: disable.DisabledAt,
-	})
+	}))
 }
 
 // EnableLocalIdentityBreakGlass opens a time-boxed recovery window.
@@ -318,6 +318,16 @@ func (a *corePostgresLocalIdentityAdapter) RotateLocalIdentityAPIToken(
 		NewTokenExpires:    rotate.NewTokenExpires,
 		OwnerSubjectIDHash: rotate.OwnerSubjectIDHash,
 	}))
+}
+
+// translateCoreIdentityUserNotFound maps the storage "no such user"
+// sentinel to the query-layer not-found sentinel so the disable handler
+// answers 404 without an allowed audit event.
+func translateCoreIdentityUserNotFound(err error) error {
+	if errors.Is(err, pgstatus.ErrLocalIdentityUserNotFound) {
+		return query.ErrLocalIdentityUserNotFound
+	}
+	return err
 }
 
 // translateCoreAPITokenNotFound maps the storage "no active token" sentinel

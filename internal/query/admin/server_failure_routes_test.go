@@ -80,7 +80,7 @@ func TestAdminMutationFailuresAnswerFixedText(t *testing.T) {
 			handler: func(err error) *Handler { return &Handler{Recovery: &stubRecoveryHandler{refinalizeErr: err}} },
 		},
 		{
-			name: "workspace reindex", path: "/api/v0/admin/reindex", body: `{"ingester":"repository"}`,
+			name: "workspace reindex", path: "/api/v0/admin/reindex", body: `{"ingester":"repository","scope":"workspace"}`,
 			message: reindexFailedMessage,
 			handler: func(err error) *Handler { return &Handler{Reindexer: &stubReindexRequester{err: err}} },
 		},
@@ -214,7 +214,7 @@ func TestAdminKeyedMutationFailuresAnswerFixedText(t *testing.T) {
 		backfillBody   = `{"scope_id":"scope-a"}`
 		deadLetterBody = `{"scope_id":"scope-a"}`
 		skipBody       = `{"repository_id":"repo-a"}`
-		reindexBody    = `{"ingester":"repository"}`
+		reindexBody    = `{"ingester":"repository","scope":"workspace"}`
 		repoBody       = `{"scope":"repository","repositories":["payments"]}`
 	)
 	reindexer := func(store *stubAdminStore) *Handler {

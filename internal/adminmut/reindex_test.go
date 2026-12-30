@@ -28,7 +28,7 @@ func TestMountReindexGuardAndNilStore(t *testing.T) {
 	t.Parallel()
 	t.Run("workspace", func(t *testing.T) {
 		t.Parallel()
-		requireGuardAndNilStore(t, adminmut.MountReindex, reindexRoute, `{}`, "reindex handler not configured")
+		requireGuardAndNilStore(t, adminmut.MountReindex, reindexRoute, `{"scope":"workspace"}`, "reindex handler not configured")
 	})
 	t.Run("repository", func(t *testing.T) {
 		t.Parallel()

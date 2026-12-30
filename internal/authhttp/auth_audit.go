@@ -16,6 +16,21 @@ import (
 
 const governanceAuditAppendTimeout = 500 * time.Millisecond
 
+// authorizationDenialEventType classifies an authorization denial by the
+// request method (eshu-hq/eshu#13594): mutating requests are
+// api_mcp_authentication decisions, not read_authorization, so an operator
+// filtering the audit trail for denied writes does not miss unauthenticated
+// POST/PATCH/DELETE attempts filed as reads. Reads (GET/HEAD and other
+// non-mutating methods) keep read_authorization.
+func authorizationDenialEventType(r *http.Request) governanceaudit.EventType {
+	switch r.Method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		return governanceaudit.EventTypeAPIMCPAuthentication
+	default:
+		return governanceaudit.EventTypeReadAuthorization
+	}
+}
+
 func recordReadAuthorizationDenied(r *http.Request, audit GovernanceAuditAppender) {
 	recordReadAuthorizationDeniedWithReason(r, audit, "authentication_required")
 }
@@ -29,7 +44,7 @@ func recordReadAuthorizationDeniedWithReason(
 		return
 	}
 	event := governanceaudit.Event{
-		Type:          governanceaudit.EventTypeReadAuthorization,
+		Type:          authorizationDenialEventType(r),
 		ActorClass:    governanceaudit.ActorClassAnonymous,
 		ScopeClass:    governanceaudit.ScopeClassAdmin,
 		Decision:      governanceaudit.DecisionDenied,
@@ -139,7 +154,7 @@ func recordReadAuthorizationUnavailable(
 		return
 	}
 	event := governanceaudit.Event{
-		Type:          governanceaudit.EventTypeReadAuthorization,
+		Type:          authorizationDenialEventType(r),
 		ActorClass:    governanceaudit.ActorClassAnonymous,
 		ScopeClass:    governanceaudit.ScopeClassAdmin,
 		Decision:      governanceaudit.DecisionUnavailable,
@@ -201,7 +216,7 @@ func recordScopedRouteAuthorizationDeniedWithReason(
 		reasonCode = scopedRouteDeniedUnspecifiedReason
 	}
 	event := governanceaudit.Event{
-		Type:               governanceaudit.EventTypeReadAuthorization,
+		Type:               authorizationDenialEventType(r),
 		ActorClass:         actorClass,
 		ActorIDHash:        authCtx.SubjectIDHash,
 		ScopeClass:         governanceaudit.ScopeClassAdmin,

@@ -188,6 +188,7 @@ const LocalIdentity = `
           "204": {"description": "Local identity disabled."},
           "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"description": "No local identity exists for user_id; nothing was disabled and no allowed audit event was recorded."},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }

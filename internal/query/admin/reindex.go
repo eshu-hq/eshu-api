@@ -16,8 +16,9 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
 
-// reindexScopeWorkspace, the default scope, records the fleet watermark for
-// every repository the git ingesters own.
+// reindexScopeWorkspace records the fleet watermark for every repository
+// the git ingesters own. It is never a default: every request names its
+// scope explicitly.
 const reindexScopeWorkspace = "workspace"
 
 // reindexAcceptedDetail states the watermark contract the 202 response
@@ -111,10 +112,11 @@ func (h *Handler) readReindexKey(w http.ResponseWriter, r *http.Request, ma muta
 	return key, keyed, ok
 }
 
-// decodeReindexRequest decodes and validates the reindex body, filling the
-// defaults. Unknown fields and trailing values are rejected so the retired
-// workspace {scope, path, action} body fails instead of being accepted and
-// ignored.
+// decodeReindexRequest decodes and validates the reindex body. Scope is
+// required and never defaulted: an empty body must not silently become a
+// fleet reindex (eshu-hq/eshu#13594). Unknown fields and trailing values
+// are rejected so the retired workspace {scope, path, action} body fails
+// instead of being accepted and ignored.
 func decodeReindexRequest(r *http.Request) (reindexRequest, error) {
 	var req reindexRequest
 	if r.Body == nil {
@@ -136,7 +138,7 @@ func decodeReindexRequest(r *http.Request) (reindexRequest, error) {
 		return req, fmt.Errorf("ingester must be %q: only the git repository ingesters honor reindex requests", runtime.ReindexIngesterRepository)
 	}
 	if req.Scope == "" {
-		req.Scope = reindexScopeWorkspace
+		return req, fmt.Errorf("scope is required: specify %q for a fleet reindex or %q with repositories; an empty request does not default to a fleet reindex", reindexScopeWorkspace, reindexScopeRepository)
 	}
 	switch req.Scope {
 	case reindexScopeWorkspace:
