@@ -229,7 +229,7 @@ func TestSummarizeResourcesGroupByAllowlistAndFreshness(t *testing.T) {
 		},
 		TotalBuckets: 2, TotalObjects: 10, MaxObservedAt: observed,
 	}
-	w, body := serve(t, &Handler{LiveObjects: store}, "/api/v0/kubernetes/resources/summary?limit=1&group_by=environment&cluster_id=c", nil)
+	w, body := serve(t, &Handler{LiveObjects: store, Now: func() time.Time { return observed.Add(30 * time.Minute) }}, "/api/v0/kubernetes/resources/summary?limit=1&group_by=environment&cluster_id=c", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}

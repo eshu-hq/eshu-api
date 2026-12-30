@@ -45,6 +45,7 @@ const (
 	profileNotAStore     = "the query profile, not a store; empty means ProfileProduction, and a route the production profile rejects sets ProfileLocalAuthoritative in its probe"
 	loggerNotAStore      = "structured logging only; reads no store"
 	instrumentsNotAStore = "OTEL instruments only; reads no store"
+	nowNotAStore         = "test clock injection only; nil defaults to time.Now and reads no store"
 )
 
 // handlerPorts states, for one probed handler type, the composite literal that
@@ -62,7 +63,7 @@ type handlerPorts struct {
 var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.CodeHandler](): {literal: "CodeHandler", omitted: map[string]string{
 		"Profile": profileNotAStore, "Logger": loggerNotAStore,
-	}},
+	}, unset: map[string]string{"Now": nowNotAStore}},
 	reflect.TypeFor[query.PackageRegistryHandler](): {literal: "PackageRegistryHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}},
@@ -77,7 +78,7 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	}},
 	reflect.TypeFor[query.RepositoryHandler](): {literal: "RepositoryHandler", omitted: map[string]string{
 		"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore,
-	}},
+	}, unset: map[string]string{"Now": nowNotAStore}},
 	reflect.TypeFor[query.EntityHandler](): {
 		literal: "EntityHandler",
 		omitted: map[string]string{
@@ -101,7 +102,7 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	}},
 	reflect.TypeFor[query.ContentHandler](): {literal: "ContentHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
-	}},
+	}, unset: map[string]string{"Now": nowNotAStore}},
 	reflect.TypeFor[query.LanguageQueryHandler](): {literal: "LanguageQueryHandler", omitted: map[string]string{
 		"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore,
 	}},
@@ -157,7 +158,7 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.FreshnessHandler]():                 factLaneFreshnessPorts,
 	reflect.TypeFor[query.GraphEntityInventoryHandler]():      {literal: "GraphEntityInventoryHandler", omitted: map[string]string{"Profile": profileNotAStore}},
 	reflect.TypeFor[query.IncidentHandler]():                  {literal: "IncidentHandler", omitted: map[string]string{"Profile": profileNotAStore}},
-	reflect.TypeFor[query.KubernetesHandler]():                {literal: "KubernetesHandler", omitted: map[string]string{"Profile": profileNotAStore}},
+	reflect.TypeFor[query.KubernetesHandler]():                {literal: "KubernetesHandler", omitted: map[string]string{"Profile": profileNotAStore}, unset: map[string]string{"Now": nowNotAStore}},
 	reflect.TypeFor[obsassets.Handler]():                      {literal: "obsassets.Handler", omitted: map[string]string{"Profile": profileNotAStore}},
 	reflect.TypeFor[query.CloudRuntimeDriftHandler]():         {literal: "CloudRuntimeDriftHandler", omitted: map[string]string{"Profile": profileNotAStore}},
 	reflect.TypeFor[query.TerraformConfigStateDriftHandler](): {literal: "TerraformConfigStateDriftHandler", omitted: map[string]string{"Profile": profileNotAStore}},

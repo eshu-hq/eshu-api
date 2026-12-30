@@ -101,9 +101,6 @@ func TestRepositoryStatsAndStoryFreshnessObservedAt(t *testing.T) {
 	}
 }
 
-// TestRepositoryStatsFreshnessOmitsObservedAtWithoutCoverage proves the
-// additive contract: without loaded coverage evidence the envelope keeps its
-// prior shape (fresh, no observed_at, no cause).
 // TestRepositoryStatsAndStoryFreshnessStaleWhenSnapshotOld941 proves #941
 // Part 2: a 2-month-old content snapshot reports stale on stats and story.
 func TestRepositoryStatsAndStoryFreshnessStaleWhenSnapshotOld941(t *testing.T) {
@@ -126,6 +123,9 @@ func TestRepositoryStatsAndStoryFreshnessStaleWhenSnapshotOld941(t *testing.T) {
 	}
 }
 
+// TestRepositoryStatsFreshnessOmitsObservedAtWithoutCoverage proves the
+// additive contract: without loaded coverage evidence the envelope keeps its
+// prior shape (fresh, no observed_at, no cause).
 func TestRepositoryStatsFreshnessOmitsObservedAtWithoutCoverage(t *testing.T) {
 	t.Parallel()
 	mux := http.NewServeMux()

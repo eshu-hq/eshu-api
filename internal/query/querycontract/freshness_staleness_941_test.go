@@ -27,6 +27,7 @@ func TestEvaluateFreshnessStalenessPolicy941(t *testing.T) {
 		{"repo two months old", time.Date(2026, 10, 30, 20, 13, 20, 0, time.UTC), RepoContentStaleAfter, FreshnessStale, "2026-10-30T20:13:20Z"},
 		{"repo within bound", now.Add(-48 * time.Hour), RepoContentStaleAfter, FreshnessFresh, "2026-12-28T12:00:00Z"},
 		{"future clock skew", now.Add(time.Hour), LiveRuntimeStaleAfter, FreshnessFresh, "2026-12-30T13:00:00Z"},
+		{"non-UTC observed normalized", time.Date(2026, 12, 30, 13, 30, 0, 0, time.FixedZone("UTC+2", 2*60*60)), LiveRuntimeStaleAfter, FreshnessFresh, "2026-12-30T11:30:00Z"},
 		{"zero observed", time.Time{}, LiveRuntimeStaleAfter, FreshnessFresh, ""},
 	}
 	for _, tc := range cases {
@@ -36,9 +37,6 @@ func TestEvaluateFreshnessStalenessPolicy941(t *testing.T) {
 		}
 		if got.Cause != "" {
 			t.Fatalf("%s: age alone invented cause %q", tc.name, got.Cause)
-		}
-		if got.Cause != "" && !ValidFreshnessCause(got.Cause) {
-			t.Fatalf("%s: invalid cause %q", tc.name, got.Cause)
 		}
 		if got.State == FreshnessStale && got.Detail == "" {
 			t.Fatalf("%s: stale without detail", tc.name)

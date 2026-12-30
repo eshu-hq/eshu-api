@@ -24,15 +24,15 @@ func TestEnrichServiceQueryContextAddsServiceAndRelationshipSignals(t *testing.T
 			},
 		},
 		{
-			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"},
+			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"},
 			rows: [][]driver.Value{
-				{"repo-service-edge-api", "deploy/staging/ingress.yaml", "sha-1", "spec:\n  rules:\n    - host: service-edge-api.staging.example.test\n", "hash-1", int64(8), "yaml", "yaml"},
+				{"repo-service-edge-api", "deploy/staging/ingress.yaml", "sha-1", "spec:\n  rules:\n    - host: service-edge-api.staging.example.test\n", "hash-1", int64(8), "yaml", "yaml", nil},
 			},
 		},
 		{
-			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"},
+			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"},
 			rows: [][]driver.Value{
-				{"repo-service-edge-api", "specs/index.yaml", "sha-2", "openapi: 3.0.3\ninfo:\n  version: v1\nservers:\n  - url: https://service-edge-api.staging.example.test\npaths:\n  /widgets:\n    get:\n      operationId: listWidgets\n", "hash-2", int64(15), "yaml", "yaml"},
+				{"repo-service-edge-api", "specs/index.yaml", "sha-2", "openapi: 3.0.3\ninfo:\n  version: v1\nservers:\n  - url: https://service-edge-api.staging.example.test\npaths:\n  /widgets:\n    get:\n      operationId: listWidgets\n", "hash-2", int64(15), "yaml", "yaml", nil},
 			},
 		},
 		// ListFrameworkRoutes query — no framework routes for this test.

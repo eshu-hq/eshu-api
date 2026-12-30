@@ -21,12 +21,12 @@ func TestResolveEntityFallsBackToArgoCDApplicationContentEntity(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"argocd-app-1", "repo-1", "argocd/payments.yaml", "ArgoCDApplication", "payments-app",
-					int64(1), int64(20), "yaml", "kind: Application", []byte(`{"source_repo":"https://github.com/myorg/payments-service.git","source_path":"deploy/overlays/prod","dest_server":"https://kubernetes.default.svc","dest_namespace":"payments","sync_policy":"automated(prune=true,selfHeal=true)"}`),
+					int64(1), int64(20), "yaml", "kind: Application", []byte(`{"source_repo":"https://github.com/myorg/payments-service.git","source_path":"deploy/overlays/prod","dest_server":"https://kubernetes.default.svc","dest_namespace":"payments","sync_policy":"automated(prune=true,selfHeal=true)"}`), nil,
 				},
 			},
 		},

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/repository"
 	"github.com/eshu-hq/eshu-api/internal/query/testutil"
@@ -331,5 +332,41 @@ func TestGetRepositoryContentBase64EncodesBinary(t *testing.T) {
 	}
 	if string(decoded) != binary {
 		t.Fatalf("decoded = %#v, want %#v", string(decoded), binary)
+	}
+}
+
+// TestGetRepositoryContentFreshnessObservedAt941 proves the repository
+// content route stamps truth.freshness from the file row GetFileContent
+// already loaded (#941). It lives in root because the capability matrix
+// BuildTruthEnvelope reads registers here.
+func TestGetRepositoryContentFreshnessObservedAt941(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	handler := repositoryContentHandler([]FileContent{{
+		RepoID: "repo-1", RelativePath: "README.md", CommitSHA: "abc123",
+		Content: "# readme\n", IndexedAt: time.Date(2026, 10, 30, 20, 13, 20, 0, time.UTC),
+	}})
+	handler.Now = func() time.Time { return now }
+
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/repositories/repo-1/content?path=README.md", nil)
+	req.Header.Set("Accept", "application/eshu.envelope+json")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	fresh := body["truth"].(map[string]any)["freshness"].(map[string]any)
+	if fresh["state"] != "stale" || fresh["observed_at"] != "2026-10-30T20:13:20Z" {
+		t.Fatalf("freshness = %v, want stale at file indexed_at", fresh)
+	}
+	if _, ok := fresh["cause"]; ok {
+		t.Fatalf("stale by age carries invented cause: %v", fresh)
 	}
 }

@@ -21,9 +21,16 @@ var getFileContentsColumns = []string{
 	"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type",
 }
 
+// getFileContentColumns is the single-file read's list: the batched columns
+// plus indexed_at (#941). GetFileLines reads through GetFileContent, so its
+// fakes use this list, never getFileContentsColumns.
+var getFileContentColumns = []string{
+	"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at",
+}
+
 // TestContentReaderGetFileContentsIssuesOneStatement pins the statement shape:
 // one query, the repository and the distinct paths as bind values in that
-// order, the GetFileContent column list, and `= ANY` equality rather than a
+// order, the batched file column list, and `= ANY` equality rather than a
 // pattern. An empty input issues none.
 func TestContentReaderGetFileContentsIssuesOneStatement(t *testing.T) {
 	t.Parallel()
@@ -361,9 +368,9 @@ func TestContentReaderGetFileLinesRangeBoundaries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			sqlDB := openContentReaderTestDB(t, []contentReaderQueryResult{{
-				columns: getFileContentsColumns,
+				columns: getFileContentColumns,
 				rows: [][]driver.Value{
-					{"repository:r_1", "src/app.go", "abc123", body, "h-1", int64(5), "go", ""},
+					{"repository:r_1", "src/app.go", "abc123", body, "h-1", int64(5), "go", "", nil},
 				},
 			}})
 
@@ -386,9 +393,9 @@ func TestNewCoreServeMuxFileLinesInvertedRangeReturnsEmpty(t *testing.T) {
 	t.Parallel()
 
 	sqlDB := openContentReaderTestDB(t, []contentReaderQueryResult{{
-		columns: getFileContentsColumns,
+		columns: getFileContentColumns,
 		rows: [][]driver.Value{
-			{"repository:r_1", "src/app.go", "abc123", "l1\nl2\nl3\nl4\nl5", "h-1", int64(5), "go", ""},
+			{"repository:r_1", "src/app.go", "abc123", "l1\nl2\nl3\nl4\nl5", "h-1", int64(5), "go", "", nil},
 		},
 	}})
 	mux, err := NewCoreServeMux(CoreServeDeps{

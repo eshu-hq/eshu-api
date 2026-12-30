@@ -199,14 +199,14 @@ func (h *CodeHandler) symbolSearchResults(
 		if err != nil {
 			return nil, "", "", time.Time{}, err
 		}
-		fallbackResults := symbolEntityResults(entities, matchMode, symbolSourceBackendNameFallback)
 		if req.Offset > 0 {
-			if req.Offset >= len(fallbackResults) {
-				fallbackResults = []map[string]any{}
+			if req.Offset >= len(entities) {
+				entities = nil
 			} else {
-				fallbackResults = fallbackResults[req.Offset:]
+				entities = entities[req.Offset:]
 			}
 		}
+		fallbackResults := symbolEntityResults(entities, matchMode, symbolSourceBackendNameFallback)
 		return fallbackResults, symbolSourceBackendNameFallback, TruthBasisContentIndex, newestEntityIndexedAt(entities), nil
 	}
 

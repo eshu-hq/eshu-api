@@ -28,16 +28,16 @@ func TestCodeHandlerSymbolSearchReturnsBoundedContentDefinitions(t *testing.T) {
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"entity-1", "repo-1", "src/app.ts", "Function", "renderApp",
-					int64(10), int64(20), "typescript", "function renderApp() {}", []byte(`{"kind":"handler"}`),
+					int64(10), int64(20), "typescript", "function renderApp() {}", []byte(`{"kind":"handler"}`), nil,
 				},
 				{
 					"entity-2", "repo-1", "src/other.ts", "Function", "renderApp",
-					int64(30), int64(38), "typescript", "function renderApp() {}", []byte(`{"kind":"helper"}`),
+					int64(30), int64(38), "typescript", "function renderApp() {}", []byte(`{"kind":"helper"}`), nil,
 				},
 			},
 		},

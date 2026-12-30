@@ -21,12 +21,12 @@ func TestResolveEntityFallsBackToSQLFunctionContentEntity(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"sql-function-1", "repo-1", "schema.sql", "SqlFunction", "public.archive_audit",
-					int64(9), int64(18), "sql", "", []byte(`{"routine_kind":"procedure","function_language":"plpgsql"}`),
+					int64(9), int64(18), "sql", "", []byte(`{"routine_kind":"procedure","function_language":"plpgsql"}`), nil,
 				},
 			},
 		},

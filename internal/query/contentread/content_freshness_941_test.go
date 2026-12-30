@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
-	"github.com/eshu-hq/eshu-api/internal/query/testutil/content"
 )
 
 // TestReadFileFreshnessObservedAt941 proves #941 Part 1b/2: GetFileContent
@@ -37,7 +36,6 @@ func TestReadFileFreshnessObservedAt941(t *testing.T) {
 			ContentHash: "h", LineCount: 1, IndexedAt: tc.indexedAt,
 		}}
 		store.Repositories = []querycontract.RepositoryCatalogEntry{{ID: "repo-1", Name: "repo-1"}}
-		_ = content.FakePortContentStore{}
 		handler := &ContentHandler{Content: store, Now: func() time.Time { return now }}
 		req := httptest.NewRequest(http.MethodPost, "/api/v0/content/files/read",
 			bytes.NewBufferString(`{"repo_id":"repo-1","relative_path":"src/app.go"}`))
@@ -68,5 +66,37 @@ func TestReadFileFreshnessObservedAt941(t *testing.T) {
 		if data := body["data"].(map[string]any); data["indexed_at"] != nil {
 			t.Fatalf("%s: indexed_at leaked to data row: %v", tc.name, data["indexed_at"])
 		}
+	}
+}
+
+// TestReadFileLinesFreshnessObservedAt941 proves the line-range read stamps
+// freshness from the same file row GetFileLines already loaded.
+func TestReadFileLinesFreshnessObservedAt941(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	store := &boundedReadTestStore{file: &querycontract.FileContent{
+		RepoID: "repo-1", RelativePath: "src/app.go", Content: "package app\n\nfunc Handle() {}\n",
+		ContentHash: "h", LineCount: 3, IndexedAt: time.Date(2026, 10, 30, 20, 13, 20, 0, time.UTC),
+	}}
+	store.Repositories = []querycontract.RepositoryCatalogEntry{{ID: "repo-1", Name: "repo-1"}}
+	handler := &ContentHandler{Content: store, Now: func() time.Time { return now }}
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/content/files/lines",
+		bytes.NewBufferString(`{"repo_id":"repo-1","relative_path":"src/app.go","start_line":1,"end_line":1}`))
+	req.Header.Set("Accept", "application/eshu.envelope+json")
+	w := httptest.NewRecorder()
+	handler.readFileLines(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	fresh := body["truth"].(map[string]any)["freshness"].(map[string]any)
+	if fresh["state"] != "stale" || fresh["observed_at"] != "2026-10-30T20:13:20Z" {
+		t.Fatalf("freshness=%v, want stale at file indexed_at", fresh)
+	}
+	if _, ok := fresh["cause"]; ok {
+		t.Fatalf("invented cause %v", fresh)
 	}
 }

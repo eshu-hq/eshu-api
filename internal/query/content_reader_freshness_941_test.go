@@ -54,3 +54,44 @@ func TestContentReaderFreshnessIndexedAt941(t *testing.T) {
 		t.Fatalf("SearchEntitiesByName() = %+v, want one entity at %v", named, indexedAt)
 	}
 }
+
+// TestContentReaderFreshnessNullIndexedAt941 pins that a NULL indexed_at
+// scans to the zero time on each #941 read, so handlers keep the default
+// fresh shape instead of stamping an invented instant.
+func TestContentReaderFreshnessNullIndexedAt941(t *testing.T) {
+	t.Parallel()
+
+	db := openContentReaderTestDB(t, []contentReaderQueryResult{{
+		columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"},
+		rows:    [][]driver.Value{{"repo-1", "src/app.go", "abc", "package app\n", "h", int64(1), "go", "", nil}},
+	}})
+	file, err := NewContentReader(db).GetFileContent(t.Context(), "repo-1", "src/app.go")
+	if err != nil {
+		t.Fatalf("GetFileContent() error = %v", err)
+	}
+	if file == nil || !file.IndexedAt.IsZero() {
+		t.Fatalf("GetFileContent() = %+v, want zero IndexedAt for NULL", file)
+	}
+
+	entityCols := []string{"entity_id", "repo_id", "relative_path", "entity_type", "entity_name", "start_line", "end_line", "language", "source_cache", "metadata", "indexed_at"}
+	entityRow := []driver.Value{"e1", "repo-1", "src/app.go", "Function", "Handle", int64(1), int64(3), "go", "", []byte(`{}`), nil}
+
+	db = openContentReaderTestDB(t, []contentReaderQueryResult{{columns: entityCols, rows: [][]driver.Value{entityRow}}})
+	symbols, err := NewContentReader(db).SearchSymbols(t.Context(),
+		codequery.SymbolSearchRequest{Symbol: "Handle", RepoID: "repo-1", Limit: 5})
+	if err != nil {
+		t.Fatalf("SearchSymbols() error = %v", err)
+	}
+	if len(symbols) != 1 || !symbols[0].IndexedAt.IsZero() {
+		t.Fatalf("SearchSymbols() = %+v, want zero IndexedAt for NULL", symbols)
+	}
+
+	db = openContentReaderTestDB(t, []contentReaderQueryResult{{columns: entityCols, rows: [][]driver.Value{entityRow}}})
+	named, err := NewContentReader(db).SearchEntitiesByName(t.Context(), "repo-1", "", "Handle", 5)
+	if err != nil {
+		t.Fatalf("SearchEntitiesByName() error = %v", err)
+	}
+	if len(named) != 1 || !named[0].IndexedAt.IsZero() {
+		t.Fatalf("SearchEntitiesByName() = %+v, want zero IndexedAt for NULL", named)
+	}
+}

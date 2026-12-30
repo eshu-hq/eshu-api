@@ -16,16 +16,16 @@ func TestBuildContentRelationshipSetRustImplBlockContainsMethods(t *testing.T) {
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"fn-new", "repo-1", "src/point.rs", "Function", "new",
-					int64(3), int64(7), "rust", "fn new() -> Self { Self {} }", []byte(`{"impl_context":"Point"}`),
+					int64(3), int64(7), "rust", "fn new() -> Self { Self {} }", []byte(`{"impl_context":"Point"}`), nil,
 				},
 				{
 					"fn-x", "repo-1", "src/point.rs", "Function", "x",
-					int64(9), int64(13), "rust", "fn x(&self) -> i32 { self.x }", []byte(`{"impl_context":"Point"}`),
+					int64(9), int64(13), "rust", "fn x(&self) -> i32 { self.x }", []byte(`{"impl_context":"Point"}`), nil,
 				},
 			},
 		},
@@ -76,12 +76,12 @@ func TestBuildContentRelationshipSetRustFunctionBelongsToImplBlock(t *testing.T)
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"impl-1", "repo-1", "src/point.rs", "ImplBlock", "Point",
-					int64(1), int64(18), "rust", "impl Display for Point {}", []byte(`{"kind":"trait_impl","trait":"Display","target":"Point"}`),
+					int64(1), int64(18), "rust", "impl Display for Point {}", []byte(`{"kind":"trait_impl","trait":"Display","target":"Point"}`), nil,
 				},
 			},
 		},

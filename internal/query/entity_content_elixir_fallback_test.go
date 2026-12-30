@@ -37,12 +37,12 @@ func TestResolveEntityFallsBackToElixirProtocolContentEntity(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"protocol-1", "repo-1", "lib/demo/serializable.ex", "Protocol", "Demo.Serializable",
-					int64(1), int64(3), "elixir", "defprotocol Demo.Serializable do\n  def serialize(data)\nend", []byte(`{"module_kind":"protocol"}`),
+					int64(1), int64(3), "elixir", "defprotocol Demo.Serializable do\n  def serialize(data)\nend", []byte(`{"module_kind":"protocol"}`), nil,
 				},
 			},
 		},
@@ -95,12 +95,12 @@ func TestResolveEntityFallsBackToElixirProtocolImplementationContentEntity(t *te
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"impl-1", "repo-1", "lib/demo/serializable.ex", "ProtocolImplementation", "Demo.Serializable",
-					int64(1), int64(4), "elixir", "defimpl Demo.Serializable, for: Demo.Worker do\nend", []byte(`{"module_kind":"protocol_implementation","protocol":"Demo.Serializable","implemented_for":"Demo.Worker"}`),
+					int64(1), int64(4), "elixir", "defimpl Demo.Serializable, for: Demo.Worker do\nend", []byte(`{"module_kind":"protocol_implementation","protocol":"Demo.Serializable","implemented_for":"Demo.Worker"}`), nil,
 				},
 			},
 		},
@@ -163,12 +163,12 @@ func TestResolveEntityFallsBackToElixirGuardContentEntity(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"guard-1", "repo-1", "lib/demo/macros.ex", "Function", "is_even",
-					int64(10), int64(10), "elixir", "defguard is_even(value) when rem(value, 2) == 0", []byte(`{"semantic_kind":"guard"}`),
+					int64(10), int64(10), "elixir", "defguard is_even(value) when rem(value, 2) == 0", []byte(`{"semantic_kind":"guard"}`), nil,
 				},
 			},
 		},

@@ -21,12 +21,12 @@ func TestResolveEntityFallsBackToJavaAnnotationContentEntity(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"annotation-1", "repo-1", "src/Logged.java", "Annotation", "Logged",
-					int64(2), int64(2), "java", "@Logged", []byte(`{"kind":"applied","target_kind":"method_declaration"}`),
+					int64(2), int64(2), "java", "@Logged", []byte(`{"kind":"applied","target_kind":"method_declaration"}`), nil,
 				},
 			},
 		},
@@ -149,12 +149,12 @@ func TestResolveEntityFallsBackToPythonAssignmentTypeAnnotationContentEntity(t *
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"annotation-1", "repo-1", "src/settings.py", "TypeAnnotation", "timeout",
-					int64(3), int64(3), "python", "timeout: int = 30", []byte(`{"type":"int","annotation_kind":"assignment"}`),
+					int64(3), int64(3), "python", "timeout: int = 30", []byte(`{"type":"int","annotation_kind":"assignment"}`), nil,
 				},
 			},
 		},
@@ -226,12 +226,12 @@ func TestResolveEntityFallsBackToPythonParameterTypeAnnotationContentEntity(t *t
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"annotation-1", "repo-1", "src/app.py", "TypeAnnotation", "name",
-					int64(3), int64(3), "python", "def greet(name: str) -> str:", []byte(`{"type":"str","annotation_kind":"parameter","context":"greet"}`),
+					int64(3), int64(3), "python", "def greet(name: str) -> str:", []byte(`{"type":"str","annotation_kind":"parameter","context":"greet"}`), nil,
 				},
 			},
 		},

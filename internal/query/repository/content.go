@@ -84,18 +84,14 @@ func (h *Handler) getRepositoryContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	querycontract.WriteSuccess(
-		w,
-		r,
-		http.StatusOK,
-		repositoryContentResponse(fc),
-		querycontract.BuildTruthEnvelope(
-			h.profile(),
-			"code_search.content_search",
-			querycontract.TruthBasisContentIndex,
-			"resolved from exact repository file content lookup",
-		),
+	envelope := querycontract.BuildTruthEnvelope(
+		h.profile(),
+		"code_search.content_search",
+		querycontract.TruthBasisContentIndex,
+		"resolved from exact repository file content lookup",
 	)
+	querycontract.ApplyObservedFreshness(envelope, fc.IndexedAt, h.now(), querycontract.RepoContentStaleAfter)
+	querycontract.WriteSuccess(w, r, http.StatusOK, repositoryContentResponse(fc), envelope)
 }
 
 // repositoryContentResponse builds the content payload, applying the byte cap

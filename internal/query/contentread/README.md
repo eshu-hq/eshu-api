@@ -6,9 +6,9 @@ Serves the content read surface: exact file and entity lookups, bounded
 file/entity content search over the Postgres content store, and the optional
 bounded hybrid (BM25+vector) re-rank of lexical results. All routes hang off
 `ContentHandler.Mount` (`POST /api/v0/content/files/read`, `.../files/lines`, `.../entities/read`, `.../files/search`, `.../entities/search`).
-The exact file read stamps `truth.freshness` from the file row's
-`indexed_at` under `querycontract.RepoContentStaleAfter` (#941), evaluated
-against `ContentHandler.Now`.
+The exact file and file-lines reads stamp `truth.freshness` from the file
+row's `indexed_at` under `querycontract.RepoContentStaleAfter` (#941),
+evaluated against `ContentHandler.Now`.
 
 ## Ownership boundary
 

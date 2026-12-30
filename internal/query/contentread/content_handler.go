@@ -190,7 +190,9 @@ func (h *ContentHandler) readFileLines(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := boundFileLinesRead(*fc, effectiveStart, clamped)
-	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact file line lookup"))
+	envelope := querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact file line lookup")
+	querycontract.ApplyObservedFreshness(envelope, fc.IndexedAt, h.now(), querycontract.RepoContentStaleAfter)
+	querycontract.WriteSuccess(w, r, http.StatusOK, resp, envelope)
 }
 
 // readEntity reads entity content by entity_id.
