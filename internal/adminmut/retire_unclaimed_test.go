@@ -58,9 +58,9 @@ func TestOperationRoutesMatchTheirMounts(t *testing.T) {
 	}
 }
 
-// completionGuardWhenMigration is the migration that scopes the completion
-// guard trigger (eshu-hq/eshu#11800) and so retires the registrations row.
-const completionGuardWhenMigration = "372_scanner_public_advisory_completion_guard_when.sql"
+// completionGuardWhenMigration is the squashed baseline migration carrying
+// former migration 372 (eshu-hq/eshu#11800) that retires the registrations row.
+const completionGuardWhenMigration = "001_baseline.sql"
 
 // TestManifestRetiredRowsNameEmbeddedMigrations pins the one retired row:
 // only the retire manifest's registrations SELECT row names a RetiredBy

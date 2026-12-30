@@ -12,12 +12,12 @@ func TestExpectedMigrationsEmbeddedManifest(t *testing.T) {
 	t.Parallel()
 
 	entries := expectedMigrations()
-	if got, want := len(entries), 597; got != want {
+	if got, want := len(entries), 5; got != want {
 		t.Fatalf("len(expectedMigrations()) = %d, want %d", got, want)
 	}
 	for i, e := range entries {
-		if !strings.HasPrefix(e.Path, "go/internal/storage/postgres/migrations/") || !strings.HasSuffix(e.Path, ".sql") {
-			t.Fatalf("entry[%d].Path = %q, want migrations/*.sql path", i, e.Path)
+		if !strings.HasPrefix(e.Path, "go/internal/storage/postgres/migrations/") || !strings.HasSuffix(e.Path, ".sql") || strings.HasSuffix(e.Path, ".deferred.sql") {
+			t.Fatalf("entry[%d].Path = %q, want shipped migrations/*.sql path", i, e.Path)
 		}
 		if len(e.Checksum) != 64 {
 			t.Fatalf("entry[%d].Checksum len = %d, want 64", i, len(e.Checksum))

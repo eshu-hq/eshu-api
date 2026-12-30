@@ -65,7 +65,7 @@ var workflowRetireUnclaimedGrants = []Grant{
 		Kind: ObjectTable, Schema: "public", Table: "scanner_advisory_public_registrations", Privilege: PrivilegeSelect,
 		Columns:   []string{"active", "advisory_scope_id", "collector_instance_id"},
 		Trigger:   "scanner_public_advisory_completion_guard",
-		RetiredBy: "372_scanner_public_advisory_completion_guard_when.sql",
+		RetiredBy: "001_baseline.sql",
 	},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "scanner_image_target_attempts", Privilege: PrivilegeSelect,

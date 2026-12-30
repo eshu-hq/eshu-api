@@ -63,8 +63,8 @@ VALUES ($1, 'sec-scope', $2, 'reducer_security_alert_reconciliation', $1, 'test'
 	// rewrite must keep latest-observation deduplication exact, so this
 	// row collapses into sec-rec-a (count stays 3, winner stays matched)
 	// even though it is reached through the lateral per-generation probe.
-	// The sec-catalog scope above stays fact-free, exercising the empty
-	// active-generation probe.
+	// The sec-catalog scope above has scope_kind='repository' and stays
+	// fact-free, exercising the scope_kind='security_alert' narrowing exclusion.
 	fact("sec-rec-a-older-dup", "sec-scope-gen", `{"provider":"github","provider_alert_id":"1","provider_alert_number":1,"provider_state":"open","repository_id":"repo:acme/widgets","provider_repository_id":"security-alert:github:acme/widgets","package_id":"npm:lodash","cve_ids":["CVE-2026-0001"],"ghsa_ids":["GHSA-aaaa-bbbb-cccc"],"reconciliation_status":"unmatched"}`)
 	db.exec(t, `UPDATE fact_records SET observed_at = $2 WHERE fact_id = $1`, "sec-rec-a-older-dup", now.Add(-time.Hour))
 }

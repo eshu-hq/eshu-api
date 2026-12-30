@@ -40,7 +40,7 @@ func loadMigrations(fsys fs.FS) ([]migration, error) {
 	migrations := make([]migration, 0, len(entries))
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".sql") {
+		if entry.IsDir() || !strings.HasSuffix(name, ".sql") || strings.HasSuffix(name, ".deferred.sql") {
 			continue
 		}
 		parts := strings.SplitN(name, "_", 2)

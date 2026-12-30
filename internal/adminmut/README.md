@@ -87,7 +87,7 @@ read `configuration` or `last_failure_status_code`.
 The `scanner_advisory_public_registrations` row is kept until 's
 migration 372 (which scopes the completion guard trigger with a WHEN clause)
 is applied in every target environment. The row carries
-`RetiredBy: "372_scanner_public_advisory_completion_guard_when.sql"`.
+`RetiredBy: "001_baseline.sql"` (which carries squashed migration 372).
 `RetiredBy` does not change the rendered GRANT, so a host still grants the
 row. On a database whose `eshu_schema_migrations` ledger records 372, the
 live proof requires the retire to succeed without the row. A last subtest
