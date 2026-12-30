@@ -11,10 +11,12 @@ package cli
 // The nested schemas are closed (additionalProperties: false) mirroring
 // internal/answerquality Evidence, PromptResult, SurfaceResult,
 // NarrationComparison, and NarrationBaseline plus the answernarration
-// Input validator_input, because the handler strict-decodes with
-// DisallowUnknownFields and refuses unknown fields at any level with
-// 400. The validator packet's result and truth payloads stay free-form
-// because they embed an arbitrary answer envelope. Only "version" is
+// Input validator_input (including querycontract TruthEnvelope,
+// TruthFreshness, FreshnessNextCheck, TruthOmission, and
+// evidence.EvidenceCitationHandle), because the handler strict-decodes
+// with DisallowUnknownFields and refuses unknown fields at any level
+// with 400. Only packet.result, recommended_next_calls[], and
+// truth.freshness.next_check.params stay free-form. Only "version" is
 // required: the handler accepts an omitted "prompts", scores it as an
 // empty run, and answers 200.
 const Score = `
@@ -105,11 +107,80 @@ const Score = `
                                       "partial": {"type": "boolean"},
                                       "result_ref": {"type": "string"},
                                       "result": {},
-                                      "truth": {"type": "object"},
+                                      "truth": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "level": {"type": "string"},
+                                          "capability": {"type": "string"},
+                                          "profile": {"type": "string"},
+                                          "basis": {"type": "string"},
+                                          "backend": {"type": "string"},
+                                          "freshness": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "state": {"type": "string"},
+                                              "observed_at": {"type": "string"},
+                                              "detail": {"type": "string"},
+                                              "cause": {"type": "string"},
+                                              "next_check": {
+                                                "type": "object",
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "tool": {"type": "string"},
+                                                  "route": {"type": "string"},
+                                                  "reason": {"type": "string"},
+                                                  "params": {"type": "object", "additionalProperties": {"type": "string"}}
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "reason": {"type": "string"},
+                                          "truncated": {"type": "boolean"},
+                                          "omissions": {"type": "array", "items": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "section": {"type": "string"},
+                                              "detail": {"type": "string"},
+                                              "total": {"type": "integer"}
+                                            }
+                                          }}
+                                        }
+                                      },
                                       "limitations": {"type": "array", "items": {"type": "string"}},
                                       "truncated": {"type": "boolean"},
-                                      "missing_evidence": {"type": "array", "items": {"type": "object"}},
-                                      "evidence_handles": {"type": "array", "items": {"type": "object"}},
+                                      "missing_evidence": {"type": "array", "items": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "kind": {"type": "string"},
+                                          "repo_id": {"type": "string"},
+                                          "relative_path": {"type": "string"},
+                                          "entity_id": {"type": "string"},
+                                          "evidence_family": {"type": "string"},
+                                          "reason": {"type": "string"},
+                                          "start_line": {"type": "integer"},
+                                          "end_line": {"type": "integer"},
+                                          "confidence": {"type": "number"}
+                                        }
+                                      }},
+                                      "evidence_handles": {"type": "array", "items": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "kind": {"type": "string"},
+                                          "repo_id": {"type": "string"},
+                                          "relative_path": {"type": "string"},
+                                          "entity_id": {"type": "string"},
+                                          "evidence_family": {"type": "string"},
+                                          "reason": {"type": "string"},
+                                          "start_line": {"type": "integer"},
+                                          "end_line": {"type": "integer"},
+                                          "confidence": {"type": "number"}
+                                        }
+                                      }},
                                       "citation_ref": {"type": "string"},
                                       "recommended_next_calls": {"type": "array", "items": {"type": "object"}},
                                       "unsupported_reasons": {"type": "array", "items": {"type": "string"}}

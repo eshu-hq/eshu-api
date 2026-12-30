@@ -187,3 +187,105 @@ func TestHandleRelationshipsRejectsWhitespaceEntityID13598(t *testing.T) {
 		t.Fatal("graph read ran for a whitespace-only entity_id")
 	}
 }
+
+// TestHandleRelationshipsEntityIDPrecedenceOverName13598 proves that
+// when both entity_id and name are supplied on POST /api/v0/code/relationships,
+// the handler anchors strictly on entity_id and never calls name-target
+// resolution (ResolveRelationshipsNameTarget) or a name-anchored Cypher query.
+func TestHandleRelationshipsEntityIDPrecedenceOverName13598(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"unscoped", `{"entity_id":"e1","name":"Foo"}`},
+		{"repo_scoped", `{"entity_id":"e1","name":"Foo","repo_id":"repository:r_web"}`},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var (
+				runCalls         int
+				runSingleCalls   int
+				lastSingleCypher string
+				lastSingleParams map[string]any
+			)
+			contentStore := &relGrantContentStore{
+				entities: []EntityContent{
+					{EntityID: "foo-1", RepoID: "repository:r_web", RelativePath: "src/a.ts", EntityName: "Foo"},
+					{EntityID: "foo-2", RepoID: "repository:r_web", RelativePath: "src/b.ts", EntityName: "Foo"},
+				},
+			}
+			handler := &CodeHandler{
+				Profile: ProfileLocalAuthoritative,
+				Content: contentStore,
+				Neo4j: fakeGraphReader{
+					runSingle: func(_ context.Context, cypher string, params map[string]any) (map[string]any, error) {
+						runSingleCalls++
+						lastSingleCypher = cypher
+						lastSingleParams = params
+						if params["entity_id"] != "e1" {
+							return nil, nil
+						}
+						return map[string]any{
+							"id": "e1", "name": "Render", "labels": []any{"Function"},
+							"file_path": "src/render.ts", "repo_id": "repository:r_web", "repo_name": "web",
+							"language": "typescript", "start_line": int64(1), "end_line": int64(9),
+							"outgoing": []any{map[string]any{"type": "CALLS", "target_id": "e2", "target_name": "Draw"}},
+							"incoming": []any{},
+						}, nil
+					},
+					run: func(_ context.Context, _ string, _ map[string]any) ([]map[string]any, error) {
+						runCalls++
+						return nil, nil
+					},
+				},
+			}
+			mux := http.NewServeMux()
+			handler.Mount(mux)
+
+			req := httptest.NewRequest(http.MethodPost, "/api/v0/code/relationships", bytes.NewBufferString(tc.body))
+			req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+			}
+			if runCalls != 0 {
+				t.Fatalf("Neo4j.Run called %d times, want 0 (name Cypher must not run)", runCalls)
+			}
+			if runSingleCalls != 1 {
+				t.Fatalf("Neo4j.RunSingle called %d times, want 1", runSingleCalls)
+			}
+			if got := lastSingleParams["entity_id"]; got != "e1" {
+				t.Fatalf("RunSingle entity_id param = %v, want e1", got)
+			}
+			if _, hasName := lastSingleParams["name"]; hasName {
+				t.Fatalf("RunSingle params unexpectedly included name: %v", lastSingleParams)
+			}
+			if !strings.Contains(lastSingleCypher, "$entity_id") || strings.Contains(lastSingleCypher, "e.name = $name") {
+				t.Fatalf("RunSingle cypher did not anchor strictly on entity_id: %s", lastSingleCypher)
+			}
+			if contentStore.anyRepoReads != 0 || len(contentStore.repoReads) != 0 {
+				t.Fatalf("ResolveRelationshipsNameTarget unexpectedly queried content store: anyRepo=%d repoReads=%v",
+					contentStore.anyRepoReads, contentStore.repoReads)
+			}
+			var envelope struct {
+				Data map[string]any `json:"data"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+				t.Fatalf("decode envelope: %v", err)
+			}
+			if got := StringVal(envelope.Data, "entity_id"); got != "e1" {
+				t.Fatalf("response entity_id = %q, want e1; data=%v", got, envelope.Data)
+			}
+			if got := StringVal(envelope.Data, "name"); got != "Render" {
+				t.Fatalf("response name = %q, want Render; data=%v", got, envelope.Data)
+			}
+		})
+	}
+}

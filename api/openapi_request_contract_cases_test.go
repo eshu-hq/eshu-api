@@ -107,7 +107,7 @@ func contractCheckRelationships(t *testing.T, doc map[string]any, mux http.Handl
 		{"relationships unknown field", http.MethodPost, "/api/v0/code/relationships", `{"entity_id":"e1","bogus":1}`, http.StatusBadRequest},
 		{"relationships name alone", http.MethodPost, "/api/v0/code/relationships", `{"name":"Foo"}`, http.StatusNotFound},
 		{"relationships entity_id", http.MethodPost, "/api/v0/code/relationships", `{"entity_id":"e1"}`, http.StatusNotFound},
-		{"relationships entity_id precedence", http.MethodPost, "/api/v0/code/relationships", `{"entity_id":"e1","name":"Foo"}`, http.StatusNotFound},
+		{"relationships both entity_id and name accepted", http.MethodPost, "/api/v0/code/relationships", `{"entity_id":"e1","name":"Foo"}`, http.StatusNotFound},
 		{"relationships empty entity_id beside valid name", http.MethodPost, "/api/v0/code/relationships", `{"entity_id":"","name":"Foo"}`, http.StatusNotFound},
 	})
 }
@@ -129,9 +129,16 @@ func contractCheckPHPConfig(t *testing.T, doc map[string]any, mux http.Handler) 
 	if modes := contractStringList(contractProp(t, schema, "mode")["enum"]); !contractSameStrings(modes, []string{"mod_php", "php-fpm"}) {
 		t.Errorf("php-config mode enum = %v", modes)
 	}
+	// OpenAPI keeps minimum: 1 to satisfy openapi/conformance/facets_test.go,
+	// while the handler keeps explicit limit: 0 defaulting to 50 for the live
+	// differential corpus (cmd/eshu-api/content_corpus_php_config_test.go:70)
+	// and rejects -1 and 201 with 400.
 	limitProp := contractProp(t, schema, "limit")
 	if contractNum(t, limitProp, "minimum") != 1 {
 		t.Errorf("php-config limit = %v, want minimum 1", limitProp)
+	}
+	if desc, _ := limitProp["description"].(string); !strings.Contains(desc, "defaults to 50") {
+		t.Errorf("php-config limit description = %q, want legacy limit:0 default note", desc)
 	}
 	contractRunCases(t, mux, []contractCase{
 		{"php-config empty object", http.MethodPost, "/api/v0/content/php-config/search", `{}`, http.StatusBadRequest},
@@ -139,10 +146,18 @@ func contractCheckPHPConfig(t *testing.T, doc map[string]any, mux http.Handler) 
 		{"php-config both selectors", http.MethodPost, "/api/v0/content/php-config/search", `{"directive":"memory_limit","mode":"php-fpm"}`, http.StatusBadRequest},
 		{"php-config empty directive with mode", http.MethodPost, "/api/v0/content/php-config/search", `{"directive":"","mode":"php-fpm"}`, http.StatusBadRequest},
 		{"php-config directive with empty mode", http.MethodPost, "/api/v0/content/php-config/search", `{"directive":"memory_limit","mode":""}`, http.StatusBadRequest},
+		{"php-config null directive with mode", http.MethodPost, "/api/v0/content/php-config/search", `{"directive":null,"mode":"php-fpm"}`, http.StatusBadRequest},
+		{"php-config directive with null mode", http.MethodPost, "/api/v0/content/php-config/search", `{"directive":"memory_limit","mode":null}`, http.StatusBadRequest},
+		{"php-config null directive alone", http.MethodPost, "/api/v0/content/php-config/search", `{"directive":null}`, http.StatusBadRequest},
+		{"php-config null mode alone", http.MethodPost, "/api/v0/content/php-config/search", `{"mode":null}`, http.StatusBadRequest},
 		{"php-config empty mode", http.MethodPost, "/api/v0/content/php-config/search", `{"mode":""}`, http.StatusBadRequest},
 		{"php-config invalid mode", http.MethodPost, "/api/v0/content/php-config/search", `{"mode":"invalid"}`, http.StatusBadRequest},
 		{"php-config negative limit", http.MethodPost, "/api/v0/content/php-config/search", `{"mode":"php-fpm","limit":-1}`, http.StatusBadRequest},
 		{"php-config over max limit", http.MethodPost, "/api/v0/content/php-config/search", `{"mode":"php-fpm","limit":201}`, http.StatusBadRequest},
+		// Explicit limit: 0 is accepted by the handler and defaults to 50
+		// (cmd/eshu-api/content_corpus_php_config_test.go:70), while OpenAPI
+		// keeps minimum: 1 for openapi/conformance/facets_test.go.
+		{"php-config zero limit defaults to 50", http.MethodPost, "/api/v0/content/php-config/search", `{"mode":"php-fpm","limit":0}`, http.StatusNotImplemented},
 		{"php-config directive only", http.MethodPost, "/api/v0/content/php-config/search", `{"directive":"memory_limit"}`, http.StatusNotImplemented},
 		{"php-config mode only", http.MethodPost, "/api/v0/content/php-config/search", `{"mode":"php-fpm"}`, http.StatusNotImplemented},
 	})
@@ -195,22 +210,36 @@ func contractCheckScore(t *testing.T, doc map[string]any, mux http.Handler) {
 	if len(versions) > 0 {
 		validVersion = versions[0]
 	}
+	wrapValidator := func(inner string) string {
+		return fmt.Sprintf(`{"version":%q,"prompts":[{"id":"p1","results":[{"surface":"api","narration":{"status":"accepted","fallback":{},"validator_input":%s}}]}]}`, validVersion, inner)
+	}
 	contractRunCases(t, mux, []contractCase{
 		{"score valid", http.MethodPost, "/api/v0/answer-quality/score", fmt.Sprintf(`{"version":%q,"prompts":[]}`, validVersion), http.StatusOK},
 		{"score prompts omitted", http.MethodPost, "/api/v0/answer-quality/score", fmt.Sprintf(`{"version":%q}`, validVersion), http.StatusOK},
+		{"score full nested valid", http.MethodPost, "/api/v0/answer-quality/score", wrapValidator(`{"packet":{"truth_class":"deterministic","supported":true,"result":{"any_key":1},"truth":{"level":"exact","freshness":{"state":"stale","cause":"reducer_backlog","next_check":{"tool":"get_index_status","params":{"scope":"s1"}}},"omissions":[{"section":"edges","detail":"handles","total":2}]},"missing_evidence":[{"kind":"file","repo_id":"r1","relative_path":"a.go","start_line":1,"end_line":2,"confidence":0.9}],"evidence_handles":[{"kind":"entity","entity_id":"e1","evidence_family":"graph","reason":"direct"}],"recommended_next_calls":[{"tool":"get_index_status","extra":"ok"}]},"response":{"truth_class":"deterministic","supported":true,"sentences":[{"text":"ok","kind":"factual","provenance":[{"kind":"citation","id":"c1"}]}]}}`), http.StatusOK},
 		{"score wrong version", http.MethodPost, "/api/v0/answer-quality/score", `{"version":"v9","prompts":[]}`, http.StatusBadRequest},
 		{"score unknown field", http.MethodPost, "/api/v0/answer-quality/score", fmt.Sprintf(`{"version":%q,"prompts":[],"bogus":1}`, validVersion), http.StatusBadRequest},
 		{"score nested prompt unknown field", http.MethodPost, "/api/v0/answer-quality/score", fmt.Sprintf(`{"version":%q,"prompts":[{"id":"p1","bogus":1}]}`, validVersion), http.StatusBadRequest},
 		{"score nested result unknown field", http.MethodPost, "/api/v0/answer-quality/score", fmt.Sprintf(`{"version":%q,"prompts":[{"id":"p1","results":[{"surface":"api","bogus":1}]}]}`, validVersion), http.StatusBadRequest},
 		{"score nested narration unknown field", http.MethodPost, "/api/v0/answer-quality/score", fmt.Sprintf(`{"version":%q,"prompts":[{"id":"p1","results":[{"surface":"api","narration":{"status":"accepted","fallback":{},"bogus":1}}]}]}`, validVersion), http.StatusBadRequest},
 		{"score nested fallback unknown field", http.MethodPost, "/api/v0/answer-quality/score", fmt.Sprintf(`{"version":%q,"prompts":[{"id":"p1","results":[{"surface":"api","narration":{"status":"accepted","fallback":{"bogus":1}}}]}]}`, validVersion), http.StatusBadRequest},
-		{"score nested validator_input unknown field", http.MethodPost, "/api/v0/answer-quality/score", fmt.Sprintf(`{"version":%q,"prompts":[{"id":"p1","results":[{"surface":"api","narration":{"status":"accepted","fallback":{},"validator_input":{"bogus":1}}}]}]}`, validVersion), http.StatusBadRequest},
+		{"score nested validator_input unknown field", http.MethodPost, "/api/v0/answer-quality/score", wrapValidator(`{"bogus":1}`), http.StatusBadRequest},
+		{"score nested packet unknown field", http.MethodPost, "/api/v0/answer-quality/score", wrapValidator(`{"packet":{"bogus":1}}`), http.StatusBadRequest},
+		{"score nested truth unknown field", http.MethodPost, "/api/v0/answer-quality/score", wrapValidator(`{"packet":{"truth":{"bogus":1}}}`), http.StatusBadRequest},
+		{"score nested truth freshness unknown field", http.MethodPost, "/api/v0/answer-quality/score", wrapValidator(`{"packet":{"truth":{"freshness":{"bogus":1}}}}`), http.StatusBadRequest},
+		{"score nested truth next_check unknown field", http.MethodPost, "/api/v0/answer-quality/score", wrapValidator(`{"packet":{"truth":{"freshness":{"next_check":{"bogus":1}}}}}`), http.StatusBadRequest},
+		{"score nested truth omissions unknown field", http.MethodPost, "/api/v0/answer-quality/score", wrapValidator(`{"packet":{"truth":{"omissions":[{"bogus":1}]}}}`), http.StatusBadRequest},
+		{"score nested missing_evidence unknown field", http.MethodPost, "/api/v0/answer-quality/score", wrapValidator(`{"packet":{"missing_evidence":[{"bogus":1}]}}`), http.StatusBadRequest},
+		{"score nested evidence_handles unknown field", http.MethodPost, "/api/v0/answer-quality/score", wrapValidator(`{"packet":{"evidence_handles":[{"bogus":1}]}}`), http.StatusBadRequest},
+		{"score nested sentences unknown field", http.MethodPost, "/api/v0/answer-quality/score", wrapValidator(`{"response":{"sentences":[{"bogus":1}]}}`), http.StatusBadRequest},
+		{"score nested provenance unknown field", http.MethodPost, "/api/v0/answer-quality/score", wrapValidator(`{"response":{"sentences":[{"provenance":[{"bogus":1}]}]}}`), http.StatusBadRequest},
 	})
 }
 
 // contractAssertScoreNestedClosed pins the closed nested item schemas
 // matching internal/answerquality Evidence/PromptResult/SurfaceResult/
-// NarrationComparison/NarrationBaseline and the answernarration Input.
+// NarrationComparison/NarrationBaseline and the answernarration Input
+// (including querycontract TruthEnvelope and evidence handles).
 func contractAssertScoreNestedClosed(t *testing.T, schema map[string]any) {
 	t.Helper()
 	prompt := contractItems(t, contractProp(t, schema, "prompts"), "score prompts")
@@ -229,8 +258,37 @@ func contractAssertScoreNestedClosed(t *testing.T, schema map[string]any) {
 	validator := contractProp(t, narration, "validator_input")
 	contractAssertClosed(t, "score narration.validator_input", validator,
 		"packet", "response", "citation_ids", "max_sentences", "max_sentence_bytes", "max_refs_per_sentence")
-	contractAssertClosed(t, "score validator_input.packet", contractProp(t, validator, "packet"),
-		"truth_class", "supported", "partial")
-	contractAssertClosed(t, "score validator_input.response", contractProp(t, validator, "response"),
-		"truth_class", "supported", "sentences")
+	packet := contractProp(t, validator, "packet")
+	contractAssertClosed(t, "score validator_input.packet", packet,
+		"truth_class", "supported", "partial", "truth", "missing_evidence", "evidence_handles")
+	truth := contractProp(t, packet, "truth")
+	contractAssertClosed(t, "score validator_input.packet.truth", truth,
+		"level", "capability", "profile", "basis", "backend", "freshness", "reason", "truncated", "omissions")
+	freshness := contractProp(t, truth, "freshness")
+	contractAssertClosed(t, "score truth.freshness", freshness,
+		"state", "observed_at", "detail", "cause", "next_check")
+	nextCheck := contractProp(t, freshness, "next_check")
+	contractAssertClosed(t, "score truth.freshness.next_check", nextCheck,
+		"tool", "route", "reason", "params")
+	contractAssertClosed(t, "score truth.omissions[]",
+		contractItems(t, contractProp(t, truth, "omissions"), "score truth.omissions"),
+		"section", "detail", "total")
+	handleProps := []string{
+		"kind", "repo_id", "relative_path", "entity_id",
+		"evidence_family", "reason", "start_line", "end_line", "confidence",
+	}
+	contractAssertClosed(t, "score packet.missing_evidence[]",
+		contractItems(t, contractProp(t, packet, "missing_evidence"), "score packet.missing_evidence"),
+		handleProps...)
+	contractAssertClosed(t, "score packet.evidence_handles[]",
+		contractItems(t, contractProp(t, packet, "evidence_handles"), "score packet.evidence_handles"),
+		handleProps...)
+	response := contractProp(t, validator, "response")
+	contractAssertClosed(t, "score validator_input.response", response,
+		"truth_class", "supported", "partial", "sentences")
+	sentence := contractItems(t, contractProp(t, response, "sentences"), "score response.sentences")
+	contractAssertClosed(t, "score response.sentences[]", sentence, "text", "kind", "provenance")
+	contractAssertClosed(t, "score response.sentences[].provenance[]",
+		contractItems(t, contractProp(t, sentence, "provenance"), "score sentences.provenance"),
+		"kind", "id")
 }

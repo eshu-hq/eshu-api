@@ -304,7 +304,7 @@ const ContentSearch = `
             "directive": {"type": "string", "minLength": 1, "maxLength": 128},
             "mode": {"type": "string", "enum": ["mod_php", "php-fpm"]},
             "repo_id": {"type": "string"},
-            "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50, "description": "Page size (1..200; omitted or explicit 0 defaults to 50 for legacy corpus compatibility)."},
             "cursor": {"type": "string", "description": "Opaque next_cursor from a preceding page of the same filter"}
           }
         }}}},

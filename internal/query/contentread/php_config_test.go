@@ -343,6 +343,12 @@ func TestPHPConfigSearchPresenceOneOf13598(t *testing.T) {
 	}{
 		{"empty directive with mode", `{"directive":"","mode":"php-fpm"}`, "exactly one of directive or mode"},
 		{"directive with empty mode", `{"directive":"memory_limit","mode":""}`, "exactly one of directive or mode"},
+		{"null directive with mode", `{"directive":null,"mode":"php-fpm"}`, "not null"},
+		{"directive with null mode", `{"directive":"memory_limit","mode":null}`, "not null"},
+		{"null directive alone", `{"directive":null}`, "not null"},
+		{"null mode alone", `{"mode":null}`, "not null"},
+		{"null directive and null mode", `{"directive":null,"mode":null}`, "not null"},
+		{"non-string directive", `{"directive":123}`, "invalid JSON"},
 		{"empty mode alone", `{"mode":""}`, "mode must not be empty"},
 		{"empty directive alone", `{"directive":""}`, "directive must not be empty"},
 		{"whitespace directive alone", `{"directive":"   "}`, "directive must not be empty"},
