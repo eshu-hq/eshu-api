@@ -182,8 +182,8 @@ security_alert_current AS (
           COALESCE(NULLIF(fact.provider_alert_id, ''), NULLIF(fact.provider_alert_number, ''), 'unknown'),
           COALESCE(NULLIF(fact.provider_repository_id, ''), NULLIF(fact.payload_scope_id, ''), NULLIF(fact.repository_id, ''), 'unknown'),
           COALESCE(NULLIF(fact.package_id, ''), 'unknown'),
-          COALESCE(NULLIF(fact.cve_ids, 'null'::jsonb), '[]'::jsonb),
-          COALESCE(NULLIF(fact.ghsa_ids, 'null'::jsonb), '[]'::jsonb)
+          COALESCE(fact.cve_ids, '{}'::text[]),
+          COALESCE(fact.ghsa_ids, '{}'::text[])
         ORDER BY
           fact.observed_at DESC,
           fact.ingested_at DESC,
@@ -204,19 +204,27 @@ security_alert_current AS (
         fact.fact_id,
         fact.observed_at,
         fact.ingested_at,
-        fact.payload->>'provider' AS provider,
-        fact.payload->>'provider_alert_id' AS provider_alert_id,
-        fact.payload->>'provider_alert_number' AS provider_alert_number,
-        fact.payload->>'provider_repository_id' AS provider_repository_id,
-        fact.payload->>'scope_id' AS payload_scope_id,
-        fact.payload->>'repository_id' AS repository_id,
-        fact.payload->>'package_id' AS package_id,
-        fact.payload->>'provider_state' AS provider_state,
-        fact.payload->>'reconciliation_status' AS reconciliation_status,
-        fact.payload->>'source_freshness' AS source_freshness,
-        fact.payload->>'collection_coverage_state' AS collection_coverage_state,
-        fact.payload->'cve_ids' AS cve_ids,
-        fact.payload->'ghsa_ids' AS ghsa_ids
+        COALESCE(fact.payload->>'provider', '') AS provider,
+        COALESCE(fact.payload->>'provider_alert_id', '') AS provider_alert_id,
+        COALESCE(fact.payload->>'provider_alert_number', '') AS provider_alert_number,
+        COALESCE(fact.payload->>'provider_repository_id', '') AS provider_repository_id,
+        COALESCE(fact.payload->>'scope_id', '') AS payload_scope_id,
+        COALESCE(fact.payload->>'repository_id', '') AS repository_id,
+        COALESCE(fact.payload->>'package_id', '') AS package_id,
+        COALESCE(fact.payload->>'provider_state', '') AS provider_state,
+        COALESCE(fact.payload->>'reconciliation_status', '') AS reconciliation_status,
+        COALESCE(fact.payload->>'source_freshness', '') AS source_freshness,
+        COALESCE(fact.payload->>'collection_coverage_state', '') AS collection_coverage_state,
+        CASE
+          WHEN jsonb_typeof(fact.payload->'cve_ids') = 'array'
+            THEN ARRAY(SELECT jsonb_array_elements_text(fact.payload->'cve_ids'))
+          ELSE '{}'::text[]
+        END AS cve_ids,
+        CASE
+          WHEN jsonb_typeof(fact.payload->'ghsa_ids') = 'array'
+            THEN ARRAY(SELECT jsonb_array_elements_text(fact.payload->'ghsa_ids'))
+          ELSE '{}'::text[]
+        END AS ghsa_ids
     FROM fact_records AS fact
     WHERE fact.scope_id = active.scope_id
       AND fact.generation_id = active.generation_id

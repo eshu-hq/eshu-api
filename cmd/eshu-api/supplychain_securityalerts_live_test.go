@@ -36,15 +36,15 @@ const secAlertsBase = "/api/v0/supply-chain/security-alerts/reconciliations"
 func seedSecurityAlertsLive(t *testing.T, db *retireLiveDB) {
 	t.Helper()
 	now := time.Now().UTC()
-	scope := func(id, payload string) {
+	scope := func(id, scopeKind, payload string) {
 		db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload)
-VALUES ($1, 'repository', 'test', $1, 'test', 'p', $2, $2, 'active', $3::jsonb)`, id, now, payload)
+VALUES ($1, $2, 'test', $1, 'test', 'p', $3, $3, 'active', $4::jsonb)`, id, scopeKind, now, payload)
 		db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 VALUES ($1, $2, 'scheduled', $3, $3, 'active')`, id+"-gen", id, now)
 		db.exec(t, `UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, id, id+"-gen")
 	}
-	scope("sec-scope", `{}`)
-	scope("sec-catalog", `{"repo_id":"repo:acme/widgets","name":"widgets"}`)
+	scope("sec-scope", "security_alert", `{}`)
+	scope("sec-catalog", "repository", `{"repo_id":"repo:acme/widgets","name":"widgets"}`)
 	// A superseded generation on the same scope: facts under it
 	// must stay invisible behind the active-generation join.
 	db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)

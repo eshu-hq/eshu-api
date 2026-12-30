@@ -8,7 +8,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
+	"sync"
 
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
@@ -110,7 +112,8 @@ func (s PostgresAggregateStore) CountSecurityAlertReconciliations(
 	}
 
 	rows, err := s.queryer().QueryContext(ctx, aggregateRollupQuery, args...)
-	if err != nil && isUndefinedTableError(err) {
+	if err != nil && isMissingReadModelTableError(err) {
+		logReadModelFallbackOnce(ctx, "count", err)
 		rows, err = s.queryer().QueryContext(ctx, aggregateFallbackRollupQuery, args...)
 	}
 	if err != nil {
@@ -226,7 +229,8 @@ func (s PostgresAggregateStore) SecurityAlertReconciliationInventory(
 		offset,
 	}
 	rows, err := s.queryer().QueryContext(ctx, q, args...)
-	if err != nil && isUndefinedTableError(err) {
+	if err != nil && isMissingReadModelTableError(err) {
+		logReadModelFallbackOnce(ctx, "inventory", err)
 		fallbackQ := fmt.Sprintf(inventoryFallbackQueryTemplate, groupExpr)
 		rows, err = s.queryer().QueryContext(ctx, fallbackQ, args...)
 	}
@@ -279,7 +283,25 @@ func inventoryGroupExpression(
 	}
 }
 
-func isUndefinedTableError(err error) bool {
+var readModelFallbackLogOnce sync.Once
+
+func logReadModelFallbackOnce(ctx context.Context, op string, err error) {
+	readModelFallbackLogOnce.Do(func() {
+		slog.WarnContext(
+			ctx,
+			"security_alert_reconciliations_current table unavailable; falling back to fact_records",
+			slog.String("operation", op),
+			slog.String("fallback_reason", "missing_read_model_table_42p01"),
+			slog.String("error", err.Error()),
+		)
+	})
+}
+
+func isMissingReadModelTableError(err error) bool {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "42P01"
+	if !errors.As(err, &pgErr) || pgErr.Code != "42P01" {
+		return false
+	}
+	return strings.EqualFold(pgErr.TableName, "security_alert_reconciliations_current") ||
+		strings.Contains(strings.ToLower(pgErr.Message), "security_alert_reconciliations_current")
 }

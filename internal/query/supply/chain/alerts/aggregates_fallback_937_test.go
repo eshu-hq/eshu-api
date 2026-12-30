@@ -138,4 +138,18 @@ func TestPostgresAggregateStoreFallsBackOnUndefinedReadModelTable937(t *testing.
 			t.Fatalf("query count = %d, want 1 (no fallback on non-42P01 error)", len(q.queries))
 		}
 	})
+
+	t.Run("42P01 on unrelated table does not fallback", func(t *testing.T) {
+		t.Parallel()
+		unrelated := &pgconn.PgError{Code: "42P01", Message: `relation "fact_records" does not exist`}
+		q := &fallbackAlertQueryer{err: unrelated}
+		store := PostgresAggregateStore{reader: q}
+		_, err := store.CountSecurityAlertReconciliations(context.Background(), supplychain.SecurityAlertReconciliationAggregateFilter{})
+		if !errors.Is(err, unrelated) {
+			t.Fatalf("err = %v, want wrapped %v", err, unrelated)
+		}
+		if len(q.queries) != 1 {
+			t.Fatalf("query count = %d, want 1 (no fallback on unrelated 42P01)", len(q.queries))
+		}
+	})
 }
