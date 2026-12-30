@@ -112,28 +112,43 @@ func TestCloudResourceSummaryPostgresExplainsActiveGenerationDenominator(t *test
 		t.Fatalf("truth.omissions = %+v, want empty (TruthOmission is reserved for withheld sections)", env.Truth.Omissions)
 	}
 
-	// Empty-grant short-circuit must not claim the owner ledger was queried.
-	store.called = false
-	scopedReq := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources/summary?provider=aws&group_by=management_origin", nil)
-	scopedReq.Header.Set("Accept", querycontract.EnvelopeMIMEType)
-	scopedReq = scopedReq.WithContext(auth.ContextWithAuthContext(scopedReq.Context(), auth.AuthContext{Mode: auth.AuthModeScoped}))
-	sw := httptest.NewRecorder()
-	mux.ServeHTTP(sw, scopedReq)
-	if sw.Code != http.StatusOK {
-		t.Fatalf("empty-grant status = %d, want 200; body = %s", sw.Code, sw.Body.String())
-	}
-	if store.called {
-		t.Fatal("empty-grant request must not query SummarizeCloudResources")
-	}
-	var scopedEnv struct {
-		Truth struct {
-			Reason string `json:"reason"`
-		} `json:"truth"`
-	}
-	if err := json.Unmarshal(sw.Body.Bytes(), &scopedEnv); err != nil {
-		t.Fatalf("json.Unmarshal scoped: %v", err)
-	}
-	if scopedEnv.Truth.Reason != cloudResourceSummaryEmptyGrantReason {
-		t.Fatalf("empty-grant truth.reason = %q, want %q", scopedEnv.Truth.Reason, cloudResourceSummaryEmptyGrantReason)
+	// Empty-grant and disallowed owning_repo_id short-circuits must not claim
+	// the owner ledger was queried.
+	for name, tc := range map[string]struct {
+		target string
+		auth   auth.AuthContext
+	}{
+		"empty_grant": {
+			target: "/api/v0/cloud/resources/summary?provider=aws&group_by=management_origin",
+			auth:   auth.AuthContext{Mode: auth.AuthModeScoped},
+		},
+		"disallowed_owning_repo": {
+			target: "/api/v0/cloud/resources/summary?provider=aws&group_by=management_origin&owning_repo_id=repo-b",
+			auth:   auth.AuthContext{Mode: auth.AuthModeScoped, AllowedRepositoryIDs: []string{"repo-a"}},
+		},
+	} {
+		store.called = false
+		scopedReq := httptest.NewRequest(http.MethodGet, tc.target, nil)
+		scopedReq.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		scopedReq = scopedReq.WithContext(auth.ContextWithAuthContext(scopedReq.Context(), tc.auth))
+		sw := httptest.NewRecorder()
+		mux.ServeHTTP(sw, scopedReq)
+		if sw.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, want 200; body = %s", name, sw.Code, sw.Body.String())
+		}
+		if store.called {
+			t.Fatalf("%s request must not query SummarizeCloudResources", name)
+		}
+		var scopedEnv struct {
+			Truth struct {
+				Reason string `json:"reason"`
+			} `json:"truth"`
+		}
+		if err := json.Unmarshal(sw.Body.Bytes(), &scopedEnv); err != nil {
+			t.Fatalf("%s json.Unmarshal: %v", name, err)
+		}
+		if scopedEnv.Truth.Reason != cloudResourceSummaryEmptyGrantReason {
+			t.Fatalf("%s truth.reason = %q, want %q", name, scopedEnv.Truth.Reason, cloudResourceSummaryEmptyGrantReason)
+		}
 	}
 }
