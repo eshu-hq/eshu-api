@@ -4,6 +4,7 @@
 package openapi
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -148,5 +149,39 @@ func TestSpec_D7DocumentsIdempotencyKey(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestSpec_D7ReindexRequiresExplicitScope pins the #13594 contract on the
+// served reindex entry: scope is required, carries no default, and the
+// description never calls workspace the default, matching
+// decodeReindexRequest's "scope is required" refusal.
+func TestSpec_D7ReindexRequiresExplicitScope(t *testing.T) {
+	t.Parallel()
+
+	served := decodePaths(t, Spec())
+	item, _ := served["/api/v0/admin/reindex"].(map[string]any)
+	op, _ := item["post"].(map[string]any)
+	if desc, _ := op["description"].(string); strings.Contains(desc, "scope workspace (the default)") {
+		t.Errorf("reindex description still calls workspace the default")
+	}
+	body, _ := op["requestBody"].(map[string]any)
+	content, _ := body["content"].(map[string]any)
+	media, _ := content["application/json"].(map[string]any)
+	schema, _ := media["schema"].(map[string]any)
+	required, _ := schema["required"].([]any)
+	found := false
+	for _, name := range required {
+		if name == "scope" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("reindex request schema required = %v, want it to contain scope", required)
+	}
+	props, _ := schema["properties"].(map[string]any)
+	scope, _ := props["scope"].(map[string]any)
+	if _, hasDefault := scope["default"]; hasDefault {
+		t.Errorf("reindex scope property still carries a default: %v", scope)
 	}
 }

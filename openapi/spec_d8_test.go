@@ -156,3 +156,19 @@ func TestSpec_D8FamilySectionMatchesFragment(t *testing.T) {
 		}
 	}
 }
+
+// TestSpec_D8DisableNotFoundUsesSharedResponse pins the disable route's
+// 404 to the shared NotFound response (eshu-hq/eshu#13594), matching the
+// sibling auth routes instead of an inline description-only response.
+func TestSpec_D8DisableNotFoundUsesSharedResponse(t *testing.T) {
+	t.Parallel()
+
+	served := decodePaths(t, Spec())
+	item, _ := served["/api/v0/auth/local/users/{user_id}/disable"].(map[string]any)
+	op, _ := item["post"].(map[string]any)
+	responses, _ := op["responses"].(map[string]any)
+	notFound, _ := responses["404"].(map[string]any)
+	if got := notFound["$ref"]; got != "#/components/responses/NotFound" {
+		t.Errorf("disable 404 = %v, want $ref to the shared NotFound response", notFound)
+	}
+}

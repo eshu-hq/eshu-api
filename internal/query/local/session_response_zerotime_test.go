@@ -37,6 +37,9 @@ func TestLoginUnauthenticatedOmitsZeroTimeFields(t *testing.T) {
 		if strings.Contains(rec.Body.String(), zeroTimeText) {
 			t.Fatalf("401 body contains a zero timestamp: %s", rec.Body.String())
 		}
+		if strings.Contains(rec.Body.String(), `"auth"`) {
+			t.Fatalf("401 body contains a zero auth object: %s", rec.Body.String())
+		}
 	})
 
 	t.Run("locked login keeps a real locked_until only", func(t *testing.T) {
@@ -60,6 +63,9 @@ func TestLoginUnauthenticatedOmitsZeroTimeFields(t *testing.T) {
 		if strings.Contains(rec.Body.String(), zeroTimeText) {
 			t.Fatalf("locked body contains a zero timestamp: %s", rec.Body.String())
 		}
+		if strings.Contains(rec.Body.String(), `"auth"`) {
+			t.Fatalf("locked body contains a zero auth object: %s", rec.Body.String())
+		}
 	})
 
 	t.Run("invalid password rotation 401 has no zero times", func(t *testing.T) {
@@ -78,6 +84,53 @@ func TestLoginUnauthenticatedOmitsZeroTimeFields(t *testing.T) {
 		}
 		if strings.Contains(rec.Body.String(), zeroTimeText) {
 			t.Fatalf("401 rotation body contains a zero timestamp: %s", rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), `"auth"`) {
+			t.Fatalf("401 rotation body contains a zero auth object: %s", rec.Body.String())
+		}
+	})
+
+	t.Run("mfa required 202 has no zero times or zero auth", func(t *testing.T) {
+		t.Parallel()
+		store := &fakeStore{authResult: IdentityAuthenticationResult{Status: IdentityAuthMFARequired}}
+		handler := &IdentityHandler{Store: store}
+		mux := http.NewServeMux()
+		handler.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/auth/local/login", bytes.NewBufferString(`{}`))
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusAccepted, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), zeroTimeText) {
+			t.Fatalf("202 body contains a zero timestamp: %s", rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), `"auth"`) {
+			t.Fatalf("202 body contains a zero auth object: %s", rec.Body.String())
+		}
+	})
+
+	t.Run("disabled login 403 has no zero times or zero auth", func(t *testing.T) {
+		t.Parallel()
+		store := &fakeStore{authResult: IdentityAuthenticationResult{Status: IdentityAuthDisabled}}
+		handler := &IdentityHandler{Store: store}
+		mux := http.NewServeMux()
+		handler.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/auth/local/login", bytes.NewBufferString(`{}`))
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusForbidden, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), zeroTimeText) {
+			t.Fatalf("403 body contains a zero timestamp: %s", rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), `"auth"`) {
+			t.Fatalf("403 body contains a zero auth object: %s", rec.Body.String())
 		}
 	})
 }

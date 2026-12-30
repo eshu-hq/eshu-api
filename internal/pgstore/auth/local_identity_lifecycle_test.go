@@ -5,6 +5,8 @@ package authstore
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -132,6 +134,33 @@ func TestDisableLocalIdentityUserRevokesCredentialsAndBrowserSessions(t *testing
 		if !fakeExecsContainQuery(db.execs, want) {
 			t.Fatalf("disable execs missing %q: %#v", want, db.execs)
 		}
+	}
+}
+
+// TestDisableLocalIdentityUserNotFoundSkipsRevokes proves a user_id that
+// matches no identity_users row answers ErrLocalIdentityUserNotFound,
+// rolls back, and never runs the revoke statements (eshu-hq/eshu#13594).
+func TestDisableLocalIdentityUserNotFoundSkipsRevokes(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 22, 13, 15, 0, 0, time.UTC)
+	db := &fakeBeginnerExecQueryer{fakeExecQueryer: fakeExecQueryer{
+		execResults: []sql.Result{fakeRowsAffected{n: 0}},
+	}}
+	store := NewIdentitySubjectStore(db)
+
+	err := store.DisableLocalIdentityUser(context.Background(), LocalIdentityDisableUser{
+		UserID:     "user_missing",
+		DisabledAt: now,
+	})
+	if !errors.Is(err, ErrLocalIdentityUserNotFound) {
+		t.Fatalf("DisableLocalIdentityUser() error = %v, want ErrLocalIdentityUserNotFound", err)
+	}
+	if !db.rolledBack || db.committed {
+		t.Fatalf("transaction rolledBack=%t committed=%t, want rollback only", db.rolledBack, db.committed)
+	}
+	if len(db.execs) != 1 {
+		t.Fatalf("exec count = %d, want 1 (revoke queries skipped): %#v", len(db.execs), db.execs)
 	}
 }
 

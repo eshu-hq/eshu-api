@@ -216,12 +216,13 @@ type IdentityBreakGlassAttempt struct {
 }
 
 // IdentitySessionResponse is returned after successful local login. Its
-// timestamps use omitzero: omitempty never omits a zero time.Time struct,
-// so unauthenticated responses would leak 0001-01-01T00:00:00Z fields
+// timestamps and auth use omitzero: omitempty never omits a zero struct,
+// so unauthenticated responses would leak 0001-01-01T00:00:00Z fields and
+// a zero auth object whose mode violates the BrowserSessionAuth enum
 // (eshu-hq/eshu#13594).
 type IdentitySessionResponse struct {
 	Status            string                             `json:"status"`
-	Auth              session.BrowserSessionAuthResponse `json:"auth,omitempty"`
+	Auth              session.BrowserSessionAuthResponse `json:"auth,omitzero"`
 	CSRFToken         string                             `json:"csrf_token,omitempty"`
 	IdleExpiresAt     time.Time                          `json:"idle_expires_at,omitzero"`
 	AbsoluteExpiresAt time.Time                          `json:"absolute_expires_at,omitzero"`
