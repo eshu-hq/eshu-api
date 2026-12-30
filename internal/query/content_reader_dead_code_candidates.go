@@ -50,27 +50,37 @@ func (cr *ContentReader) DeadCodeCandidateRows(
 	)
 	defer span.End()
 
-	// #5167: a corpus-wide scan (repoID == "") carries the caller's granted
-	// repository ids into the WHERE, so LIMIT/OFFSET pages the granted set.
-	args := []any{repoID, entityType, language}
-	grant := ""
+	// #5167 / #930: build WHERE predicates dynamically without ($N = '' OR ...)
+	// guards so PostgreSQL generic plans stay anchored on selective repo_id /
+	// entity_type indexes instead of falling back to full table scans, while
+	// still binding the caller's granted repository ids ahead of LIMIT/OFFSET.
+	clauses := make([]string, 0, 4)
+	args := make([]any, 0, 6)
+	if repoID != "" {
+		args = append(args, repoID)
+		clauses = append(clauses, fmt.Sprintf("repo_id = $%d", len(args)))
+	}
+	args = append(args, entityType)
+	clauses = append(clauses, fmt.Sprintf("entity_type = $%d", len(args)))
+	if language != "" {
+		args = append(args, language)
+		clauses = append(clauses, fmt.Sprintf("lower(coalesce(language, '')) = $%d", len(args)))
+	}
 	if len(query.AllowedRepositoryIDs) > 0 {
 		args = append(args, array.Of(query.AllowedRepositoryIDs))
-		grant = fmt.Sprintf("\n\t\t  AND repo_id = ANY($%d)", len(args))
+		clauses = append(clauses, fmt.Sprintf("repo_id = ANY($%d)", len(args)))
 	}
 	args = append(args, limit, offset)
-	// #nosec G201 -- interpolates only integer argument indices and the fixed
-	// grant clause above; no caller-supplied text is concatenated into the SQL.
+	// #nosec G201 -- interpolates only fixed column predicate fragments and
+	// integer placeholder indices; no caller-supplied text is concatenated.
 	statement := fmt.Sprintf(`
 		SELECT entity_id, entity_name, entity_type, repo_id, relative_path,
 		       coalesce(language, ''), start_line, end_line, metadata
 		FROM content_entities
-		WHERE ($1 = '' OR repo_id = $1)
-		  AND entity_type = $2
-		  AND ($3 = '' OR lower(coalesce(language, '')) = $3)%s
+		WHERE %s
 		ORDER BY repo_id, relative_path, entity_name, entity_id
 		LIMIT $%d OFFSET $%d
-	`, grant, len(args)-1, len(args))
+	`, strings.Join(clauses, "\n\t\t  AND "), len(args)-1, len(args))
 	rows, err := cr.db.QueryContext(ctx, statement, args...)
 	if err != nil {
 		span.RecordError(err)

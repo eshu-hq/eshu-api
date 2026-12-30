@@ -5,7 +5,9 @@ package query
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"sort"
 
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
@@ -150,21 +152,27 @@ func scanEntityContentRows(rows db.Rows, span trace.Span, errContext string) ([]
 var _ repository.RepositoryEntityTypePresenceStore = (*ContentReader)(nil)
 
 // RepositoryEntityTypePresence returns, for each of repoIDs, the subset of
-// entityTypes it holds at least one content entity of. It is one grouped
-// statement over the repository list page (at most the list page limit of
-// ids), so its output is bounded by len(repoIDs) x len(entityTypes) rows.
+// entityTypes it holds at least one content entity of. It reads the precomputed
+// repository_content_coverage_summaries rollup first (one primary-key lookup
+// for the whole page, #930) and falls back to content_entities only for
+// repositories missing a summary row or when the summary table does not exist.
 // Empty input returns an empty map without a query.
-//
-// It runs with pgx.QueryExecModeCacheDescribe so PostgreSQL plans it with the
-// bound arrays on every call. With the values visible, PostgreSQL 18 answers
-// from an index-only skip scan of content_entities_repo_language_type_idx that
-// touches only the asked types; the cached generic plan, which the planner
-// costs lower and adopts after five executions, scans every page repository's
-// entities through content_entities_repo_idx instead (synthetic 2M-row
-// table, 500 repositories: about 8 ms custom versus about 175 ms generic).
 func (cr *ContentReader) RepositoryEntityTypePresence(ctx context.Context, repoIDs, entityTypes []string) (map[string][]string, error) {
 	presence := make(map[string][]string, len(repoIDs))
 	if cr == nil || cr.db == nil || len(repoIDs) == 0 || len(entityTypes) == 0 {
+		return presence, nil
+	}
+	ids := dedupeRepositoryIDs(repoIDs)
+	if len(ids) == 0 {
+		return presence, nil
+	}
+	wanted := make(map[string]struct{}, len(entityTypes))
+	for _, et := range entityTypes {
+		if et != "" {
+			wanted[et] = struct{}{}
+		}
+	}
+	if len(wanted) == 0 {
 		return presence, nil
 	}
 	ctx, span := cr.tracer.Start(
@@ -172,12 +180,108 @@ func (cr *ContentReader) RepositoryEntityTypePresence(ctx context.Context, repoI
 		trace.WithAttributes(
 			attribute.String("db.system", "postgresql"),
 			attribute.String("db.operation", "repository_entity_type_presence"),
-			attribute.String("db.sql.table", "content_entities"),
-			attribute.Int("eshu.repository_count", len(repoIDs)),
+			attribute.String("db.sql.table", "repository_content_coverage_summaries"),
+			attribute.Int("eshu.repository_count", len(ids)),
 		),
 	)
 	defer span.End()
 
+	covered, err := cr.repositoryEntityTypePresenceFromSummaries(ctx, ids, wanted, presence)
+	if err != nil {
+		span.RecordError(err)
+		return nil, err
+	}
+	missing := make([]string, 0, len(ids)-len(covered))
+	for _, id := range ids {
+		if _, ok := covered[id]; !ok {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) == 0 {
+		return presence, nil
+	}
+	span.SetAttributes(
+		attribute.String("db.sql.table", "content_entities"),
+		attribute.Int("eshu.repository_presence.rollup_miss_count", len(missing)),
+	)
+	if err := cr.repositoryEntityTypePresenceFromEntities(ctx, missing, entityTypes, presence); err != nil {
+		span.RecordError(err)
+		return nil, err
+	}
+	return presence, nil
+}
+
+func (cr *ContentReader) repositoryEntityTypePresenceFromSummaries(
+	ctx context.Context,
+	repoIDs []string,
+	wanted map[string]struct{},
+	presence map[string][]string,
+) (map[string]struct{}, error) {
+	covered := make(map[string]struct{}, len(repoIDs))
+	rows, err := cr.db.QueryContext(ctx, `
+		SELECT repo_id, entity_types
+		FROM repository_content_coverage_summaries
+		WHERE repo_id = ANY($1::text[])
+	`, array.Of(repoIDs))
+	if err != nil {
+		if isUndefinedTableError(err) {
+			return covered, nil
+		}
+		return nil, fmt.Errorf("repository entity type presence summaries: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var repoID string
+		var entityTypesRaw []byte
+		if err := rows.Scan(&repoID, &entityTypesRaw); err != nil {
+			return nil, fmt.Errorf("scan repository entity type presence summary: %w", err)
+		}
+		covered[repoID] = struct{}{}
+		if len(entityTypesRaw) == 0 {
+			continue
+		}
+		var decoded []repositoryCoverageEntityTypeJSON
+		if err := json.Unmarshal(entityTypesRaw, &decoded); err != nil {
+			return nil, fmt.Errorf("decode repository entity type presence summary: %w", err)
+		}
+		var matched []string
+		seen := make(map[string]struct{}, len(wanted))
+		for _, item := range decoded {
+			if item.Count <= 0 {
+				continue
+			}
+			if _, ok := wanted[item.EntityType]; !ok {
+				continue
+			}
+			if _, dup := seen[item.EntityType]; dup {
+				continue
+			}
+			seen[item.EntityType] = struct{}{}
+			matched = append(matched, item.EntityType)
+		}
+		if len(matched) > 0 {
+			sort.Strings(matched)
+			presence[repoID] = matched
+		}
+	}
+	if err := rows.Err(); err != nil {
+		if isUndefinedTableError(err) {
+			clear(presence)
+			return make(map[string]struct{}), nil
+		}
+		return nil, fmt.Errorf("iterate repository entity type presence summaries: %w", err)
+	}
+	return covered, nil
+}
+
+func (cr *ContentReader) repositoryEntityTypePresenceFromEntities(
+	ctx context.Context,
+	repoIDs, entityTypes []string,
+	presence map[string][]string,
+) error {
+	// CacheDescribe keeps the fallback read off a cached generic plan, which on
+	// PostgreSQL 18 scans every page repository's entities instead of
+	// skip-scanning (repo_id, language, entity_type) for the asked types.
 	rows, err := cr.db.QueryContext(ctx, `
 		SELECT repo_id, entity_type
 		FROM content_entities
@@ -186,21 +290,18 @@ func (cr *ContentReader) RepositoryEntityTypePresence(ctx context.Context, repoI
 		ORDER BY repo_id, entity_type
 	`, pgx.QueryExecModeCacheDescribe, array.Of(repoIDs), array.Of(entityTypes))
 	if err != nil {
-		span.RecordError(err)
-		return nil, fmt.Errorf("repository entity type presence: %w", err)
+		return fmt.Errorf("repository entity type presence: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var repoID, entityType string
 		if err := rows.Scan(&repoID, &entityType); err != nil {
-			span.RecordError(err)
-			return nil, fmt.Errorf("scan repository entity type presence: %w", err)
+			return fmt.Errorf("scan repository entity type presence: %w", err)
 		}
 		presence[repoID] = append(presence[repoID], entityType)
 	}
 	if err := rows.Err(); err != nil {
-		span.RecordError(err)
-		return nil, fmt.Errorf("iterate repository entity type presence: %w", err)
+		return fmt.Errorf("iterate repository entity type presence: %w", err)
 	}
-	return presence, nil
+	return nil
 }
