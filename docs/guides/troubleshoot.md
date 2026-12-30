@@ -38,7 +38,7 @@ Check `details.reason` and `Retry-After`:
 - **Carries `Retry-After: 1`** — a local compute budget expired before
   writing headers.
 
-[Telemetry](../telemetry.md) shows how `/metrics` breaks down outcomes per
+[Telemetry](../reference/telemetry.md) shows how `/metrics` breaks down outcomes per
 family.
 
 ## 4. The port is already taken

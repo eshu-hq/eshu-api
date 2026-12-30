@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eshu-hq/eshu-api/internal/packageidentity"
+	"github.com/eshu-hq/eshu-sdk/factschema/packageidentity"
 )
 
 // maxDerivedOSVTargetQueries bounds the queries one derived OSV scope may name.

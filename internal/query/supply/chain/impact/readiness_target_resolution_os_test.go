@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/packageidentity"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/query/auth"
+	"github.com/eshu-hq/eshu-sdk/factschema/packageidentity"
 )
 
 func TestResolveReadinessOSPackageRowsIdentityMatrix(t *testing.T) {

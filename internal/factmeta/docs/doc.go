@@ -28,7 +28,7 @@
 // [SourceStableID], [DocumentStableID], [SectionStableID], [LinkStableID],
 // [EntityMentionStableID], [ClaimCandidateStableID], [FindingStableID], and
 // [EvidencePacketStableID] each hash a deliberately durable subset of their
-// payload through encode.StableID. A section's id, for example, is derived
+// payload through github.com/eshu-hq/eshu-sdk/factschema/identity.StableID. A section's id, for example, is derived
 // from the document, revision, and section identity and never from its
 // heading text or rendered content, so re-reading an edited page does not
 // mint a second node for the same section. Changing what a derivation hashes

@@ -36,7 +36,7 @@ All three probes are public, so you can curl them without a token:
   `/health`. Each verdict also files
   `eshu_api_readiness_total{result,reason}` on `/metrics`.
 - `GET /metrics` returns Prometheus text with per-family request and
-  dispatch counts. [Telemetry](../telemetry.md) explains each series.
+  dispatch counts. [Telemetry](../reference/telemetry.md) explains each series.
 
 ## Step 3: read the logs
 

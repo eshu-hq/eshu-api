@@ -11,11 +11,11 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
-	"github.com/eshu-hq/eshu-api/internal/query/fields"
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/tracing"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/querycontract/fields"
 )
 
 func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.Request) {

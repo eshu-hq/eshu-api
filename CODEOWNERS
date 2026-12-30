@@ -1,0 +1,24 @@
+# CODEOWNERS for eshu-api.
+# Default ownership for the whole tree.
+* @linuxdynasty
+
+# HTTP surface, binary entrypoint, and container image.
+/api/ @linuxdynasty
+/cmd/ @linuxdynasty
+Dockerfile @linuxdynasty
+
+# Internal compute lanes, query handlers, and store adapters.
+/internal/ @linuxdynasty
+/pkg/ @linuxdynasty
+
+# Versioned contracts, OpenAPI specification, and documentation.
+/contracts/ @linuxdynasty
+/openapi/ @linuxdynasty
+/docs/ @linuxdynasty
+
+# Verification scripts, Go modules, and CI workflows.
+/scripts/ @linuxdynasty
+/tools/ @linuxdynasty
+/go.mod @linuxdynasty
+/go.sum @linuxdynasty
+/.github/ @linuxdynasty

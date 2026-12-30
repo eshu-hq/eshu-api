@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eshu-hq/eshu-api/internal/packageidentity"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	storagepostgres "github.com/eshu-hq/eshu-api/internal/pgstore/sqlpredicates"
+	"github.com/eshu-hq/eshu-sdk/factschema/packageidentity"
 )
 
 const readinessAffectedPackageTargetQuery = `

@@ -39,7 +39,7 @@ MOVED_PKGS := ./internal/adminmut/... ./internal/answerguardrail \
   ./internal/graph/legacy/workload ./internal/groovymeta \
   ./internal/iacreachability ./internal/invariant ./internal/metricsenv \
   ./internal/nvdtrip ./internal/oci/registry ./internal/oidcbearer \
-  ./internal/oidclogin ./internal/packageidentity ./internal/pgstore/... \
+  ./internal/oidclogin ./internal/pgstore/... \
   ./internal/phpconfig ./internal/query/... ./internal/queue \
   ./internal/recovery ./internal/redact ./internal/relationships/tfstatebackend \
   ./internal/reportbundle ./internal/repositoryidentity ./internal/rubycontroller \

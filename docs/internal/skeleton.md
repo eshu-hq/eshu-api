@@ -12,7 +12,7 @@ HTTP proxy remains at runtime.
 
 - `go.mod`: module `github.com/eshu-hq/eshu-api`, stdlib only. No import
   of a core implementation package exists anywhere in this tree.
-- `api/`: the HTTP surface, plus the Leaf E telemetry registry (`family.go`, `telemetry.go`, `exposition.go`, `instrument.go`; see `docs/telemetry.md`): per-family request/dispatch/authorizer/audit-drop signals on public `GET /metrics`, one structured log line per dispatch request keyed on the echoed-or-minted correlation ID, and incoming trace context forwarded into local OTEL spans (zero outbound core calls). `version.go` pins `CoreReadContractsVersion`
+- `api/`: the HTTP surface, plus the Leaf E telemetry registry (`family.go`, `telemetry.go`, `exposition.go`, `instrument.go`; see `docs/reference/telemetry.md`): per-family request/dispatch/authorizer/audit-drop signals on public `GET /metrics`, one structured log line per dispatch request keyed on the echoed-or-minted correlation ID, and incoming trace context forwarded into local OTEL spans (zero outbound core calls). `version.go` pins `CoreReadContractsVersion`
   and the seventeen admission versions (`Suppression`, `TerminalFailure`,
   `ReplayLedger`, `SignInPolicy`, `Retirement`, `AdminIdentity`,
   `Setup`, `ProviderConfigMutation`, `ProviderConfigRead`, `OIDCLogin`,

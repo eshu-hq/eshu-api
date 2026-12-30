@@ -17,10 +17,10 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	cg "github.com/eshu-hq/eshu-api/internal/query/codequery/codegraph"
-	"github.com/eshu-hq/eshu-api/internal/query/fields"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/tracing"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/querycontract/fields"
 	sdkcg "github.com/eshu-hq/eshu-sdk/wirecontract/codegraph"
 )
 
