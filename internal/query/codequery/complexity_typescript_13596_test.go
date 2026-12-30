@@ -4,6 +4,11 @@
 package codequery
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -24,7 +29,7 @@ import (
 func TestComplexityListRanksTypeScriptFunctionsCarryingComplexity(t *testing.T) {
 	t.Parallel()
 
-	data := complexityListData(t, []map[string]any{
+	rows := []map[string]any{
 		{
 			"id": "function:ts-1", "name": "renderDashboard", "labels": []any{"Function"}, "file_path": "src/dashboard.tsx",
 			"repo_id": "repo-ts", "repo_name": "web", "language": "typescript",
@@ -37,7 +42,49 @@ func TestComplexityListRanksTypeScriptFunctionsCarryingComplexity(t *testing.T) 
 			"start_line": int64(1), "end_line": int64(40), "complexity": int64(21),
 			"docstring": "ServeHTTP handles requests.", "method_kind": "method",
 		},
-	}, nil)
+	}
+
+	captured := &capturedCodeCypher{}
+	handler := &CodeHandler{
+		Profile: ProfileLocalAuthoritative,
+		Neo4j: fakeGraphReader{
+			run: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+				captured.record(cypher, params)
+				return rows, nil
+			},
+		},
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, newCodeGrantRouteRequest(t, "/api/v0/code/complexity", map[string]any{"limit": 3}, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 body=%s", rec.Code, rec.Body.String())
+	}
+
+	if len(captured.statements) != 1 {
+		t.Fatalf("graph calls = %d, want 1", len(captured.statements))
+	}
+	cypher := captured.statements[0]
+	params := captured.params[0]
+	if !strings.Contains(cypher, "(e:Function)") {
+		t.Fatalf("complexity list cypher missing (e:Function) anchor:\n%s", cypher)
+	}
+	if !strings.Contains(cypher, "coalesce(e.cyclomatic_complexity, 0) > 0") {
+		t.Fatalf("complexity list cypher missing cyclomatic_complexity > 0 filter:\n%s", cypher)
+	}
+	if got, want := params["limit"], 4; got != want {
+		t.Fatalf("complexity list params[limit] = %#v, want %d", got, want)
+	}
+
+	var envelope struct {
+		Data map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("decode envelope: %v body=%s", err, rec.Body.String())
+	}
+	data := envelope.Data
 
 	results, _ := data["results"].([]any)
 	if len(results) != 2 {
