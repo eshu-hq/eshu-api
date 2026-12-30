@@ -4,6 +4,7 @@
 package local
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -436,6 +437,10 @@ func (h *IdentityHandler) handleDisableUser(w http.ResponseWriter, r *http.Reque
 		UserID:     querycontract.PathParam(r, "user_id"),
 		DisabledAt: h.now(),
 	}); err != nil {
+		if errors.Is(err, ErrIdentityUserNotFound) {
+			querycontract.WriteError(w, http.StatusNotFound, "local identity user not found")
+			return
+		}
 		querycontract.WriteError(w, http.StatusBadRequest, "failed to disable local identity user")
 		return
 	}

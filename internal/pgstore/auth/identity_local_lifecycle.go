@@ -129,11 +129,24 @@ func (s *IdentitySubjectStore) DisableLocalIdentityUser(
 		}
 	}()
 
+	// The identity_users update doubles as the existence check: zero rows
+	// means the user_id names no live user, so nothing is disabled and the
+	// caller must not audit the disable as allowed.
+	result, err := tx.ExecContext(ctx, disableLocalIdentityUserQuery, disable.UserID, disable.DisabledAt)
+	if err != nil {
+		return fmt.Errorf("disable local identity user: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("disable local identity user rows affected: %w", err)
+	}
+	if affected == 0 {
+		return ErrLocalIdentityUserNotFound
+	}
 	for _, exec := range []struct {
 		query string
 		name  string
 	}{
-		{disableLocalIdentityUserQuery, "disable local identity user"},
 		{revokeLocalIdentityCredentialsQuery, "revoke local identity credentials"},
 		{revokeLocalIdentityMFAFactorsQuery, "revoke local identity mfa factors"},
 		{revokeLocalIdentityBrowserSessionsQuery, "revoke local identity browser sessions"},

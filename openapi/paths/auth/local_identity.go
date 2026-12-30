@@ -13,7 +13,9 @@ package auth
 // go/internal/query/openapi/paths/auth/routes.go
 // at commit 40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb (sha256
 // cd2ec7bd93d807a9b1f7b431af1a60f2afe7d76cbf31d53fccc4e2b94aaa5059,
-// byte-identical there and at the D2 wave and D8 stale pins). Same subset treatment
+// byte-identical there and at the D2 wave and D8 stale pins), except the
+// deliberate eshu-hq/eshu#13594 404 NotFound response added on
+// /api/v0/auth/local/users/{user_id}/disable. Same subset treatment
 // as the BrowserSessions fragment, gated by scripts/check-parity.sh.
 const LocalIdentity = `
     "/api/v0/auth/local/bootstrap": {
@@ -188,6 +190,7 @@ const LocalIdentity = `
           "204": {"description": "Local identity disabled."},
           "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }

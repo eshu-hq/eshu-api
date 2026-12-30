@@ -43,7 +43,7 @@ Layout:
   authorization, record governance audit events and `admin.nvd_baseline.*`
   structured logs, update `eshu_dp_nvd_baseline_paused`, and count applied
   transitions on `eshu_dp_nvd_baseline_control_transitions_total`.
-- `reindex.go` — `POST /api/v0/admin/reindex`. With `scope=workspace` (the default) it records the fleet reindex watermark through `ReindexRequester`
+- `reindex.go` — `POST /api/v0/admin/reindex`. Requires an explicit `scope` (`workspace` or `repository`; an empty body never defaults to a fleet reindex). With `scope=workspace` it records the fleet reindex watermark through `ReindexRequester`
   and returns it as `requested_at`. It accepts only
   `ingester=repository` and `force` true or omitted, and rejects unknown
   fields so the retired workspace `path`/`action` body fails instead of being

@@ -22,7 +22,7 @@ func postRawReindex(h *Handler, body string) *httptest.ResponseRecorder {
 
 // TestAdminHandler_ReindexAcceptsWatermarkRequest pins the #7620 202 body: the
 // stored watermark comes back as requested_at and the detail states what the
-// ingesters do with it. An empty object takes the defaults, and whitespace
+// ingesters do with it. Scope is always explicit (#13594), and whitespace
 // after the object (a curl or json.Encoder body) is not trailing data.
 func TestAdminHandler_ReindexAcceptsWatermarkRequest(t *testing.T) {
 	t.Parallel()
@@ -30,9 +30,9 @@ func TestAdminHandler_ReindexAcceptsWatermarkRequest(t *testing.T) {
 	stored := time.Date(2026, 10, 5, 8, 0, 0, 123000, time.FixedZone("EDT", -4*3600))
 	for _, body := range []string{
 		`{"ingester":"repository","scope":"workspace","force":true}`,
-		`{}`,
-		"{}\n",
-		" {} \r\n ",
+		`{"scope":"workspace"}`,
+		"{\"scope\":\"workspace\"}\n",
+		" {\"scope\":\"workspace\"} \r\n ",
 	} {
 		requester := &stubReindexRequester{requestedAt: stored}
 		w := postRawReindex(&Handler{Reindexer: requester}, body)
@@ -77,9 +77,12 @@ func TestAdminHandler_ReindexRejectsUnsupportedRequests(t *testing.T) {
 		body string
 		want string
 	}{
-		{"unknown ingester", `{"ingester":"terraform"}`, `ingester must be "repository"`},
+		{"empty object", `{}`, "scope is required"},
+		{"ingester without scope", `{"ingester":"repository"}`, "scope is required"},
+		{"force without scope", `{"force":true}`, "scope is required"},
+		{"unknown ingester", `{"ingester":"terraform","scope":"workspace"}`, `ingester must be "repository"`},
 		{"repository scope without repositories", `{"scope":"repository"}`, "repositories"},
-		{"force false", `{"force":false}`, "force"},
+		{"force false", `{"scope":"workspace","force":false}`, "force"},
 		{"workspace path", `{"scope":"workspace","path":"/src/app"}`, `unknown field "path"`},
 		{"workspace action", `{"scope":"workspace","action":"sync"}`, `unknown field "action"`},
 		{"empty body", ``, "invalid JSON"},
@@ -108,11 +111,11 @@ func TestAdminHandler_ReindexRejectsUnsupportedRequests(t *testing.T) {
 func TestAdminHandler_ReindexStoreFailure(t *testing.T) {
 	t.Parallel()
 
-	w := postRawReindex(&Handler{Reindexer: &stubReindexRequester{err: errors.New("postgres down")}}, `{}`)
+	w := postRawReindex(&Handler{Reindexer: &stubReindexRequester{err: errors.New("postgres down")}}, `{"scope":"workspace"}`)
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("store failure status = %d, want 500", w.Code)
 	}
-	w = postRawReindex(&Handler{}, `{}`)
+	w = postRawReindex(&Handler{}, `{"scope":"workspace"}`)
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("unwired status = %d, want 503", w.Code)
 	}

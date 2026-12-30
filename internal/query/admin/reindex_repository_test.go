@@ -146,7 +146,7 @@ func TestAdminHandler_RepositoryReindexRejects(t *testing.T) {
 		{"empty repositories", `{"scope":"repository","repositories":[]}`, []string{"1 to 100"}},
 		{"too many repositories", `{"scope":"repository","repositories":[` + strings.Join(tooMany, ",") + `]}`, []string{"1 to 100"}},
 		{"repositories with workspace scope", `{"scope":"workspace","repositories":["payments"]}`, []string{`scope "repository"`}},
-		{"repositories with default scope", `{"repositories":["payments"]}`, []string{`scope "repository"`}},
+		{"repositories without scope", `{"repositories":["payments"]}`, []string{"scope is required"}},
 		{"blank selector", `{"scope":"repository","repositories":["payments"," "]}`, []string{"blank"}},
 		{"unknown scope", `{"scope":"tenant"}`, []string{`"workspace" or "repository"`}},
 		{

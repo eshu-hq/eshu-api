@@ -89,7 +89,7 @@ func keyedFinalizeRoutes() []finalizeRoute {
 			handler: store,
 		},
 		{
-			name: "keyed workspace reindex", path: "/api/v0/admin/reindex", body: `{"ingester":"repository"}`, keyed: true,
+			name: "keyed workspace reindex", path: "/api/v0/admin/reindex", body: `{"ingester":"repository","scope":"workspace"}`, keyed: true,
 			recordMessage: reindexRecordFailedMessage, acceptedReason: "reindex_accepted", reasonPrefix: "reindex",
 			wantStatus: http.StatusAccepted,
 			handler: func(l *finalizeLedger, a *recordingAudit) *Handler {

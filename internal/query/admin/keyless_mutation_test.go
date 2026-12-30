@@ -59,7 +59,7 @@ func keylessCases() []keylessCase {
 			wantBody:   `{"backfill_request":{"backfill_request_id":"backfill-1","created_at":"2026-11-29T10:11:12Z","scope_id":"scope-a"},"status":"accepted"}` + "\n",
 		},
 		{
-			name: "workspace reindex", path: "/api/v0/admin/reindex", body: `{"ingester":"repository"}`,
+			name: "workspace reindex", path: "/api/v0/admin/reindex", body: `{"ingester":"repository","scope":"workspace"}`,
 			store: &stubAdminStore{},
 			handler: func(s *stubAdminStore) *Handler {
 				return &Handler{Store: s, Reindexer: &stubReindexRequester{requestedAt: keylessFixtureTime}}

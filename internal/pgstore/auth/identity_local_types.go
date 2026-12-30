@@ -23,6 +23,10 @@ var (
 	ErrLocalIdentityInvitationRequired    = errors.New("local identity invitation required")
 	ErrLocalIdentityAPITokenUnavailable   = errors.New("local identity api token unavailable")
 	ErrLocalIdentityTransactionRequired   = errors.New("local identity store transaction support is required")
+	// ErrLocalIdentityUserNotFound means a lifecycle mutation named a
+	// user_id with no live identity_users row, so the handler answers 404
+	// instead of auditing a disable that never happened (#13594).
+	ErrLocalIdentityUserNotFound = errors.New("local identity user not found")
 	// ErrLocalIdentityMFARequiredByPolicy means the tenant's sign-in policy
 	// has RequireMFAForAllUsers=true (issue #4968) and this invitation
 	// acceptance did not enroll an MFA factor. Distinct from

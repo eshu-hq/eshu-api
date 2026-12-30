@@ -200,7 +200,7 @@ func reindexPostKey(h http.Handler, path, key, idem string, body any) reindexAns
 
 // reindexFleetBody is a fleet request body.
 func reindexFleetBody() map[string]any {
-	return map[string]any{}
+	return map[string]any{"scope": "workspace"}
 }
 
 // reindexRepoBody is a repository request body for selectors.

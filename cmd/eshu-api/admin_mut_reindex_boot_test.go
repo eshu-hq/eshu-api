@@ -125,8 +125,9 @@ func TestReindexLaneOnServesCoreHandlerLocally(t *testing.T) {
 		{reindexV1Path, `{not json`, "invalid JSON", http.StatusBadRequest},
 		{reindexPath, `{"scope":"workspace","path":"/src/app"}`, `unknown field`, http.StatusBadRequest},
 		{reindexPath, `{}{}`, "unexpected trailing data", http.StatusBadRequest},
-		{reindexPath, `{"force":false}`, "force must be true or omitted", http.StatusBadRequest},
-		{reindexPath, `{"ingester":"terraform"}`, `ingester must be`, http.StatusBadRequest},
+		{reindexPath, `{"scope":"workspace","force":false}`, "force must be true or omitted", http.StatusBadRequest},
+		{reindexPath, `{"ingester":"terraform","scope":"workspace"}`, `ingester must be`, http.StatusBadRequest},
+		{reindexPath, `{}`, "scope is required", http.StatusBadRequest},
 		{reindexPath, `{"scope":"tenant"}`, `must be`, http.StatusBadRequest},
 		{reindexPath, `{"scope":"workspace","repositories":["s1"]}`, `requires scope`, http.StatusBadRequest},
 		{reindexPath, `{"scope":"repository"}`, "1 to 100", http.StatusBadRequest},
@@ -134,7 +135,7 @@ func TestReindexLaneOnServesCoreHandlerLocally(t *testing.T) {
 		{reindexPath, `{"scope":"repository","repositories":["  "]}`, "blank", http.StatusBadRequest},
 		{reindexPath + "/", reindexBody, "", http.StatusNotFound},
 		{reindexPath + "/x", reindexBody, "", http.StatusNotFound},
-		{reindexPath, `{}`, "reindex request failed", http.StatusInternalServerError},
+		{reindexPath, reindexBody, "reindex request failed", http.StatusInternalServerError},
 		{reindexPath, `{"scope":"repository","repositories":["s1"]}`, "repository reindex selector lookup failed", http.StatusInternalServerError},
 	} {
 		rec := retireServe(h, tc.path, tc.body)

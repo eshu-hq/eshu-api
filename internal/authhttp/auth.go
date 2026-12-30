@@ -316,7 +316,11 @@ func tryBrowserSessionAuth(
 		time.Now().UTC(),
 	)
 	if errors.Is(err, ErrBrowserSessionCSRFInvalid) {
-		recordReadAuthorizationDenied(r, audit)
+		// Keep read_authorization for compatibility with the pre-existing
+		// fast-fail in BrowserSessionStore.ResolveSessionHash (missing
+		// X-Eshu-CSRF returns ErrBrowserSessionCSRFInvalid before querying
+		// browser_sessions).
+		recordBrowserSessionCSRFDenied(r, audit)
 		csrfDeniedResponse(w, r)
 		return true
 	}

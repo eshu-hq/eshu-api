@@ -29,6 +29,7 @@ type fakeStore struct {
 	passwordReset   IdentityPasswordReset
 	mfaReset        IdentityMFAReset
 	disable         IdentityDisableUser
+	disableError    error
 	breakGlass      IdentityBreakGlassWindow
 	breakGlassAuth  IdentityAuthContext
 	breakGlassError error
@@ -103,7 +104,7 @@ func (s *fakeStore) ResetLocalIdentityMFA(_ context.Context, reset IdentityMFARe
 
 func (s *fakeStore) DisableLocalIdentityUser(_ context.Context, disable IdentityDisableUser) error {
 	s.disable = disable
-	return nil
+	return s.disableError
 }
 
 func (s *fakeStore) EnableLocalIdentityBreakGlass(_ context.Context, window IdentityBreakGlassWindow) error {

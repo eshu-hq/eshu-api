@@ -161,6 +161,12 @@ const (
 // pre-move spelling still match.
 var ErrLocalIdentityAPITokenNotFound = local.ErrIdentityAPITokenNotFound
 
+// ErrLocalIdentityUserNotFound reports that an admin identity mutation
+// named a nonexistent user_id. Its home is local/
+// (ErrIdentityUserNotFound); this spelling keeps pre-move callers matching
+// the same sentinel with errors.Is.
+var ErrLocalIdentityUserNotFound = local.ErrIdentityUserNotFound
+
 // IdentityHash is the exported hash-only identity-field convention
 // (go/cmd/core-api/seed.go and go/internal/cli/admin/credential.go both share
 // this convention via query.IdentityHash). Its home is local/ (IdentityHash).
