@@ -158,7 +158,8 @@ func TestDocumentationMetadataFilterSQL(t *testing.T) {
 	for _, want := range []string{
 		"CROSS JOIN LATERAL",
 		"ingestion_scopes.scope_kind IN ('documentation_source', 'documentation', 'repository')",
-		"fact_records.source_system = $1 OR fact_records.payload->>'source_system' = $1",
+		"ingestion_scopes.source_system = $1",
+		"fact_records.source_system = $1",
 		"fact_records.payload->>'space_key' = $2",
 		"fact_records.payload->>'document_class' = $3",
 	} {

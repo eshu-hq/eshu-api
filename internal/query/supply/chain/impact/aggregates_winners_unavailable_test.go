@@ -3,13 +3,11 @@
 
 package impact
 
-// Failing-first proof for #11169 (arbiter-ruled shape a): the aggregate
-// count and inventory reads served from the maintained winners read model
-// fail closed with ErrAggregateReadModelUnavailable when the model is
-// absent, stale, or unprobed, and carry freshness when they serve. Exact
-// totals and buckets can never be labeled partial, so unlike the grouped
-// read there is no serve-marked-degraded state: unavailable means 503, not
-// an approximate answer.
+// #11169 + #13599: the aggregate count and inventory reads served from the
+// maintained winners read model fail closed with
+// ErrAggregateReadModelUnavailable when the model is absent or unprobed, and
+// serve the last completed snapshot labeled fresh or stale with its watermark
+// when present.
 
 import (
 	"bytes"
@@ -66,21 +64,24 @@ func aggregateWinnersInventoryRows() (db.Rows, error) {
 	return &cov7StoreRows{rows: [][]any{{"affected_exact", int64(3)}}}, nil
 }
 
-func TestAggregateWinnersCountRequiresFreshWatermark(t *testing.T) {
+func TestAggregateWinnersCountRequiresPresentWatermark(t *testing.T) {
 	t.Parallel()
 
 	freshAt := aggregateWinnersTestNow().Add(-time.Minute)
+	staleAt := aggregateWinnersTestNow().Add(-10 * time.Minute)
 
 	for _, tc := range []struct {
 		name          string
 		watermarkRows [][]any
 		watermarkErr  error
 		wantErr       bool
+		wantState     string
+		wantObserved  time.Time
 	}{
-		{"absent watermark", nil, nil, true},
-		{"stale watermark", [][]any{{aggregateWinnersTestNow().Add(-10 * time.Minute)}}, nil, true},
-		{"probe error", nil, errors.New("conn reset by peer"), true},
-		{"fresh watermark", [][]any{{freshAt}}, nil, false},
+		{"absent watermark", nil, nil, true, "", time.Time{}},
+		{"stale watermark", [][]any{{staleAt}}, nil, false, packet.FreshnessLabelStale, staleAt},
+		{"probe error", nil, errors.New("conn reset by peer"), true, "", time.Time{}},
+		{"fresh watermark", [][]any{{freshAt}}, nil, false, packet.FreshnessLabelFresh, freshAt},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -106,25 +107,25 @@ func TestAggregateWinnersCountRequiresFreshWatermark(t *testing.T) {
 				return
 			}
 			if err != nil {
-				t.Fatalf("fresh count err = %v, want envelope", err)
+				t.Fatalf("%s count err = %v, want envelope", tc.name, err)
 			}
 			if count.TotalFindings != 3 {
-				t.Fatalf("fresh count total = %d, want 3", count.TotalFindings)
+				t.Fatalf("%s count total = %d, want 3", tc.name, count.TotalFindings)
 			}
-			if count.Freshness.State != packet.FreshnessLabelFresh {
-				t.Fatalf("fresh count freshness state = %q, want fresh", count.Freshness.State)
+			if count.Freshness.State != tc.wantState {
+				t.Fatalf("%s count freshness state = %q, want %q", tc.name, count.Freshness.State, tc.wantState)
 			}
-			if count.Freshness.LatestObservedAt != freshAt.UTC().Format(time.RFC3339Nano) {
-				t.Fatalf("fresh count observed_at = %q, want watermark", count.Freshness.LatestObservedAt)
+			if count.Freshness.LatestObservedAt != tc.wantObserved.UTC().Format(time.RFC3339Nano) {
+				t.Fatalf("%s count observed_at = %q, want watermark", tc.name, count.Freshness.LatestObservedAt)
 			}
 			if len(probe.queries) != 2 || probe.queries[0] != SelectWinnersWatermarkQuery {
-				t.Fatalf("fresh count issued %d queries, want watermark probe then one combined statement", len(probe.queries))
+				t.Fatalf("%s count issued %d queries, want watermark probe then one combined statement", tc.name, len(probe.queries))
 			}
 		})
 	}
 }
 
-func TestAggregateWinnersInventoryRequiresFreshWatermark(t *testing.T) {
+func TestAggregateWinnersInventoryRequiresPresentWatermark(t *testing.T) {
 	t.Parallel()
 
 	freshAt := aggregateWinnersTestNow().Add(-time.Minute)
@@ -145,12 +146,20 @@ func TestAggregateWinnersInventoryRequiresFreshWatermark(t *testing.T) {
 		t.Fatalf("fresh inventory freshness state = %q, want fresh", page.Freshness.State)
 	}
 
-	stale := &winnersUnavailableQueryer{watermarkRows: [][]any{{aggregateWinnersTestNow().Add(-10 * time.Minute)}}}
+	staleAt := aggregateWinnersTestNow().Add(-10 * time.Minute)
+	stale := &winnersUnavailableQueryer{watermarkRows: [][]any{{staleAt}}}
 	stale.onRows = func(string) (db.Rows, error) { return aggregateWinnersInventoryRows() }
 	staleStore := NewPostgresAggregateStoreWithReadStore(stale, true)
 	staleStore.Now = aggregateWinnersTestNow
-	if _, err := staleStore.SupplyChainImpactInventory(t.Context(), AggregateFilter{}, InventoryByStatus, 10, 0); !errors.Is(err, ErrAggregateReadModelUnavailable) {
-		t.Fatalf("stale inventory err = %v, want ErrAggregateReadModelUnavailable", err)
+	stalePage, err := staleStore.SupplyChainImpactInventory(t.Context(), AggregateFilter{}, InventoryByStatus, 10, 0)
+	if err != nil {
+		t.Fatalf("stale inventory err = %v, want stale-labeled page", err)
+	}
+	if stalePage.Freshness.State != packet.FreshnessLabelStale {
+		t.Fatalf("stale inventory freshness state = %q, want stale", stalePage.Freshness.State)
+	}
+	if stalePage.Freshness.LatestObservedAt != staleAt.UTC().Format(time.RFC3339Nano) {
+		t.Fatalf("stale inventory observed_at = %q, want %q", stalePage.Freshness.LatestObservedAt, staleAt.UTC().Format(time.RFC3339Nano))
 	}
 
 	absent := &winnersUnavailableQueryer{}

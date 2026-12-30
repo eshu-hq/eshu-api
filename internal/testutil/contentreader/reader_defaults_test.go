@@ -195,3 +195,28 @@ func TestOpenContentReaderTestDBServesQueuedBatchCoverageSummary(t *testing.T) {
 		}
 	}
 }
+
+// TestOpenContentReaderTestDBServesQueuedLanguageSummaryQueries pins that
+// jsonb_array_elements and SELECT EXISTS queries against
+// repository_content_coverage_summaries bypass the incidental single-repo
+// rollup-miss default and receive the caller's queued rows.
+func TestOpenContentReaderTestDBServesQueuedLanguageSummaryQueries(t *testing.T) {
+	t.Parallel()
+
+	columns := []string{"language", "repository_count", "file_count", "last_indexed_at"}
+	db := contentreader.OpenReaderTestDB(t, []contentreader.ReaderQueryResult{
+		{Columns: columns, Rows: [][]driver.Value{{"go", int64(2), int64(10), nil}}},
+	})
+
+	got := queryColumns(t, db,
+		"SELECT lang->>'language' AS language, COUNT(*) AS repository_count, SUM(1) AS file_count, MAX(s.file_indexed_at) AS last_indexed_at "+
+			"FROM repository_content_coverage_summaries s CROSS JOIN LATERAL jsonb_array_elements(s.languages) AS lang")
+	if len(got) != len(columns) {
+		t.Fatalf("columns = %v, want the queued language summary shape %v", got, columns)
+	}
+	for i, want := range columns {
+		if got[i] != want {
+			t.Fatalf("columns[%d] = %q, want %q (full set %v)", i, got[i], want, got)
+		}
+	}
+}

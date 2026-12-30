@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // supplyChainImpactAggregateOperation names the log.Operation attribute on
@@ -116,6 +117,12 @@ func (h *Handler) countImpactFindings(w http.ResponseWriter, r *http.Request) {
 		writeStageFailure(w, r, countTimer, err, impactCountReadFailedMessage)
 		return
 	}
+	truth := impactAggregateTruth(
+		h.profile(),
+		count.Freshness,
+		"resolved from reducer-owned impact facts; severity buckets derived from CVSS score",
+	)
+	span.SetAttributes(attribute.String("eshu.query.freshness_state", string(truth.Freshness.State)))
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"total_findings":     count.TotalFindings,
 		"affected_findings":  count.AffectedFindings,
@@ -128,12 +135,7 @@ func (h *Handler) countImpactFindings(w http.ResponseWriter, r *http.Request) {
 		"detection_profile":  profile,
 		"scope":              supplyChainImpactAggregateScope(filter),
 		"freshness":          impactAggregateFreshnessBody(count.Freshness),
-	}, querycontract.BuildTruthEnvelope(
-		h.profile(),
-		ImpactAggregateCapability,
-		querycontract.TruthBasisSemanticFacts,
-		"resolved from reducer-owned impact facts; severity buckets derived from CVSS score",
-	))
+	}, truth)
 }
 
 func (h *Handler) impactInventory(w http.ResponseWriter, r *http.Request) {
@@ -243,12 +245,13 @@ func (h *Handler) impactInventory(w http.ResponseWriter, r *http.Request) {
 		"scope":             supplyChainImpactAggregateScope(filter),
 		"freshness":         impactAggregateFreshnessBody(page.Freshness),
 	}
-	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
+	truth := impactAggregateTruth(
 		h.profile(),
-		ImpactAggregateCapability,
-		querycontract.TruthBasisSemanticFacts,
+		page.Freshness,
 		"resolved from reducer-owned impact facts; one grouped bucket per row, ordered by count desc",
-	))
+	)
+	span.SetAttributes(attribute.String("eshu.query.freshness_state", string(truth.Freshness.State)))
+	querycontract.WriteSuccess(w, r, http.StatusOK, body, truth)
 }
 
 func (h *Handler) supplyChainImpactAggregateFilterFromRequest(
@@ -481,8 +484,8 @@ func NextImpactAggregateOffset(offset, limit int, truncated bool) any {
 
 // impactAggregateFreshnessBody renders the store freshness for the count and
 // inventory envelopes. The store always sets the state: the legacy
-// live-facts read reports fresh with no watermark, a winners-served answer
-// fresh with the maintainer watermark.
+// live-facts read reports fresh with no watermark, while a winners-served
+// answer reports fresh or stale with the maintainer watermark.
 func impactAggregateFreshnessBody(freshness impact.AggregateFreshness) map[string]any {
 	body := map[string]any{"state": freshness.State}
 	if freshness.LatestObservedAt != "" {

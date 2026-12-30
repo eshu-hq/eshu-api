@@ -173,13 +173,37 @@ func documentationFactsUsesFleetLateral(
 		strings.TrimSpace(filter.DocumentClass) != ""
 }
 
+// appendDocumentationFactMetadataFilters appends optional source_system,
+// space_key, and document_class filters onto a documentation facts query and
+// returns the 1-based parameter index bound for source_system (0 when unset).
+// Collected documentation facts always carry fact_records.source_system from
+// their owning scope, so a direct column equality predicate avoids the
+// index-defeating OR payload->>'source_system' scan (#13599) while letting
+// buildDocumentationFactsFleetLateralSQL reuse the same parameter to prune
+// outer ingestion_scopes via ingestion_scopes_source_idx.
+func appendDocumentationFactMetadataFilters(
+	clauses []string,
+	args []any,
+	sourceSystem, spaceKey, documentClass string,
+) ([]string, []any, int) {
+	sourceSystemParam := 0
+	if v := strings.TrimSpace(sourceSystem); v != "" {
+		args = append(args, v)
+		sourceSystemParam = len(args)
+		clauses = append(clauses, fmt.Sprintf("fact_records.source_system = $%d", sourceSystemParam))
+	}
+	clauses, args = appendDocumentationMetadataFilters(clauses, args, "", spaceKey, documentClass)
+	return clauses, args, sourceSystemParam
+}
+
 // buildDocumentationFactsFleetLateralSQL builds a scope-driven CROSS JOIN
 // LATERAL documentation facts/search query that restricts ingestion_scopes to
 // canonical documentation and default-branch repository scope kinds (excluding
 // non-canonical repository_ref ref-overlay snapshots per scope.KindRepositoryRef
 // #5393/#5417, which remain readable via explicit scope_id), uses only columns
-// granted to eshu_api_findings_read (scope_id, active_generation_id,
-// scope_kind, payload), orders deterministically in scope-major order
+// granted to the read pool (scope_id, active_generation_id, scope_kind,
+// source_system, payload), prunes outer ingestion_scopes by source_system when
+// sourceSystemParam > 0 (#13599), orders deterministically in scope-major order
 // (dedicated documentation scopes before repository scopes, scope_id DESC, and
 // observed_at DESC, fact_id DESC within each scope), and bounds each lateral
 // probe to limit+offset+1 for lossless multi-page pagination across scopes
@@ -193,6 +217,7 @@ func documentationFactsUsesFleetLateral(
 func buildDocumentationFactsFleetLateralSQL(
 	clauses []string,
 	args []any,
+	sourceSystemParam int,
 	limit int,
 	offset int,
 ) (string, []any) {
@@ -207,6 +232,14 @@ func buildDocumentationFactsFleetLateralSQL(
 	innerLimitParam := len(args) - 2
 	outerLimitParam := len(args) - 1
 	offsetParam := len(args)
+
+	scopeClauses := []string{
+		"ingestion_scopes.active_generation_id IS NOT NULL",
+		"ingestion_scopes.scope_kind IN ('documentation_source', 'documentation', 'repository')",
+	}
+	if sourceSystemParam > 0 {
+		scopeClauses = append(scopeClauses, fmt.Sprintf("ingestion_scopes.source_system = $%d", sourceSystemParam))
+	}
 
 	lateralClauses := make([]string, 0, len(clauses)+2)
 	lateralClauses = append(
@@ -224,8 +257,7 @@ FROM (
          ingestion_scopes.scope_kind,
          ingestion_scopes.payload
   FROM ingestion_scopes
-  WHERE ingestion_scopes.active_generation_id IS NOT NULL
-    AND ingestion_scopes.scope_kind IN ('documentation_source', 'documentation', 'repository')
+  WHERE %s
   ORDER BY (ingestion_scopes.scope_kind IN ('documentation_source', 'documentation')) DESC,
            ingestion_scopes.scope_id DESC
 ) AS ingestion_scopes
@@ -237,5 +269,5 @@ CROSS JOIN LATERAL (
   LIMIT $%d
 ) AS matched
 LIMIT $%d OFFSET $%d
-`, documentationTargetFactSelect, strings.Join(lateralClauses, " AND "), innerLimitParam, outerLimitParam, offsetParam), args
+`, strings.Join(scopeClauses, "\n    AND "), documentationTargetFactSelect, strings.Join(lateralClauses, " AND "), innerLimitParam, outerLimitParam, offsetParam), args
 }

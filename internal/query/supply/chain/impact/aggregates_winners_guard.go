@@ -15,22 +15,23 @@ import (
 
 // ErrAggregateReadModelUnavailable is the sentinel a winners-served
 // aggregate call answers when the maintained
-// supply_chain_impact_canonical_winners read model cannot serve an exact
-// answer: the gate is on for a winners-eligible filter but the maintainer
-// watermark is absent (never populated), older than WinnersFreshnessWindow,
-// or its probe failed. The handler answers the 503 backend_unavailable
-// envelope; there is no fallback to the legacy canonical-facts CTE, which
-// is the shape that misses the relay bound on QA-sized data. Exact totals
-// and buckets cannot be labeled partial the way grouped buckets can, so an
-// unavailable model fails visibly instead of serving an approximate answer.
+// supply_chain_impact_canonical_winners read model cannot serve a snapshot:
+// the gate is on for a winners-eligible filter but the maintainer watermark
+// is absent (never populated) or its probe failed. The handler answers the
+// 503 backend_unavailable envelope; there is no fallback to the legacy
+// canonical-facts CTE, which is the shape that misses the relay bound on
+// QA-sized data. A present watermark older than WinnersFreshnessWindow still
+// names a complete atomic snapshot from the last finished resweep and is
+// served labeled stale instead of returning 503 (#13599).
 var ErrAggregateReadModelUnavailable = errors.New(
 	"supply chain impact aggregate winners read model is unavailable",
 )
 
 // AggregateFreshness reports how fresh the evidence behind an aggregate
 // count or inventory answer is, using the readiness freshness labels
-// (packet.FreshnessLabelFresh and packet.FreshnessLabelUnknown). Only fresh
-// answers are served: a stale or unprobed winners model answers
+// (packet.FreshnessLabelFresh and packet.FreshnessLabelStale). A present
+// winners watermark older than WinnersFreshnessWindow is served labeled
+// stale; an absent or unprobed winners model answers
 // ErrAggregateReadModelUnavailable instead. The legacy live-facts read is
 // always current, so it reports fresh with no watermark timestamp.
 type AggregateFreshness struct {
@@ -57,11 +58,13 @@ const aggregateWinnersProbeErrorMaxBytes = 256
 // route function every read and freshness method shares (read_route.go).
 // A route that reads the winners table (plain, or with the supplement) probes the
 // maintainer watermark and refuses with ErrAggregateReadModelUnavailable when it
-// is absent, stale or unprobed; the supplement route needs both, and the older
-// source bounds the answer, so its freshness is the winners watermark's. A route
-// that reads only the supports table is current by construction and reports fresh
-// with no watermark. The legacy route reports fresh and issues no probe, so the
-// legacy read costs exactly one statement as before.
+// is absent or unprobed; when present but older than WinnersFreshnessWindow it
+// serves the last finished snapshot labeled stale. The supplement route needs
+// both, and the older source bounds the answer, so its freshness is the winners
+// watermark's. A route that reads only the supports table is current by
+// construction and reports fresh with no watermark. The legacy route reports
+// fresh and issues no probe, so the legacy read costs exactly one statement as
+// before.
 func (s PostgresAggregateStore) resolveAggregateFreshness(
 	ctx context.Context,
 	filter AggregateFilter,
@@ -86,7 +89,7 @@ func (s PostgresAggregateStore) resolveAggregateFreshness(
 		LatestObservedAt: watermark.MaterializedAt.UTC().Format(time.RFC3339Nano),
 	}
 	if readAt.Sub(watermark.MaterializedAt.UTC()) > WinnersFreshnessWindow {
-		return AggregateFreshness{}, route, ErrAggregateReadModelUnavailable
+		freshness.State = packet.FreshnessLabelStale
 	}
 	return freshness, route, nil
 }

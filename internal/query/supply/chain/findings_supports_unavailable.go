@@ -10,9 +10,56 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract/packet"
 	"github.com/eshu-hq/eshu-api/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu-api/internal/query/supply/chain/impact"
 )
+
+// impactAggregateTruth builds the truth envelope for count and flat inventory
+// responses and aligns truth.Freshness with the store-reported winners
+// freshness (matching applyWinnersFreshness on the findings list route,
+// #13599).
+func impactAggregateTruth(
+	profile querycontract.QueryProfile,
+	freshness impact.AggregateFreshness,
+	detail string,
+) *querycontract.TruthEnvelope {
+	truth := querycontract.BuildTruthEnvelope(
+		profile,
+		ImpactAggregateCapability,
+		querycontract.TruthBasisSemanticFacts,
+		detail,
+	)
+	applyAggregateFreshness(truth, freshness)
+	return truth
+}
+
+func applyAggregateFreshness(truth *querycontract.TruthEnvelope, freshness impact.AggregateFreshness) {
+	if truth == nil {
+		return
+	}
+	observedAt := ""
+	if freshness.LatestObservedAt != "" {
+		if parsed, err := time.Parse(time.RFC3339Nano, freshness.LatestObservedAt); err == nil {
+			observedAt = parsed.UTC().Format(time.RFC3339)
+		} else {
+			observedAt = freshness.LatestObservedAt
+		}
+	}
+	switch freshness.State {
+	case packet.FreshnessLabelStale:
+		truth.Freshness = querycontract.TruthFreshness{
+			State:      querycontract.FreshnessStale,
+			ObservedAt: observedAt,
+			Detail:     "supply-chain impact winners read model is behind its maintainer resweep cadence",
+		}
+		querycontract.WithFreshnessCause(truth, querycontract.FreshnessCauseReducerBacklog)
+	case packet.FreshnessLabelFresh:
+		if observedAt != "" {
+			truth.Freshness.ObservedAt = observedAt
+		}
+	}
+}
 
 // supplyChainImpactSupportsRetryAfterSeconds is the Retry-After a supports-refused
 // call carries: one backfill idle poll (30 s), the soonest the readiness marker or

@@ -148,7 +148,7 @@ func TestDocsCodePruningDocumentationFactsBranches(t *testing.T) {
 // the closed fact_kind + domain_family clauses proved above.
 func TestDocsCodePruningFleetLateralStaysOpen(t *testing.T) {
 	t.Parallel()
-	sql, _ := buildDocumentationFactsFleetLateralSQL([]string{"fact_records.is_tombstone = FALSE"}, nil, 10, 0)
+	sql, _ := buildDocumentationFactsFleetLateralSQL([]string{"fact_records.is_tombstone = FALSE"}, nil, 0, 10, 0)
 	if strings.Contains(sql, "domain_family") {
 		t.Errorf("fleet lateral helper gained its own domain_family predicate; pruning belongs to the clause-owning caller:\n%s", sql)
 	}
