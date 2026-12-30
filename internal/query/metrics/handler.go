@@ -25,6 +25,13 @@ const (
 
 var errInvalidMetricsRange = errors.New("invalid metrics time-series range")
 
+// metricsSourceUnconfiguredReason is the machine-readable reason an
+// unconfigured metrics source reports beside its empty points.
+const (
+	metricsSourceUnconfiguredReason = "metrics_source_unconfigured"
+	metricsSeriesEmptyReason        = "metrics_series_empty"
+)
+
 // metricsQueryFailedMessage is the fixed body for a failed time-series read.
 // The source error is recorded on the request span, never written to the
 // client (#7674).
@@ -112,8 +119,17 @@ func (h *Handler) getTimeSeries(w http.ResponseWriter, r *http.Request) {
 
 	if h == nil || h.Source == nil {
 		// No metrics collector configured: empty points, not an error.
+		// The reason and omission name the cause machine-readably so
+		// "not wired" is distinguishable from "no data yet" (#13600).
 		h.writeSeries(w, r, query, unit, []Point{}, limit, offset, querycontract.FreshnessUnavailable,
-			"no metrics time-series source configured; configure the Prometheus/Mimir collector to enable trends")
+			"no metrics time-series source configured; configure the Prometheus/Mimir collector to enable trends",
+			map[string]any{
+				"reason": metricsSourceUnconfiguredReason,
+				"omissions": []map[string]any{{
+					"code":   metricsSourceUnconfiguredReason,
+					"detail": "configure ESHU_METRICS_PROMETHEUS_BASE_URL or a prometheus_mimir collector instance in ESHU_COLLECTOR_INSTANCES_JSON",
+				}},
+			})
 		return
 	}
 
@@ -134,12 +150,22 @@ func (h *Handler) getTimeSeries(w http.ResponseWriter, r *http.Request) {
 	}
 	freshness := querycontract.FreshnessFresh
 	reason := "resolved from the metrics time-series source"
+	var extra map[string]any
 	if len(points) == 0 {
 		// History not yet available for this metric — building, not an error.
+		// Surface machine-readable reason and omissions so callers can
+		// distinguish an empty query_range from an unconfigured source (#13600).
 		freshness = querycontract.FreshnessBuilding
 		reason = "metric has no history yet"
+		extra = map[string]any{
+			"reason": metricsSeriesEmptyReason,
+			"omissions": []map[string]any{{
+				"code":   metricsSeriesEmptyReason,
+				"detail": fmt.Sprintf("metrics source returned no samples for %q in window %q; verify Prometheus scrape targets and metric emission", query.Metric, query.Window),
+			}},
+		}
 	}
-	h.writeSeries(w, r, query, unit, points, limit, offset, freshness, reason)
+	h.writeSeries(w, r, query, unit, points, limit, offset, freshness, reason, extra)
 }
 
 func (h *Handler) writeSeries(
@@ -152,6 +178,7 @@ func (h *Handler) writeSeries(
 	offset int,
 	freshness querycontract.FreshnessState,
 	reason string,
+	extra map[string]any,
 ) {
 	level := querycontract.TruthLevelDerived
 	if freshness == querycontract.FreshnessUnavailable {
@@ -184,7 +211,7 @@ func (h *Handler) writeSeries(
 		next := offset + len(page)
 		nextOffset = &next
 	}
-	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
+	body := map[string]any{
 		"metric":      query.Metric,
 		"unit":        unit,
 		"window":      query.Window,
@@ -196,7 +223,11 @@ func (h *Handler) writeSeries(
 		"truncated":   truncated,
 		"next_offset": nextOffset,
 		"pagination":  pagination.OffsetExact(len(page), limit, offset, total, truncated, ""),
-	}, truth)
+	}
+	for key, value := range extra {
+		body[key] = value
+	}
+	querycontract.WriteSuccess(w, r, http.StatusOK, body, truth)
 }
 
 func parseTimeSeriesPageParams(r *http.Request) (int, int, string) {

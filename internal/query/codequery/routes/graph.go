@@ -83,6 +83,86 @@ func JoinRouteRows(endpointRows, handlerRows []map[string]any, limit int) []map[
 	return out
 }
 
+// EnrichEndpointWorkloads resolves endpoint.workload_id (falling back to the
+// exposing Workload node's id) for the already grant-admitted endpoint ids in
+// routeRows (#13600). It runs only when SelectRoute encounters multiple
+// distinct endpoints so unambiguous requests and single-endpoint handler
+// ambiguities pay zero extra graph reads, while the queryplan-pinned endpoint
+// query in codequery/route_handlers.go stays byte-identical.
+//
+// If an endpoint id resolves to more than one distinct non-empty workload id,
+// its workload_id is left unset so dropLegacyWorkloadShadowRows fails closed
+// to ambiguous rather than guessing.
+func EnrichEndpointWorkloads(
+	ctx context.Context,
+	graph querycontract.GraphQuery,
+	routeRows []map[string]any,
+) ([]map[string]any, error) {
+	if graph == nil || len(routeRows) == 0 {
+		return routeRows, nil
+	}
+	seenIDs := map[string]struct{}{}
+	endpointIDs := make([]string, 0, len(routeRows))
+	for _, row := range routeRows {
+		eid := querycontract.StringVal(row, "endpoint_id")
+		if eid == "" {
+			continue
+		}
+		if _, dup := seenIDs[eid]; dup {
+			continue
+		}
+		seenIDs[eid] = struct{}{}
+		endpointIDs = append(endpointIDs, eid)
+	}
+	if len(endpointIDs) < 2 {
+		return routeRows, nil
+	}
+	const cypher = `UNWIND $endpoint_ids AS eid
+MATCH (endpoint:Endpoint)
+WHERE coalesce(endpoint.id, endpoint.uid) = eid
+OPTIONAL MATCH (workload:Workload)-[:EXPOSES_ENDPOINT]->(endpoint)
+RETURN DISTINCT coalesce(endpoint.id, endpoint.uid) AS endpoint_id,
+       coalesce(endpoint.workload_id, '') AS endpoint_workload_id,
+       coalesce(workload.id, workload.uid, '') AS graph_workload_id`
+	records, err := graph.Run(ctx, cypher, map[string]any{"endpoint_ids": endpointIDs})
+	if err != nil {
+		return nil, err
+	}
+	if len(records) == 0 {
+		return routeRows, nil
+	}
+	workloadByEndpoint := map[string]string{}
+	ambiguousEndpoint := map[string]bool{}
+	recordWorkload := func(eid, wid string) {
+		if eid == "" || wid == "" {
+			return
+		}
+		if existing, ok := workloadByEndpoint[eid]; ok && existing != wid {
+			ambiguousEndpoint[eid] = true
+			return
+		}
+		workloadByEndpoint[eid] = wid
+	}
+	for _, rec := range records {
+		eid := querycontract.StringVal(rec, "endpoint_id")
+		recordWorkload(eid, querycontract.StringVal(rec, "endpoint_workload_id"))
+		recordWorkload(eid, querycontract.StringVal(rec, "graph_workload_id"))
+	}
+	enriched := make([]map[string]any, len(routeRows))
+	for i, row := range routeRows {
+		copied := make(map[string]any, len(row)+1)
+		for k, v := range row {
+			copied[k] = v
+		}
+		eid := querycontract.StringVal(row, "endpoint_id")
+		if wid := workloadByEndpoint[eid]; wid != "" && !ambiguousEndpoint[eid] {
+			copied["workload_id"] = wid
+		}
+		enriched[i] = copied
+	}
+	return enriched, nil
+}
+
 func routeRowSortKey(row map[string]any) string {
 	return querycontract.StringVal(row, "repo_id") + "\x00" + querycontract.StringVal(row, "path") + "\x00" +
 		querycontract.StringVal(row, "http_method") + "\x00" + querycontract.StringVal(row, "handler_name") + "\x00" +

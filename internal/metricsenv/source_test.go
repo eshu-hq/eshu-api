@@ -88,7 +88,7 @@ func TestSelectCollectorInstance(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, ok, err := selectCollectorInstance(tc.instances, tc.requested)
+			got, _, ok, err := selectCollectorInstance(tc.instances, tc.requested)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("err = %v, want containing %q", err, tc.wantErr)
