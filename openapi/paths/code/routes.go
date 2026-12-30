@@ -157,15 +157,14 @@ const Routes = `
                 "type": "object",
                 "additionalProperties": false,
                 "anyOf": [
-                  {"required": ["entity_id"]},
-                  {"required": ["name"]}
+                  {"required": ["entity_id"], "properties": {"entity_id": {"minLength": 1}}},
+                  {"required": ["name"], "properties": {"name": {"minLength": 1}}}
                 ],
                 "properties": {
-                  "entity_id": {"type": "string", "minLength": 1, "description": "Exact entity id (non-empty). When both entity_id and name are present, entity_id takes precedence and anchors the read."},
+                  "entity_id": {"type": "string", "description": "Exact entity id (non-empty when it is the selector; an empty entity_id serialized alongside a name falls back to the name). When both entity_id and name are present with a non-empty entity_id, entity_id takes precedence and anchors the read."},
                   "name": {
                     "type": "string",
-                    "minLength": 1,
-                    "description": "Optional entity name fragment when entity_id is not available (non-empty)."
+                    "description": "Optional entity name fragment when entity_id is not available (non-empty when it is the selector)."
                   },
                   "repo_id": {
                     "type": "string",

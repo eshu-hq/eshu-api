@@ -327,3 +327,45 @@ func TestPHPConfigCursorStartLineInt4Bounds(t *testing.T) {
 		})
 	}
 }
+
+// TestPHPConfigSearchPresenceOneOf13598 pins the presence-based oneOf:
+// an explicitly empty selector counts as present, so it can neither pair
+// with the other selector nor stand alone, and an explicit limit of 0
+// is refused instead of defaulting (the spec declares minimum 1).
+func TestPHPConfigSearchPresenceOneOf13598(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"empty directive with mode", `{"directive":"","mode":"php-fpm"}`, "exactly one of directive or mode"},
+		{"directive with empty mode", `{"directive":"memory_limit","mode":""}`, "exactly one of directive or mode"},
+		{"empty mode alone", `{"mode":""}`, "mode must not be empty"},
+		{"empty directive alone", `{"directive":""}`, "directive must not be empty"},
+		{"whitespace directive alone", `{"directive":"   "}`, "directive must not be empty"},
+		{"invalid mode", `{"mode":"invalid"}`, "mode must be mod_php or php-fpm"},
+		{"explicit zero limit", `{"mode":"php-fpm","limit":0}`, "limit must be >= 1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			store := &phpConfigStore{byName: map[string][]querycontract.EntityContent{}}
+			mux := http.NewServeMux()
+			(&ContentHandler{Content: store}).Mount(mux)
+			req := httptest.NewRequest(http.MethodPost, "/api/v0/content/php-config/search", strings.NewReader(tc.body))
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status=%d want=400 body=%s", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), tc.want) {
+				t.Fatalf("body=%s want substring %q", rec.Body.String(), tc.want)
+			}
+			if store.anyCalls != 0 || len(store.repoCalls) != 0 {
+				t.Fatalf("store read on a refused request: any=%d repos=%v", store.anyCalls, store.repoCalls)
+			}
+		})
+	}
+}

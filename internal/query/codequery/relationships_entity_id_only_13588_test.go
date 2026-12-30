@@ -152,3 +152,38 @@ func TestHandleRelationshipStoryAcceptsEntityIDWithoutNameOrTarget(t *testing.T)
 		t.Fatalf("story no-anchor body = %s, want the entity_id-or-target refusal", emptyRec.Body.String())
 	}
 }
+
+// TestHandleRelationshipsRejectsWhitespaceEntityID13598 pins the
+// whitespace-only anchor refusal: an entity_id of spaces names no
+// entity, so it must answer 400 instead of reaching the graph read.
+func TestHandleRelationshipsRejectsWhitespaceEntityID13598(t *testing.T) {
+	t.Parallel()
+
+	called := false
+	handler := &CodeHandler{
+		Profile: ProfileLocalAuthoritative,
+		Neo4j: fakeGraphReader{
+			runSingle: func(_ context.Context, _ string, _ map[string]any) (map[string]any, error) {
+				called = true
+				return nil, nil
+			},
+			run: func(_ context.Context, _ string, _ map[string]any) ([]map[string]any, error) {
+				called = true
+				return nil, nil
+			},
+		},
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/code/relationships",
+		bytes.NewBufferString(`{"entity_id":"   "}`))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("whitespace entity_id status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+	}
+	if called {
+		t.Fatal("graph read ran for a whitespace-only entity_id")
+	}
+}

@@ -26,24 +26,36 @@ type phpConfigPageSearcher interface {
 	SearchPHPConfigEntities(context.Context, []string, string, *querycontract.PHPConfigCursor, int) ([]querycontract.EntityContent, error)
 }
 
+// Directive and Mode are pointers so presence is distinguishable from
+// an explicit empty string: the OpenAPI oneOf is presence-based, so
+// {"directive":"","mode":"php-fpm"} is two present selectors and
+// must answer 400, not fall through to the non-empty value.
 type phpConfigSearchRequest struct {
-	RepoID    string `json:"repo_id"`
-	Directive string `json:"directive"`
-	Mode      string `json:"mode"`
-	Limit     int    `json:"limit"`
-	Cursor    string `json:"cursor"`
+	RepoID    string  `json:"repo_id"`
+	Directive *string `json:"directive"`
+	Mode      *string `json:"mode"`
+	Limit     int     `json:"limit"`
+	Cursor    string  `json:"cursor"`
 }
 
 // searchPHPConfig answers authored PHP declarations from indexed entities.
 // The query cursor traverses the whole grant in stable entity order.
 func (h *ContentHandler) searchPHPConfig(w http.ResponseWriter, r *http.Request) {
 	var req phpConfigSearchRequest
-	if err := querycontract.ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if (req.Directive == "") == (req.Mode == "") {
+	if (req.Directive == nil) == (req.Mode == nil) {
 		querycontract.WriteError(w, http.StatusBadRequest, "provide exactly one of directive or mode")
+		return
+	}
+	if req.Directive != nil && strings.TrimSpace(*req.Directive) == "" {
+		querycontract.WriteError(w, http.StatusBadRequest, "directive must not be empty")
+		return
+	}
+	if req.Mode != nil && *req.Mode == "" {
+		querycontract.WriteError(w, http.StatusBadRequest, "mode must not be empty")
 		return
 	}
 	if req.Limit == 0 {
@@ -54,18 +66,18 @@ func (h *ContentHandler) searchPHPConfig(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	name := ""
-	if req.Directive != "" {
-		if !phpConfigNameAllowed(req.Directive) || phpconfig.CredentialKey(req.Directive) {
+	if req.Directive != nil {
+		if !phpConfigNameAllowed(*req.Directive) || phpconfig.CredentialKey(*req.Directive) {
 			querycontract.WriteError(w, http.StatusBadRequest, "invalid directive")
 			return
 		}
-		name = "php_directive:" + strings.ToLower(req.Directive)
+		name = "php_directive:" + strings.ToLower(*req.Directive)
 	} else {
-		if req.Mode != "mod_php" && req.Mode != "php-fpm" {
+		if *req.Mode != "mod_php" && *req.Mode != "php-fpm" {
 			querycontract.WriteError(w, http.StatusBadRequest, "mode must be mod_php or php-fpm")
 			return
 		}
-		name = "php_server_mode:" + req.Mode
+		name = "php_server_mode:" + *req.Mode
 	}
 	searcher, ok := h.Content.(phpConfigPageSearcher)
 	if !ok {

@@ -22,12 +22,12 @@ const Symbols = `
                 "type": "object",
                 "additionalProperties": false,
                 "anyOf": [
-                  {"required": ["symbol"]},
-                  {"required": ["query"]}
+                  {"required": ["symbol"], "properties": {"symbol": {"minLength": 1}}},
+                  {"required": ["query"], "properties": {"query": {"minLength": 1}}}
                 ],
                 "properties": {
-                  "symbol": {"type": "string", "minLength": 1, "description": "Symbol name to locate (non-empty)"},
-                  "query": {"type": "string", "minLength": 1, "description": "Compatibility alias for symbol (non-empty)"},
+                  "symbol": {"type": "string", "description": "Symbol name to locate (non-empty when it is the selector)"},
+                  "query": {"type": "string", "description": "Compatibility alias for symbol (non-empty when it is the selector)"},
                   "match_mode": {"type": "string", "enum": ["exact", "fuzzy"], "default": "exact"},
                   "repo_id": {"type": "string", "description": "Optional repository selector (canonical ID, name, slug, or path)"},
                   "language": {"type": "string", "description": "Optional language filter"},

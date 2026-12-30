@@ -6,7 +6,6 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,10 +25,15 @@ import (
 // parses the in-process openapi.Spec() document, extracts the declared
 // request constraints for the nine operations below, and drives the
 // real mounted handlers with boundary inputs derived from those
-// constraints. A request the spec declares invalid must answer 400 and
-// a minimally valid request must not answer 400 (it may answer 404,
-// 501, or 503 against the nil/fake backends mounted here, because
-// validation runs before any backend read).
+// constraints. Every case pins an explicit wantStatus: a request the
+// spec declares invalid must answer exactly 400, and a minimally valid
+// request must answer the exact status the mounted handler produces
+// against the nil/fake backends here (200, the relationships
+// entity-not-found 404, 501, or 503). No case accepts 500, and no
+// valid case may pass on a generic unmounted-route 404: the mux mounts
+// every handler under test, so a 404 is only ever the relationships
+// handler's own not-found answer. Sections 5-9 live in
+// openapi_request_contract_cases_test.go.
 
 type contractFakeGraph struct{}
 
@@ -199,12 +203,11 @@ func contractMux() *http.ServeMux {
 }
 
 type contractCase struct {
-	name    string
-	method  string
-	target  string
-	body    string
-	want400 bool
-	want200 bool
+	name       string
+	method     string
+	target     string
+	body       string
+	wantStatus int
 }
 
 func contractRunCases(t *testing.T, mux http.Handler, cases []contractCase) {
@@ -212,25 +215,14 @@ func contractRunCases(t *testing.T, mux http.Handler, cases []contractCase) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var body *strings.Reader
-			if tc.body != "" {
-				body = strings.NewReader(tc.body)
-			} else {
-				body = strings.NewReader("")
-			}
-			req := httptest.NewRequest(tc.method, tc.target, body)
+			req := httptest.NewRequest(tc.method, tc.target, strings.NewReader(tc.body))
 			if tc.method == http.MethodPost {
 				req.Header.Set("Content-Type", "application/json")
 			}
 			rec := httptest.NewRecorder()
 			mux.ServeHTTP(rec, req)
-			switch {
-			case tc.want200 && rec.Code != http.StatusOK:
-				t.Errorf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
-			case tc.want400 && rec.Code != http.StatusBadRequest:
-				t.Errorf("status = %d, want 400 for a spec-invalid request (body %s)", rec.Code, rec.Body.String())
-			case !tc.want400 && !tc.want200 && rec.Code == http.StatusBadRequest:
-				t.Errorf("status = 400, want non-400 for a spec-valid request (body %s)", rec.Body.String())
+			if rec.Code != tc.wantStatus {
+				t.Errorf("status = %d, want %d (body %s)", rec.Code, tc.wantStatus, rec.Body.String())
 			}
 		})
 	}
@@ -254,11 +246,13 @@ func TestOpenAPIRequestContract13598(t *testing.T) {
 		t.Errorf("changed-since description must state scope selectors are mutually exclusive")
 	}
 	contractRunCases(t, mux, []contractCase{
-		{"changed-since missing all", http.MethodGet, "/api/v0/freshness/changed-since", "", true, false},
-		{"changed-since scope without since", http.MethodGet, "/api/v0/freshness/changed-since?scope_id=s1", "", true, false},
-		{"changed-since both scope selectors", http.MethodGet, "/api/v0/freshness/changed-since?scope_id=s1&repository=r1&since_generation_id=g1", "", true, false},
-		{"changed-since scope and generation", http.MethodGet, "/api/v0/freshness/changed-since?scope_id=s1&since_generation_id=g1", "", false, false},
-		{"changed-since repository and observed_at", http.MethodGet, "/api/v0/freshness/changed-since?repository=r1&since_observed_at=2026-01-01T00:00:00Z", "", false, false},
+		{"changed-since missing all", http.MethodGet, "/api/v0/freshness/changed-since", "", http.StatusBadRequest},
+		{"changed-since scope without since", http.MethodGet, "/api/v0/freshness/changed-since?scope_id=s1", "", http.StatusBadRequest},
+		{"changed-since both scope selectors", http.MethodGet, "/api/v0/freshness/changed-since?scope_id=s1&repository=r1&since_generation_id=g1", "", http.StatusBadRequest},
+		{"changed-since since without scope selector", http.MethodGet, "/api/v0/freshness/changed-since?since_generation_id=g1", "", http.StatusBadRequest},
+		{"changed-since scope and generation", http.MethodGet, "/api/v0/freshness/changed-since?scope_id=s1&since_generation_id=g1", "", http.StatusServiceUnavailable},
+		{"changed-since repository and observed_at", http.MethodGet, "/api/v0/freshness/changed-since?repository=r1&since_observed_at=2026-01-01T00:00:00Z", "", http.StatusServiceUnavailable},
+		{"changed-since both since references", http.MethodGet, "/api/v0/freshness/changed-since?scope_id=s1&since_generation_id=g1&since_observed_at=2026-01-01T00:00:00Z", "", http.StatusServiceUnavailable},
 	})
 
 	// 2. GET /package-registry/packages
@@ -279,11 +273,15 @@ func TestOpenAPIRequestContract13598(t *testing.T) {
 		t.Errorf("packages limit schema = %v, want minimum 1 maximum 200", limitSchema)
 	}
 	contractRunCases(t, mux, []contractCase{
-		{"packages missing selector", http.MethodGet, "/api/v0/package-registry/packages?limit=5", "", true, false},
-		{"packages name without anchor", http.MethodGet, "/api/v0/package-registry/packages?name=left-pad&limit=5", "", true, false},
-		{"packages missing limit", http.MethodGet, "/api/v0/package-registry/packages?ecosystem=npm", "", true, false},
-		{"packages ecosystem browse", http.MethodGet, "/api/v0/package-registry/packages?ecosystem=npm&limit=5", "", false, false},
-		{"packages name with package_id", http.MethodGet, "/api/v0/package-registry/packages?package_id=p1&name=left-pad&limit=5", "", false, false},
+		{"packages missing selector", http.MethodGet, "/api/v0/package-registry/packages?limit=5", "", http.StatusBadRequest},
+		{"packages name without anchor", http.MethodGet, "/api/v0/package-registry/packages?name=left-pad&limit=5", "", http.StatusBadRequest},
+		{"packages missing limit", http.MethodGet, "/api/v0/package-registry/packages?ecosystem=npm", "", http.StatusBadRequest},
+		{"packages limit zero", http.MethodGet, "/api/v0/package-registry/packages?ecosystem=npm&limit=0", "", http.StatusBadRequest},
+		{"packages limit over maximum", http.MethodGet, "/api/v0/package-registry/packages?ecosystem=npm&limit=201", "", http.StatusBadRequest},
+		{"packages ecosystem browse", http.MethodGet, "/api/v0/package-registry/packages?ecosystem=npm&limit=5", "", http.StatusOK},
+		{"packages name with package_id", http.MethodGet, "/api/v0/package-registry/packages?package_id=p1&name=left-pad&limit=5", "", http.StatusOK},
+		{"packages package_id alone", http.MethodGet, "/api/v0/package-registry/packages?package_id=p1&limit=5", "", http.StatusOK},
+		{"packages ecosystem and name", http.MethodGet, "/api/v0/package-registry/packages?ecosystem=npm&name=left-pad&limit=5", "", http.StatusOK},
 	})
 
 	// 3. GET /package-registry/correlations
@@ -296,8 +294,9 @@ func TestOpenAPIRequestContract13598(t *testing.T) {
 		t.Errorf("correlations limit must be required")
 	}
 	contractRunCases(t, mux, []contractCase{
-		{"correlations missing anchor", http.MethodGet, "/api/v0/package-registry/correlations?limit=5", "", true, false},
-		{"correlations package anchor", http.MethodGet, "/api/v0/package-registry/correlations?package_id=p1&limit=5", "", false, false},
+		{"correlations missing anchor", http.MethodGet, "/api/v0/package-registry/correlations?limit=5", "", http.StatusBadRequest},
+		{"correlations missing limit", http.MethodGet, "/api/v0/package-registry/correlations?package_id=p1", "", http.StatusBadRequest},
+		{"correlations package anchor", http.MethodGet, "/api/v0/package-registry/correlations?package_id=p1&limit=5", "", http.StatusServiceUnavailable},
 	})
 
 	// 4. GET /repository/manifest-dependencies
@@ -310,133 +309,18 @@ func TestOpenAPIRequestContract13598(t *testing.T) {
 		t.Errorf("manifest-dependencies constraints = %v, want all_or_none cursor pair", constraints)
 	}
 	contractRunCases(t, mux, []contractCase{
-		{"manifest missing repository_id", http.MethodGet, "/api/v0/repository/manifest-dependencies", "", true, false},
-		{"manifest half cursor", http.MethodGet, "/api/v0/repository/manifest-dependencies?repository_id=r1&after_fact_id=f1", "", true, false},
-		{"manifest repository only", http.MethodGet, "/api/v0/repository/manifest-dependencies?repository_id=r1", "", false, false},
+		{"manifest missing repository_id", http.MethodGet, "/api/v0/repository/manifest-dependencies", "", http.StatusBadRequest},
+		{"manifest half cursor fact only", http.MethodGet, "/api/v0/repository/manifest-dependencies?repository_id=r1&after_fact_id=f1", "", http.StatusBadRequest},
+		{"manifest half cursor observed only", http.MethodGet, "/api/v0/repository/manifest-dependencies?repository_id=r1&after_observed_at=2026-01-01T00:00:00Z", "", http.StatusBadRequest},
+		{"manifest repository only", http.MethodGet, "/api/v0/repository/manifest-dependencies?repository_id=r1", "", http.StatusServiceUnavailable},
+		{"manifest full cursor pair", http.MethodGet, "/api/v0/repository/manifest-dependencies?repository_id=r1&after_observed_at=2026-01-01T00:00:00Z&after_fact_id=f1", "", http.StatusServiceUnavailable},
 	})
 
-	// 5. POST /code/symbols/search
-	op = contractOp(t, doc, "post", "/api/v0/code/symbols/search")
-	schema := contractBodySchema(t, op)
-	if schema["additionalProperties"] != false {
-		t.Errorf("symbols/search additionalProperties = %v, want false", schema["additionalProperties"])
-	}
-	combos := contractCombos(schema, "anyOf")
-	if !contractHasCombo(combos, []string{"symbol"}) || !contractHasCombo(combos, []string{"query"}) {
-		t.Errorf("symbols/search anyOf = %v, want symbol|query", combos)
-	}
-	for _, field := range []string{"symbol", "query"} {
-		if contractNum(t, contractProp(t, schema, field), "minLength") != 1 {
-			t.Errorf("symbols/search %s must declare minLength 1", field)
-		}
-	}
-	contractRunCases(t, mux, []contractCase{
-		{"symbols empty object", http.MethodPost, "/api/v0/code/symbols/search", `{}`, true, false},
-		{"symbols empty symbol", http.MethodPost, "/api/v0/code/symbols/search", `{"symbol":""}`, true, false},
-		{"symbols empty query", http.MethodPost, "/api/v0/code/symbols/search", `{"query":""}`, true, false},
-		{"symbols query alias", http.MethodPost, "/api/v0/code/symbols/search", `{"query":"Foo"}`, false, false},
-		{"symbols symbol", http.MethodPost, "/api/v0/code/symbols/search", `{"symbol":"Foo"}`, false, false},
-	})
-
-	// 6. POST /code/relationships
-	op = contractOp(t, doc, "post", "/api/v0/code/relationships")
-	schema = contractBodySchema(t, op)
-	if schema["additionalProperties"] != false {
-		t.Errorf("relationships additionalProperties = %v, want false", schema["additionalProperties"])
-	}
-	combos = contractCombos(schema, "anyOf")
-	if !contractHasCombo(combos, []string{"entity_id"}) || !contractHasCombo(combos, []string{"name"}) {
-		t.Errorf("relationships anyOf = %v, want entity_id|name", combos)
-	}
-	for _, field := range []string{"entity_id", "name"} {
-		if contractNum(t, contractProp(t, schema, field), "minLength") != 1 {
-			t.Errorf("relationships %s must declare minLength 1", field)
-		}
-	}
-	entityDesc, _ := contractProp(t, schema, "entity_id")["description"].(string)
-	opDesc, _ := op["description"].(string)
-	if !strings.Contains(entityDesc+opDesc, "takes precedence") {
-		t.Errorf("relationships must document entity_id precedence over name")
-	}
-	contractRunCases(t, mux, []contractCase{
-		{"relationships empty object", http.MethodPost, "/api/v0/code/relationships", `{}`, true, false},
-		{"relationships empty entity_id", http.MethodPost, "/api/v0/code/relationships", `{"entity_id":""}`, true, false},
-		{"relationships whitespace entity_id", http.MethodPost, "/api/v0/code/relationships", `{"entity_id":"   "}`, true, false},
-		{"relationships empty name", http.MethodPost, "/api/v0/code/relationships", `{"name":""}`, true, false},
-		{"relationships entity_id", http.MethodPost, "/api/v0/code/relationships", `{"entity_id":"e1"}`, false, false},
-		{"relationships entity_id precedence", http.MethodPost, "/api/v0/code/relationships", `{"entity_id":"e1","name":"Foo"}`, false, false},
-	})
-
-	// 7. POST /content/php-config/search
-	op = contractOp(t, doc, "post", "/api/v0/content/php-config/search")
-	schema = contractBodySchema(t, op)
-	if schema["additionalProperties"] != false {
-		t.Errorf("php-config additionalProperties = %v, want false", schema["additionalProperties"])
-	}
-	combos = contractCombos(schema, "oneOf")
-	if !contractHasCombo(combos, []string{"directive"}) || !contractHasCombo(combos, []string{"mode"}) {
-		t.Errorf("php-config oneOf = %v, want directive|mode", combos)
-	}
-	directive := contractProp(t, schema, "directive")
-	if contractNum(t, directive, "minLength") != 1 || contractNum(t, directive, "maxLength") != 128 {
-		t.Errorf("php-config directive = %v, want minLength 1 maxLength 128", directive)
-	}
-	if modes := contractStringList(contractProp(t, schema, "mode")["enum"]); !contractSameStrings(modes, []string{"mod_php", "php-fpm"}) {
-		t.Errorf("php-config mode enum = %v", modes)
-	}
-	contractRunCases(t, mux, []contractCase{
-		{"php-config empty object", http.MethodPost, "/api/v0/content/php-config/search", `{}`, true, false},
-		{"php-config empty directive", http.MethodPost, "/api/v0/content/php-config/search", `{"directive":""}`, true, false},
-		{"php-config both selectors", http.MethodPost, "/api/v0/content/php-config/search", `{"directive":"memory_limit","mode":"php-fpm"}`, true, false},
-		{"php-config directive only", http.MethodPost, "/api/v0/content/php-config/search", `{"directive":"memory_limit"}`, false, false},
-		{"php-config mode only", http.MethodPost, "/api/v0/content/php-config/search", `{"mode":"php-fpm"}`, false, false},
-	})
-
-	// 8. POST /code/divergence/report (spec already carries maximum 10)
-	op = contractOp(t, doc, "post", "/api/v0/code/divergence/report")
-	schema = contractBodySchema(t, op)
-	if schema["additionalProperties"] != false {
-		t.Errorf("divergence/report additionalProperties = %v, want false", schema["additionalProperties"])
-	}
-	if required := contractStringList(schema["required"]); !contractSameStrings(required, []string{"repo_id"}) {
-		t.Errorf("divergence/report required = %v, want [repo_id]", required)
-	}
-	limitProp := contractProp(t, schema, "limit")
-	limitMax := int(contractNum(t, limitProp, "maximum"))
-	if contractNum(t, limitProp, "minimum") != 1 || limitMax != 10 {
-		t.Errorf("divergence/report limit = %v, want minimum 1 maximum 10", limitProp)
-	}
-	topProp := contractProp(t, schema, "top_per_kind")
-	if contractNum(t, topProp, "minimum") != 0 || contractNum(t, topProp, "maximum") != 10 {
-		t.Errorf("divergence/report top_per_kind = %v, want minimum 0 maximum 10", topProp)
-	}
-	contractRunCases(t, mux, []contractCase{
-		{"divergence missing repo_id", http.MethodPost, "/api/v0/code/divergence/report", `{}`, true, false},
-		{"divergence limit over spec maximum", http.MethodPost, "/api/v0/code/divergence/report", fmt.Sprintf(`{"repo_id":"repo-1","limit":%d}`, limitMax+10), true, false},
-		{"divergence top_per_kind over maximum", http.MethodPost, "/api/v0/code/divergence/report", `{"repo_id":"repo-1","top_per_kind":11}`, true, false},
-		{"divergence valid limit", http.MethodPost, "/api/v0/code/divergence/report", `{"repo_id":"repo-1","limit":5}`, false, false},
-	})
-
-	// 9. POST /answer-quality/score
-	op = contractOp(t, doc, "post", "/api/v0/answer-quality/score")
-	schema = contractBodySchema(t, op)
-	if schema["additionalProperties"] != false {
-		t.Errorf("answer-quality/score additionalProperties = %v, want false", schema["additionalProperties"])
-	}
-	if required := contractStringList(schema["required"]); !contractSameStrings(required, []string{"version", "prompts"}) {
-		t.Errorf("answer-quality/score required = %v, want [version prompts]", required)
-	}
-	versions := contractStringList(contractProp(t, schema, "version")["enum"])
-	if !contractSameStrings(versions, []string{"answer-quality-scorecard/v1"}) {
-		t.Errorf("answer-quality/score version enum = %v, want [answer-quality-scorecard/v1]", versions)
-	}
-	validVersion := "answer-quality-scorecard/v1"
-	if len(versions) > 0 {
-		validVersion = versions[0]
-	}
-	contractRunCases(t, mux, []contractCase{
-		{"score valid", http.MethodPost, "/api/v0/answer-quality/score", fmt.Sprintf(`{"version":%q,"prompts":[]}`, validVersion), false, true},
-		{"score wrong version", http.MethodPost, "/api/v0/answer-quality/score", `{"version":"v9","prompts":[]}`, true, false},
-		{"score unknown field", http.MethodPost, "/api/v0/answer-quality/score", fmt.Sprintf(`{"version":%q,"prompts":[],"bogus":1}`, validVersion), true, false},
-	})
+	// Sections 5-9 (body-schema operations) live in
+	// openapi_request_contract_cases_test.go.
+	contractCheckSymbolsSearch(t, doc, mux)
+	contractCheckRelationships(t, doc, mux)
+	contractCheckPHPConfig(t, doc, mux)
+	contractCheckDivergence(t, doc, mux)
+	contractCheckScore(t, doc, mux)
 }
