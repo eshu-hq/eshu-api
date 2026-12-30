@@ -578,7 +578,7 @@ jobs:
           ESHU_TEST_PG_DSN: postgres://postgres:liveproof@localhost:5432/postgres?sslmode=disable
         run: |
           set -euo pipefail
-          pkgs=(./cmd/eshu-api/ ./internal/adminmut/ ./internal/adminread/ ./internal/authread/ ./internal/pgpools/ ./internal/query/kubernetes/)
+          pkgs=(./cmd/eshu-api/ ./internal/adminmut/ ./internal/adminread/ ./internal/authread/ ./internal/pgpools/ ./internal/pgstore/cloudposture/ ./internal/query/kubernetes/)
           # Capture the listing first so a compile failure fails the step
           # with its own error; list under -race so the run reuses the build.
           listing="$(go test -race "${pkgs[@]}" -list 'Live')"
