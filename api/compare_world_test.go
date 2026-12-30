@@ -275,13 +275,14 @@ func (c comparePGConn) QueryContext(_ context.Context, query string, args []driv
 		var rows [][]driver.Value
 		for _, f := range p.files {
 			if f.repoID == repoID && f.relativePath == relPath {
+				// The single-file read also selects indexed_at (#941).
 				rows = append(rows, []driver.Value{
 					f.repoID, f.relativePath, f.commitSHA, f.content,
-					f.contentHash, f.lineCount, f.language, f.artifactType,
+					f.contentHash, f.lineCount, f.language, f.artifactType, nil,
 				})
 			}
 		}
-		return &comparePGRows{rows: rows}, nil
+		return &comparePGRows{rows: rows, cols: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"}}, nil
 	}
 	if !p.noRecord {
 		p.listHits = append(p.listHits, repoID)
@@ -313,10 +314,14 @@ func (c comparePGConn) QueryContext(_ context.Context, query string, args []driv
 
 type comparePGRows struct {
 	rows [][]driver.Value
+	cols []string
 	idx  int
 }
 
-func (*comparePGRows) Columns() []string {
+func (r *comparePGRows) Columns() []string {
+	if len(r.cols) != 0 {
+		return r.cols
+	}
 	return []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"}
 }
 func (*comparePGRows) Close() error { return nil }

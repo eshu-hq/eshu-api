@@ -82,23 +82,39 @@ func (h *Handler) getRepositoryStats(w http.ResponseWriter, r *http.Request) {
 		repositoryStatsTruthBasis(coverageMap),
 		"resolved from bounded repository identity and content coverage; missing coverage remains explicit",
 	)
-	applyCoverageFreshnessObservedAt(envelope, &coverage)
+	applyCoverageFreshnessObservedAt(envelope, &coverage, h.now())
 
 	querycontract.WriteSuccess(w, r, http.StatusOK, response, envelope)
 }
 
-// applyCoverageFreshnessObservedAt stamps truth.freshness.observed_at from
-// the content coverage timestamps already loaded for the response (#941), so
-// a "fresh" answer names the evidence instant it reflects. It never changes
-// the freshness state or invents a cause, and it is a no-op without a loaded
-// non-zero coverage timestamp (no extra reads).
-func applyCoverageFreshnessObservedAt(envelope *querycontract.TruthEnvelope, coverage *querycontract.RepositoryContentCoverage) {
+// profile lives beside now (moved from handler.go, which is at the 500-line
+// cap): both are the handler's nil-tolerant configuration accessors.
+func (h *Handler) profile() querycontract.QueryProfile {
+	if h == nil {
+		return querycontract.ProfileProduction
+	}
+	return querycontract.NormalizeQueryProfile(string(h.Profile))
+}
+
+func (h *Handler) now() time.Time {
+	if h != nil && h.Now != nil {
+		return h.Now()
+	}
+	return time.Now()
+}
+
+// applyCoverageFreshnessObservedAt stamps truth.freshness from the content
+// coverage timestamps already loaded for the response (#941): observed_at
+// names the evidence instant, and the documented repo-content staleness
+// bound downgrades a snapshot older than RepoContentStaleAfter to stale
+// (never with an invented cause). It is a no-op without a loaded non-zero
+// coverage timestamp (no extra reads).
+func applyCoverageFreshnessObservedAt(envelope *querycontract.TruthEnvelope, coverage *querycontract.RepositoryContentCoverage, now time.Time) {
 	if envelope == nil || coverage == nil {
 		return
 	}
-	if latest := latestCoverageTimestamp(coverage.FileIndexedAt, coverage.EntityIndexedAt); !latest.IsZero() {
-		envelope.Freshness.ObservedAt = latest.UTC().Format(time.RFC3339)
-	}
+	latest := latestCoverageTimestamp(coverage.FileIndexedAt, coverage.EntityIndexedAt)
+	querycontract.ApplyObservedFreshness(envelope, latest, now, querycontract.RepoContentStaleAfter)
 }
 
 func (h *Handler) resolveRepositoryStatsPathSelector(

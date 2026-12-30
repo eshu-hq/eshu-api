@@ -46,6 +46,16 @@ type CodeHandler struct {
 	// is refused with a 503 rather than silently returning empty
 	// relationship lists (#6060).
 	ContentRelationships querycontract.ContentRelationshipBuilder
+	// Now is the clock the #941 staleness policy evaluates entity indexed_at
+	// against. Nil uses time.Now; tests pin it.
+	Now func() time.Time
+}
+
+func (h *CodeHandler) now() time.Time {
+	if h != nil && h.Now != nil {
+		return h.Now()
+	}
+	return time.Now()
 }
 
 // Mount registers all /api/v0/code/* routes on the given mux.

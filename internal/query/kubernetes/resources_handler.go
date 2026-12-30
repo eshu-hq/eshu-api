@@ -236,7 +236,7 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		rows = rows[:limit]
 	}
 	if !noRead {
-		envelope.Freshness = listFreshness(rows)
+		envelope.Freshness = listFreshness(rows, h.now())
 	}
 	body := map[string]any{"resources": rows, "count": len(rows), "limit": limit, "truncated": truncated}
 	var nextArgs map[string]any
@@ -317,7 +317,7 @@ func (h *Handler) summarizeResources(w http.ResponseWriter, r *http.Request) {
 	if truncated {
 		summary.Buckets = summary.Buckets[:limit]
 	}
-	envelope.Freshness = summaryFreshness(summary)
+	envelope.Freshness = summaryFreshness(summary, h.now())
 	var pageMeta pagination.Metadata
 	switch {
 	case noRead || summary.TotalBuckets > 0 || (offset == 0 && !truncated):
@@ -348,8 +348,10 @@ func (h *Handler) summarizeResources(w http.ResponseWriter, r *http.Request) {
 // listFreshness reports the newest observation the returned rows carry,
 // mirroring summaryFreshness (#941). A read that matched no live objects has
 // no evidence to call fresh; rows whose ObservedAt are all zero keep the
-// default fresh state without an invented observed_at.
-func listFreshness(rows []ResourceRow) querycontract.TruthFreshness {
+// default fresh state without an invented observed_at. A non-zero newest
+// observation is judged by the documented live-runtime staleness bound, so
+// an hours-old snapshot reports stale instead of fresh (#941 Part 2).
+func listFreshness(rows []ResourceRow, now time.Time) querycontract.TruthFreshness {
 	if len(rows) == 0 {
 		return querycontract.TruthFreshness{
 			State:  querycontract.FreshnessUnavailable,
@@ -362,26 +364,20 @@ func listFreshness(rows []ResourceRow) querycontract.TruthFreshness {
 			newest = row.ObservedAt
 		}
 	}
-	freshness := querycontract.TruthFreshness{State: querycontract.FreshnessFresh}
-	if !newest.IsZero() {
-		freshness.ObservedAt = newest.UTC().Format(time.RFC3339)
-	}
-	return freshness
+	return querycontract.EvaluateFreshness(newest, now, querycontract.LiveRuntimeStaleAfter)
 }
 
 // summaryFreshness reports the newest observation the counted rows carry.
-// No rows means there is no live evidence to call fresh.
-func summaryFreshness(s ResourceSummary) querycontract.TruthFreshness {
+// No rows means there is no live evidence to call fresh. A counted snapshot
+// is judged by the same live-runtime staleness bound as listFreshness.
+func summaryFreshness(s ResourceSummary, now time.Time) querycontract.TruthFreshness {
 	if s.TotalObjects == 0 || s.MaxObservedAt.IsZero() {
 		return querycontract.TruthFreshness{
 			State:  querycontract.FreshnessUnavailable,
 			Detail: "no live kubernetes objects matched the filter",
 		}
 	}
-	return querycontract.TruthFreshness{
-		State:      querycontract.FreshnessFresh,
-		ObservedAt: s.MaxObservedAt.UTC().Format(time.RFC3339),
-	}
+	return querycontract.EvaluateFreshness(s.MaxObservedAt, now, querycontract.LiveRuntimeStaleAfter)
 }
 
 // writeLiveReadFailure maps a store error: a filter error is 400, a graph or

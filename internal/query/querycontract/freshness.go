@@ -3,7 +3,10 @@
 
 package querycontract
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // FreshnessCause is the closed, prompt-facing reason a TruthFreshness state is
 // not fresh. It explains WHY an answer is stale, building, or unavailable so a
@@ -156,6 +159,75 @@ func WithFreshnessCause(truth *TruthEnvelope, cause FreshnessCause) {
 		next := check
 		truth.Freshness.NextCheck = &next
 	}
+}
+
+// Documented staleness bounds (#941). A surface may call its evidence fresh
+// only while the newest evidence it actually read is younger than its bound;
+// past the bound the same evidence is reported stale with observed_at set, so
+// a consumer can see exactly how old the answer is instead of trusting a bare
+// {"state":"fresh"}. The bounds are deliberately coarse and per evidence
+// class, not per route:
+//
+//   - RepoContentStaleAfter (7 days) covers repository content snapshots
+//     (content_files/content_entities indexed_at): repositories are reindexed
+//     on change and swept periodically, so a snapshot with no indexing
+//     evidence for a week can no longer be claimed current, while a dormant
+//     repository reindexed within the week still reads fresh. The
+//     2-month-old snapshot in #941 (2026-10-30) is stale under this bound.
+//   - LiveRuntimeStaleAfter (1 hour) covers live runtime snapshots such as
+//     kubernetes_live_objects_current observed_at: collectors observe live
+//     objects continuously, so an hours-old newest observation (the 7-hour
+//     snapshot in #941) means the live feed lagged, not that the cluster is
+//     quiet.
+const (
+	// RepoContentStaleAfter bounds repository content-index evidence age.
+	RepoContentStaleAfter = 7 * 24 * time.Hour
+	// LiveRuntimeStaleAfter bounds live runtime snapshot evidence age.
+	LiveRuntimeStaleAfter = time.Hour
+)
+
+// EvaluateFreshness is the single deterministic staleness decision (#941): it
+// turns the newest evidence instant a handler actually read into a
+// TruthFreshness under the surface's documented maxAge bound, evaluated
+// against the injected now (handlers pass their Now clock; tests pin it).
+//
+//   - A zero observedAt means the read carried no timestamp evidence. The
+//     result keeps the historical additive shape — fresh with no
+//     observed_at — rather than inventing an instant or downgrading on an
+//     absence the handler never claimed to measure.
+//   - Age at most maxAge (the boundary itself included) is fresh; a future
+//     observedAt (writer clock skew) is fresh, never stale on a negative age.
+//   - Age past maxAge is stale with observed_at populated (RFC3339 UTC) and a
+//     Detail naming the bound. Age alone proves no member of the closed
+//     FreshnessCause enumeration, so Cause and NextCheck stay empty: a stale
+//     answer was correct at observed_at, and inventing a cause here would
+//     violate the "attach a cause only with evidence" rule on FreshnessCause.
+func EvaluateFreshness(observedAt, now time.Time, maxAge time.Duration) TruthFreshness {
+	if observedAt.IsZero() {
+		return TruthFreshness{State: FreshnessFresh}
+	}
+	freshness := TruthFreshness{
+		State:      FreshnessFresh,
+		ObservedAt: observedAt.UTC().Format(time.RFC3339),
+	}
+	if now.Sub(observedAt) > maxAge {
+		freshness.State = FreshnessStale
+		freshness.Detail = fmt.Sprintf("newest evidence observed_at is older than the %s freshness bound for this surface", maxAge)
+	}
+	return freshness
+}
+
+// ApplyObservedFreshness stamps EvaluateFreshness onto a truth envelope. It
+// is a no-op for a nil envelope, a zero observedAt (no evidence to stamp), or
+// an envelope whose freshness state is not fresh — a handler that already
+// chose stale, building, or unavailable from its own evidence keeps that
+// verdict and its detail; the age policy only ever downgrades the default
+// fresh that BuildTruthEnvelope seeds.
+func ApplyObservedFreshness(truth *TruthEnvelope, observedAt, now time.Time, maxAge time.Duration) {
+	if truth == nil || truth.Freshness.State != FreshnessFresh || observedAt.IsZero() {
+		return
+	}
+	truth.Freshness = EvaluateFreshness(observedAt, now, maxAge)
 }
 
 // NullableRFC3339 formats value for status payloads, returning nil for the

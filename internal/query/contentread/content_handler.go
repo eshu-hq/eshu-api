@@ -42,6 +42,16 @@ type ContentHandler struct {
 	// on the semantic-search embedder being enabled; when nil the lexical
 	// content-index order is served unchanged.
 	HybridRanker ContentResultReranker
+	// Now is the clock the #941 staleness policy evaluates file indexed_at
+	// against. Nil uses time.Now; tests pin it.
+	Now func() time.Time
+}
+
+func (h *ContentHandler) now() time.Time {
+	if h != nil && h.Now != nil {
+		return h.Now()
+	}
+	return time.Now()
 }
 
 func (h *ContentHandler) profile() querycontract.QueryProfile {
@@ -127,7 +137,11 @@ func (h *ContentHandler) readFile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := boundFileContentRead(*fc, req.ByteOffset, maxBytes)
-	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact file content lookup"))
+	// #941: the file row's own indexed_at is the freshness evidence; a zero
+	// value (a store that does not select it) keeps the default fresh shape.
+	envelope := querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact file content lookup")
+	querycontract.ApplyObservedFreshness(envelope, fc.IndexedAt, h.now(), querycontract.RepoContentStaleAfter)
+	querycontract.WriteSuccess(w, r, http.StatusOK, resp, envelope)
 }
 
 // readFileLines reads a line range from a file.

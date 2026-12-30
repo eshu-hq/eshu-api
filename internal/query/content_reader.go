@@ -120,7 +120,12 @@ var (
 // EntityContent is one indexed entity and its content metadata.
 type EntityContent = querycontract.EntityContent
 
-// GetFileContent returns one file by repo_id and relative_path.
+// GetFileContent returns one file by repo_id and relative_path. It selects
+// the GetFileStatement columns plus indexed_at (#941): the single-file read
+// is the one content_files consumer that must name its evidence instant in
+// truth.freshness.observed_at, while the shared artifacts statements (list
+// and batched reads, and the guard that re-implements them) keep their
+// column contract unchanged.
 func (cr *ContentReader) GetFileContent(ctx context.Context, repoID, relativePath string) (*FileContent, error) {
 	ctx, span := cr.tracer.Start(
 		ctx, "postgres.query",
@@ -132,9 +137,17 @@ func (cr *ContentReader) GetFileContent(ctx context.Context, repoID, relativePat
 	)
 	defer span.End()
 
-	row := cr.db.QueryRowContext(ctx, contentartifacts.GetFileStatement, repoID, relativePath)
-	var file contentartifacts.File
-	err := row.Scan(contentartifacts.FileScanTargets(&file)...)
+	row := cr.db.QueryRowContext(ctx, `
+		SELECT repo_id, relative_path, coalesce(commit_sha, ''),
+		       content, content_hash, line_count, coalesce(language, ''),
+		       coalesce(artifact_type, ''), indexed_at
+		FROM content_files
+		WHERE repo_id = $1 AND relative_path = $2
+	`, repoID, relativePath)
+	var f FileContent
+	var indexedAt sql.NullTime
+	err := row.Scan(&f.RepoID, &f.RelativePath, &f.CommitSHA, &f.Content,
+		&f.ContentHash, &f.LineCount, &f.Language, &f.ArtifactType, &indexedAt)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -142,7 +155,9 @@ func (cr *ContentReader) GetFileContent(ctx context.Context, repoID, relativePat
 		span.RecordError(err)
 		return nil, fmt.Errorf("get file content: %w", err)
 	}
-	f := fileContentFromStoredFile(file)
+	if indexedAt.Valid {
+		f.IndexedAt = indexedAt.Time
+	}
 	return &f, nil
 }
 
@@ -262,10 +277,12 @@ func (cr *ContentReader) SearchEntitiesByName(
 		limit = 50
 	}
 
+	// indexed_at rides last so FindSymbol can stamp freshness evidence
+	// (#941) without a second read; other entity reads keep their columns.
 	query := `
 		SELECT entity_id, repo_id, relative_path, entity_type, entity_name,
 		       start_line, end_line, coalesce(language, ''), coalesce(source_cache, ''),
-		       metadata
+		       metadata, indexed_at
 		FROM content_entities
 		WHERE repo_id = $1 AND entity_name ILIKE '%' || $2 || '%'
 	`
@@ -295,8 +312,9 @@ func (cr *ContentReader) SearchEntitiesByName(
 	for rows.Next() {
 		var e EntityContent
 		var rawMetadata []byte
+		var indexedAt sql.NullTime
 		if err := rows.Scan(&e.EntityID, &e.RepoID, &e.RelativePath, &e.EntityType,
-			&e.EntityName, &e.StartLine, &e.EndLine, &e.Language, &e.SourceCache, &rawMetadata); err != nil {
+			&e.EntityName, &e.StartLine, &e.EndLine, &e.Language, &e.SourceCache, &rawMetadata, &indexedAt); err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan entity name result: %w", err)
 		}
@@ -304,6 +322,9 @@ func (cr *ContentReader) SearchEntitiesByName(
 		if err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan entity name result: %w", err)
+		}
+		if indexedAt.Valid {
+			e.IndexedAt = indexedAt.Time
 		}
 		results = append(results, e)
 	}

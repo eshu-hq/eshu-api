@@ -5,6 +5,7 @@ package query
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 
@@ -41,7 +42,7 @@ func (cr *ContentReader) SearchSymbols(
 	query := fmt.Sprintf(`
 		SELECT entity_id, repo_id, relative_path, entity_type, entity_name,
 		       start_line, end_line, coalesce(language, ''), coalesce(source_cache, ''),
-		       metadata
+		       metadata, indexed_at
 		FROM content_entities
 		WHERE %s
 		ORDER BY repo_id, relative_path, start_line, entity_name
@@ -60,6 +61,7 @@ func (cr *ContentReader) SearchSymbols(
 	for rows.Next() {
 		var entity EntityContent
 		var rawMetadata []byte
+		var indexedAt sql.NullTime
 		if err := rows.Scan(
 			&entity.EntityID,
 			&entity.RepoID,
@@ -71,6 +73,7 @@ func (cr *ContentReader) SearchSymbols(
 			&entity.Language,
 			&entity.SourceCache,
 			&rawMetadata,
+			&indexedAt,
 		); err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan symbol result: %w", err)
@@ -79,6 +82,9 @@ func (cr *ContentReader) SearchSymbols(
 		if err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan symbol result: %w", err)
+		}
+		if indexedAt.Valid {
+			entity.IndexedAt = indexedAt.Time
 		}
 		results = append(results, entity)
 	}

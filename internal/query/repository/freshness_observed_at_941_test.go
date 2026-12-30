@@ -45,6 +45,10 @@ func serveEnvelope941(t *testing.T, mux *http.ServeMux, path string) map[string]
 }
 
 func coverageHandler941(indexedAt time.Time, available bool) *Handler {
+	return coverageHandlerNow941(indexedAt, available, indexedAt.Add(time.Hour))
+}
+
+func coverageHandlerNow941(indexedAt time.Time, available bool, now time.Time) *Handler {
 	coverage := querycontract.RepositoryContentCoverage{Available: available}
 	if available {
 		coverage.FileCount = 42
@@ -55,6 +59,7 @@ func coverageHandler941(indexedAt time.Time, available bool) *Handler {
 		coverage.EntityTypes = []querycontract.RepositoryEntityTypeCount{{EntityType: "Function", Count: 7}}
 	}
 	return &Handler{
+		Now: func() time.Time { return now },
 		Neo4j: graph.FakeRepoGraphReader{
 			RunSingleFn: func(_ context.Context, cypher string, _ map[string]any) (map[string]any, error) {
 				if strings.Contains(cypher, "count(DISTINCT e)") {
@@ -99,6 +104,28 @@ func TestRepositoryStatsAndStoryFreshnessObservedAt(t *testing.T) {
 // TestRepositoryStatsFreshnessOmitsObservedAtWithoutCoverage proves the
 // additive contract: without loaded coverage evidence the envelope keeps its
 // prior shape (fresh, no observed_at, no cause).
+// TestRepositoryStatsAndStoryFreshnessStaleWhenSnapshotOld941 proves #941
+// Part 2: a 2-month-old content snapshot reports stale on stats and story.
+func TestRepositoryStatsAndStoryFreshnessStaleWhenSnapshotOld941(t *testing.T) {
+	t.Parallel()
+	indexedAt := time.Date(2026, 10, 30, 20, 13, 20, 0, time.UTC)
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	for _, path := range []string{
+		"/api/v0/repositories/repo-1/stats",
+		"/api/v0/repositories/repo-1/story",
+	} {
+		mux := http.NewServeMux()
+		coverageHandlerNow941(indexedAt, true, now).Mount(mux)
+		fresh := serveEnvelope941(t, mux, path)
+		if fresh["state"] != "stale" || fresh["observed_at"] != "2026-10-30T20:13:20Z" {
+			t.Fatalf("%s freshness = %v, want stale at content_last_indexed_at", path, fresh)
+		}
+		if _, ok := fresh["cause"]; ok {
+			t.Fatalf("%s stale by age carries invented cause: %v", path, fresh)
+		}
+	}
+}
+
 func TestRepositoryStatsFreshnessOmitsObservedAtWithoutCoverage(t *testing.T) {
 	t.Parallel()
 	mux := http.NewServeMux()

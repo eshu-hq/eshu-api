@@ -15,6 +15,16 @@ keeps authoritative zeroes distinct from unavailable data. Context falls back
 to graph counts when this port fails or is unavailable; stores without it
 retain the full-summary port.
 
+Freshness staleness (#941) is decided here, once: `EvaluateFreshness` turns
+the newest evidence instant a handler actually read into
+`truth.freshness` (`fresh` within the surface's bound, `stale` past it, with
+RFC3339 UTC `observed_at` either way; a zero instant keeps the prior fresh
+shape). The documented bounds are `RepoContentStaleAfter` (7 days, content
+`indexed_at` evidence) and `LiveRuntimeStaleAfter` (1 hour, live snapshot
+`observed_at` evidence). Age alone never attaches a `FreshnessCause`;
+`ApplyObservedFreshness` stamps the verdict onto an envelope without
+rewriting a non-fresh state a handler already chose.
+
 ## Ownership boundary
 
 This package owns query profiles, truth and error envelopes, freshness causes,

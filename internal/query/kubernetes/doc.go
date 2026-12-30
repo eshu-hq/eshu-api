@@ -33,7 +33,9 @@
 // it after the page fence and redacts the owner in SQL to the caller's grant.
 // A repo_id outside the grant reads no live objects at all. GET /api/v0/kubernetes/resources/summary counts the same
 // rows grouped by an allowlisted column with bounded limit/offset continuation
-// and reports freshness from MAX(observed_at). GET /api/v0/kubernetes/topology/{object_id}
+// and reports freshness from MAX(observed_at); both routes judge that newest
+// observation by querycontract.LiveRuntimeStaleAfter (#941), so an hours-old
+// snapshot reports stale with observed_at set. GET /api/v0/kubernetes/topology/{object_id}
 // anchors on the graph node whose uid equals the live object_id and reads six bounded
 // neighbor sections through a TopologyReader with configurable section limit
 // (1-100, default 25) and offset (0-1000, default 0); each section is capped and

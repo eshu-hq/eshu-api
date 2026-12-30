@@ -38,6 +38,13 @@ type FileContent struct {
 	// the lexical content-index order was served, so the lexical truth basis
 	// stays authoritative.
 	SearchBackend string `json:"search_backend,omitempty"`
+	// IndexedAt is the content_files.indexed_at instant of this row: the
+	// server-side freshness evidence a handler folds into
+	// truth.freshness.observed_at (#941). It is never serialized on the row
+	// itself — the truth envelope is the one wire surface for evidence age —
+	// and producers that do not select it leave it zero, which EvaluateFreshness
+	// treats as no timestamp evidence.
+	IndexedAt time.Time `json:"-"`
 }
 
 // PagePositionKey is the wire key a re-ranked page row carries for its
@@ -135,6 +142,10 @@ type EntityContent struct {
 	// offset order, which keeps next_offset a position the offset parameter
 	// can resume from (#7725).
 	PagePosition *int `json:"page_position,omitempty"`
+	// IndexedAt is the content_entities.indexed_at instant of this row, the
+	// EntityContent twin of FileContent.IndexedAt (#941): server-side-only
+	// freshness evidence for truth.freshness.observed_at, never serialized.
+	IndexedAt time.Time `json:"-"`
 }
 
 // EntityContentSearchRow shapes one entity content row into the wire map the

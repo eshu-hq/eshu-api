@@ -4,7 +4,10 @@
 
 `repository` holds the Handler HTTP surface and every file that
 declares one of its methods (lane B): the repository
-list/context/story/stats/coverage/tree/content/branches/freshness routes,
+list/context/story/stats/coverage/tree/content/branches/freshness routes
+(stats and story stamp `truth.freshness` from the loaded content coverage
+`indexed_at` under `querycontract.RepoContentStaleAfter`, #941, evaluated
+against `Handler.Now`),
 the `GET /api/v0/catalog` routes and catalog workload-enrichment reads
 served through the same handler, the entity-semantics shaping the story
 reads share with the entity layer, and the deployment/config/workflow

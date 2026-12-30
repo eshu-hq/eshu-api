@@ -98,6 +98,14 @@ func (c codeSearchDBConn) QueryContext(_ context.Context, query string, args []d
 		if codeSearchQueryMatchesNone(args) {
 			return &codeSearchDBRows{}, nil
 		}
+		if strings.Contains(query, "indexed_at") {
+			// SearchEntitiesByName selects indexed_at since #941; the
+			// other name legs sharing this branch keep 10 columns.
+			cols := []string{"entity_id", "repo_id", "relative_path", "entity_type", "entity_name", "start_line", "end_line", "language", "source_cache", "metadata", "indexed_at"}
+			return &codeSearchDBRows{cols: cols, rows: [][]driver.Value{
+				append(codeSearchHandleRow(), nil), append(codeSearchRenderRow(), nil),
+			}}, nil
+		}
 		return &codeSearchDBRows{rows: [][]driver.Value{codeSearchHandleRow(), codeSearchRenderRow()}}, nil
 	case strings.Contains(query, "source_cache ILIKE"):
 		if codeSearchQueryMatchesNone(args) {

@@ -139,7 +139,8 @@ func assertEmptyFileLinesJSON(t *testing.T, label, raw string) {
 }
 
 // singleContentFileDB is a minimal driver.Connector returning one fixed
-// content_files row for GetFileStatement so non-live unit tests can pin
+// content_files row for the single-file read (GetFileStatement columns plus
+// indexed_at, #941) so non-live unit tests can pin
 // coreserve's GetFileLines behavior without a live PostgreSQL server.
 type singleContentFileDB struct {
 	repoID, relPath, content string
@@ -155,7 +156,7 @@ func (s *singleContentFileDB) Begin() (driver.Tx, error)                    { re
 func (s *singleContentFileDB) QueryContext(_ context.Context, _ string, _ []driver.NamedValue) (driver.Rows, error) {
 	return &singleContentFileRows{
 		values: []driver.Value{
-			s.repoID, s.relPath, "c0ffee", s.content, "hash1", s.lineCount, "go", "",
+			s.repoID, s.relPath, "c0ffee", s.content, "hash1", s.lineCount, "go", "", nil,
 		},
 	}, nil
 }
@@ -166,7 +167,7 @@ type singleContentFileRows struct {
 }
 
 func (r *singleContentFileRows) Columns() []string {
-	return []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"}
+	return []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"}
 }
 func (r *singleContentFileRows) Close() error { return nil }
 func (r *singleContentFileRows) Next(dest []driver.Value) error {

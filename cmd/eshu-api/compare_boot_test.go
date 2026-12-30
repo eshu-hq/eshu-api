@@ -405,23 +405,28 @@ func (bootComparePGConn) CheckNamedValue(*driver.NamedValue) error { return nil 
 
 func (bootComparePGConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
 	content := ""
-	if strings.Contains(query, "AND relative_path = $2") {
-		content = "environment: staging\nhost: orders.staging.example.com\n"
-	}
-	return &bootComparePGRows{row: []driver.Value{
+	row := []driver.Value{
 		"repo-1", "deploy/orders/staging.yaml", "sha-1", content, "hash-1", int64(2), "yaml", "config",
-	}}, nil
+	}
+	cols := []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"}
+	if strings.Contains(query, "AND relative_path = $2") {
+		// The single-file read also selects indexed_at (#941); the list
+		// read this fake also serves keeps the 8-column artifacts shape.
+		row[3] = "environment: staging\nhost: orders.staging.example.com\n"
+		row = append(row, nil)
+		cols = append(cols, "indexed_at")
+	}
+	return &bootComparePGRows{row: row, cols: cols}, nil
 }
 
 type bootComparePGRows struct {
 	row  []driver.Value
+	cols []string
 	done bool
 }
 
-func (*bootComparePGRows) Columns() []string {
-	return []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"}
-}
-func (*bootComparePGRows) Close() error { return nil }
+func (r *bootComparePGRows) Columns() []string { return r.cols }
+func (*bootComparePGRows) Close() error        { return nil }
 func (r *bootComparePGRows) Next(dest []driver.Value) error {
 	if r.done {
 		return io.EOF

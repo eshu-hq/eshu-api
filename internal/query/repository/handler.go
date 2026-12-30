@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/incident"
 	"github.com/eshu-hq/eshu-api/internal/query/kubernetes"
@@ -59,6 +60,9 @@ type Handler struct {
 	Retirements PageRetirementReader
 	Profile     querycontract.QueryProfile
 	Logger      *slog.Logger
+	// Now is the clock the #941 staleness policy evaluates content coverage
+	// indexed_at against. Nil uses time.Now; tests pin it.
+	Now func() time.Time
 	// Instruments records eshu_dp_config_artifact_candidates_total for the
 	// story and context deployment-artifact loads (#7951). Nil records none.
 	Instruments *telemetry.Instruments
@@ -105,13 +109,6 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 		Profile: h.profile(),
 		Logger:  h.Logger,
 	}).Mount(mux)
-}
-
-func (h *Handler) profile() querycontract.QueryProfile {
-	if h == nil {
-		return querycontract.ProfileProduction
-	}
-	return querycontract.NormalizeQueryProfile(string(h.Profile))
 }
 
 // listRepositories returns a bounded page of indexed repositories. It also

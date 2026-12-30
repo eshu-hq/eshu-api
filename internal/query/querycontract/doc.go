@@ -3,7 +3,9 @@
 
 // Package querycontract defines the dependency-neutral contracts shared by query families.
 //
-// It owns response envelopes, profile and capability gates, freshness metadata,
+// It owns response envelopes, profile and capability gates, freshness metadata
+// including the #941 staleness policy (EvaluateFreshness and the documented
+// RepoContentStaleAfter/LiveRuntimeStaleAfter bounds in freshness.go),
 // read ports, the content models those ports exchange, the collector-list
 // readiness contract that lets a caller tell an empty page from a disabled
 // collector, and the scoped-token repository-access authorization seam

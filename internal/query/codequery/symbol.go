@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract/taxonomy"
 	"github.com/eshu-hq/eshu-api/internal/query/tracing"
@@ -106,7 +107,7 @@ func (h *CodeHandler) handleSymbolSearch(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	results, sourceBackend, truthBasis, err := h.symbolSearchResults(r.Context(), req)
+	results, sourceBackend, truthBasis, observedAt, err := h.symbolSearchResults(r.Context(), req)
 	if err != nil {
 		if writeCodeUnavailable(w, r, err, errSymbolBackendUnavailable, capability) {
 			return
@@ -156,19 +157,23 @@ func (h *CodeHandler) handleSymbolSearch(w http.ResponseWriter, r *http.Request)
 	querycontract.AddSourceCacheClipMarkers(data, clippedRows)
 	querycontract.AddDocstringClipMarkers(data, clippedDocstrings)
 
-	WriteSuccess(
-		w,
-		r,
-		http.StatusOK,
-		data,
-		BuildTruthEnvelope(h.profile(), capability, truthBasis, "resolved from bounded symbol definition lookup"),
-	)
+	// #941: observedAt is the newest indexed_at across the entities the
+	// content paths read (the read is already bounded to limit+1 rows, so
+	// the stamp reflects that bounded read even after the page trim above).
+	// The graph-only path, whose rows carry no timestamp, leaves it zero
+	// and keeps the default fresh shape.
+	envelope := BuildTruthEnvelope(h.profile(), capability, truthBasis, "resolved from bounded symbol definition lookup")
+	querycontract.ApplyObservedFreshness(envelope, observedAt, h.now(), querycontract.RepoContentStaleAfter)
+	WriteSuccess(w, r, http.StatusOK, data, envelope)
 }
 
+// symbolSearchResults also returns the newest EntityContent.IndexedAt the
+// content paths read (#941 freshness evidence); the graph-only path and the
+// blocked-grant empty page return the zero time.
 func (h *CodeHandler) symbolSearchResults(
 	ctx context.Context,
 	req SymbolSearchRequest,
-) ([]map[string]any, string, TruthBasis, error) {
+) ([]map[string]any, string, TruthBasis, time.Time, error) {
 	matchMode := req.MustMatchMode()
 	// #5167 code family: symbolSearchFilters only anchored an explicit repo_id,
 	// so a scoped caller who omitted one searched every tenant's symbols. Both
@@ -176,7 +181,7 @@ func (h *CodeHandler) symbolSearchResults(
 	// already refuses an empty grant in searchGraphEntitiesWithExact.
 	allowedRepositoryIDs, blocked := codeContentGrantScope(ctx, req.RepoID)
 	if blocked {
-		return []map[string]any{}, symbolSourceBackendContentStore, TruthBasisContentIndex, nil
+		return []map[string]any{}, symbolSourceBackendContentStore, TruthBasisContentIndex, time.Time{}, nil
 	}
 	probeReq := req
 	probeReq.Limit = req.normalizedLimit() + 1
@@ -186,13 +191,13 @@ func (h *CodeHandler) symbolSearchResults(
 		if searcher, ok := h.Content.(SymbolContentSearcher); ok {
 			entities, err := searcher.SearchSymbols(ctx, probeReq)
 			if err != nil {
-				return nil, "", "", fmt.Errorf("search symbols: %w", err)
+				return nil, "", "", time.Time{}, fmt.Errorf("search symbols: %w", err)
 			}
-			return symbolEntityResults(entities, matchMode, symbolSourceBackendContentStore), symbolSourceBackendContentStore, TruthBasisContentIndex, nil
+			return symbolEntityResults(entities, matchMode, symbolSourceBackendContentStore), symbolSourceBackendContentStore, TruthBasisContentIndex, newestEntityIndexedAt(entities), nil
 		}
 		entities, err := h.symbolNameFallbackEntities(ctx, req, allowedRepositoryIDs, req.Offset+probeReq.Limit)
 		if err != nil {
-			return nil, "", "", err
+			return nil, "", "", time.Time{}, err
 		}
 		fallbackResults := symbolEntityResults(entities, matchMode, symbolSourceBackendNameFallback)
 		if req.Offset > 0 {
@@ -202,11 +207,11 @@ func (h *CodeHandler) symbolSearchResults(
 				fallbackResults = fallbackResults[req.Offset:]
 			}
 		}
-		return fallbackResults, symbolSourceBackendNameFallback, TruthBasisContentIndex, nil
+		return fallbackResults, symbolSourceBackendNameFallback, TruthBasisContentIndex, newestEntityIndexedAt(entities), nil
 	}
 
 	if h == nil || h.Neo4j == nil {
-		return nil, "", "", errSymbolBackendUnavailable
+		return nil, "", "", time.Time{}, errSymbolBackendUnavailable
 	}
 	graphResults, err := h.searchGraphEntitiesWithExact(
 		ctx,
@@ -217,7 +222,7 @@ func (h *CodeHandler) symbolSearchResults(
 		matchMode == "exact",
 	)
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", "", time.Time{}, err
 	}
 	normalizedGraph := normalizeSymbolGraphResults(graphResults, matchMode)
 	if req.Offset > 0 {
@@ -227,7 +232,19 @@ func (h *CodeHandler) symbolSearchResults(
 			normalizedGraph = normalizedGraph[req.Offset:]
 		}
 	}
-	return normalizedGraph, "graph", TruthBasisAuthoritativeGraph, nil
+	return normalizedGraph, "graph", TruthBasisAuthoritativeGraph, time.Time{}, nil
+}
+
+// newestEntityIndexedAt is the newest non-zero IndexedAt across entities, or
+// the zero time when none carry one.
+func newestEntityIndexedAt(entities []EntityContent) time.Time {
+	var newest time.Time
+	for _, entity := range entities {
+		if entity.IndexedAt.After(newest) {
+			newest = entity.IndexedAt
+		}
+	}
+	return newest
 }
 
 // symbolNameFallbackEntities runs the plain name lookup used when h.Content

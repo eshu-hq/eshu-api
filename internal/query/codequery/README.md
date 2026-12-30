@@ -5,6 +5,11 @@ for `/api/v0/code/*`, and the NornicDB/postgres readers behind search,
 symbols, structural inventory, topics, secrets, imports, call graph,
 flow, relationships, dead code, complexity, quality, call chain,
 route-to-caller, detect-changes, repo-map, cypher, visualize, and bundles.
+The symbol search (`POST /api/v0/code/symbols/search`) stamps
+`truth.freshness` from the newest `indexed_at` of the entities its content
+paths read, under `querycontract.RepoContentStaleAfter` (#941), evaluated
+against `CodeHandler.Now`; the graph-only path carries no timestamp and
+keeps the default fresh shape.
 
 It moved out of root package `query` (lane A) so the family can be
 read, tested, and changed without pulling in the rest of the query

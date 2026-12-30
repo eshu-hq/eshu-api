@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
@@ -32,6 +33,16 @@ type Handler struct {
 	RepoBinder   RepoLiveObjectBinder
 	Topology     TopologyReader
 	Profile      querycontract.QueryProfile
+	// Now is the clock the #941 staleness policy evaluates live-object
+	// observed_at against. Nil uses time.Now; tests pin it.
+	Now func() time.Time
+}
+
+func (h *Handler) now() time.Time {
+	if h != nil && h.Now != nil {
+		return h.Now()
+	}
+	return time.Now()
 }
 
 // CorrelationResult is one reducer-owned Kubernetes correlation row.

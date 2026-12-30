@@ -95,11 +95,12 @@ func fakeContentRowsFor(query string, args []driver.NamedValue) (driver.Rows, er
 	switch {
 	case strings.Contains(query, "entity_name ILIKE"):
 		// SearchEntitiesByName(repo, "", name, limit): only the
-		// seeded (repo_1, payments) pair matches.
+		// seeded (repo_1, payments) pair matches. It selects a trailing
+		// indexed_at since #941, unlike the by-id read below.
 		if len(args) >= 2 && argString(args[0]) == "repo_1" && argString(args[1]) == corpusExposureSourceName {
-			return &fakeContentRows{rows: [][]driver.Value{corpusExposureRow()}}, nil
+			return &fakeContentRows{indexed: true, rows: [][]driver.Value{append(corpusExposureRow(), nil)}}, nil
 		}
-		return &fakeContentRows{}, nil
+		return &fakeContentRows{indexed: true}, nil
 	case strings.Contains(query, "entity_id = $1"):
 		// GetEntityContent(id): only the seeded id resolves.
 		if len(args) >= 1 && argString(args[0]) == corpusExposureEntityID {
@@ -148,15 +149,20 @@ func (s fakeContentStmt) Query(values []driver.Value) (driver.Rows, error) {
 
 // fakeContentRows streams the seeded rows.
 type fakeContentRows struct {
-	rows [][]driver.Value
-	next int
+	rows    [][]driver.Value
+	indexed bool
+	next    int
 }
 
 func (r *fakeContentRows) Columns() []string {
-	return []string{
+	cols := []string{
 		"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
 		"start_line", "end_line", "language", "source_cache", "metadata",
 	}
+	if r.indexed {
+		cols = append(cols, "indexed_at")
+	}
+	return cols
 }
 
 func (r *fakeContentRows) Close() error { return nil }

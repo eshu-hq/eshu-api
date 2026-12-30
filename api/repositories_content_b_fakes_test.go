@@ -59,19 +59,20 @@ func (s *repositoriesPGSeed) queryContentB(query string, args []driver.NamedValu
 	return nil, nil, false, nil
 }
 
-// getFileContent emulates the pin's single-file content read
-// (contentartifacts.GetFileStatement): the exact (repo, path)
-// row with its content bytes, in ListStatement column order.
+// getFileContent emulates the pin's single-file content read: the exact
+// (repo, path) row with its content bytes, in ListStatement column order
+// plus the trailing indexed_at the read selects since #941 (served nil:
+// these suites pin content bytes, not freshness age).
 // No match returns zero rows, so the pin's QueryRow scan
 // reports sql.ErrNoRows and the handler answers its 404, not
 // an empty 200.
 func (s *repositoriesPGSeed) getFileContent(args []driver.NamedValue) ([]string, [][]driver.Value, bool, error) {
-	cols := []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"}
+	cols := []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"}
 	repo := fakeArgString(args, 0)
 	path := fakeArgString(args, 1)
 	for _, row := range s.files[repo] {
 		if p, _ := row[1].(string); p == path {
-			return cols, toDriverRows([][]any{row}), true, nil
+			return cols, toDriverRows([][]any{append(append([]any(nil), row...), nil)}), true, nil
 		}
 	}
 	return cols, nil, true, nil
