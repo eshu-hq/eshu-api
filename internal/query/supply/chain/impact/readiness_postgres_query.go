@@ -44,6 +44,7 @@ const readinessSBOMDocumentActiveCTE = `sbom_document_active AS (
       AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
+      AND scope.collector_kind IN ('sbom_attestation', 'scanner_worker')
 ),
 `
 
@@ -60,6 +61,7 @@ const readinessSBOMWarningActiveCTE = `sbom_warning_active AS (
       AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
+      AND scope.collector_kind IN ('sbom_attestation', 'scanner_worker')
 ),
 `
 
@@ -96,6 +98,7 @@ const readinessPackageConsumptionCorrelationActiveCTE = `package_consumption_cor
       AND fact.domain_family = 'reducer_derived'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
+      AND scope.collector_kind = 'package_registry'
 ),
 `
 

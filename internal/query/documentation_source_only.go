@@ -80,6 +80,13 @@ func buildDocumentationSourceOnlySQL(filter documentationFindingFilter) (string,
 		clauses = append(clauses, "generation.status = 'active'")
 		activeJoin = " AND scope.active_generation_id = fact.generation_id"
 	}
+	if strings.TrimSpace(filter.ScopeID) == "" {
+		// Narrow fleet-wide scans to documentation-producing scope kinds
+		// (matching documentation_repository_scope.go, including legacy
+		// 'documentation' scopes) so PostgreSQL does not probe 11k+ unrelated
+		// vulnerability_intelligence scopes (#930).
+		clauses = append(clauses, "scope.scope_kind IN ('documentation_source', 'documentation', 'repository')")
+	}
 	addColumnFilter := func(column, value string) {
 		value = strings.TrimSpace(value)
 		if value == "" {
