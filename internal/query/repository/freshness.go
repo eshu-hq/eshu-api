@@ -98,8 +98,7 @@ func (h *Handler) repositoryFreshnessTruth(
 		Profile:    h.profile(),
 		Basis:      querycontract.TruthBasisRuntimeState,
 		Freshness: querycontract.TruthFreshness{
-			State:      querycontract.FreshnessFresh,
-			ObservedAt: asOf.Format(time.RFC3339),
+			State: querycontract.FreshnessFresh,
 		},
 		Reason: "resolved from the repository's current active generation and queue state; verdict=" + string(verdict),
 	}

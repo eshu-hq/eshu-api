@@ -66,12 +66,13 @@ func (s *repositoriesPGSeed) queryContentB(query string, args []driver.NamedValu
 // reports sql.ErrNoRows and the handler answers its 404, not
 // an empty 200.
 func (s *repositoriesPGSeed) getFileContent(args []driver.NamedValue) ([]string, [][]driver.Value, bool, error) {
-	cols := []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"}
+	cols := []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"}
 	repo := fakeArgString(args, 0)
 	path := fakeArgString(args, 1)
 	for _, row := range s.files[repo] {
 		if p, _ := row[1].(string); p == path {
-			return cols, toDriverRows([][]any{row}), true, nil
+			withIndexedAt := append(append([]any(nil), row...), nil)
+			return cols, toDriverRows([][]any{withIndexedAt}), true, nil
 		}
 	}
 	return cols, nil, true, nil

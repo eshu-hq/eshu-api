@@ -50,6 +50,18 @@ func TestApplyObservedAtFreshnessPolicy(t *testing.T) {
 	if zeroObs.Freshness.State != FreshnessFresh || zeroObs.Freshness.ObservedAt != "" || zeroObs.Freshness.Cause != "" {
 		t.Fatalf("zero observedAt = %+v, want untouched fresh", zeroObs.Freshness)
 	}
+
+	futureObs := &TruthEnvelope{Freshness: TruthFreshness{State: FreshnessFresh}}
+	ApplyObservedAtFreshness(futureObs, now.Add(time.Hour), now, DefaultSnapshotStaleAfter, FreshnessCauseMissingCollectorCompletion)
+	if futureObs.Freshness.State != FreshnessFresh || futureObs.Freshness.ObservedAt != "2026-12-30T13:00:00Z" || futureObs.Freshness.Cause != "" {
+		t.Fatalf("future observedAt = %+v, want fresh without cause", futureObs.Freshness)
+	}
+
+	alreadyBuilding := &TruthEnvelope{Freshness: TruthFreshness{State: FreshnessBuilding}}
+	ApplyObservedAtFreshness(alreadyBuilding, now.Add(-48*time.Hour), now, DefaultSnapshotStaleAfter, FreshnessCauseMissingCollectorCompletion)
+	if alreadyBuilding.Freshness.State != FreshnessBuilding || alreadyBuilding.Freshness.ObservedAt == "" || alreadyBuilding.Freshness.Cause != "" {
+		t.Fatalf("already non-fresh envelope = %+v, want state/cause preserved with observed_at stamped", alreadyBuilding.Freshness)
+	}
 }
 
 func TestApplyRepositoryFreshnessVerdictPolicy(t *testing.T) {
@@ -64,24 +76,27 @@ func TestApplyRepositoryFreshnessVerdictPolicy(t *testing.T) {
 		observedAt time.Time
 		wantState  FreshnessState
 		wantCause  FreshnessCause
+		wantObs    string
 	}{
-		{"current recent", "current", recent, FreshnessFresh, ""},
-		{"current stale", "current", old, FreshnessStale, FreshnessCauseMissingCollectorCompletion},
-		{"building", "building", recent, FreshnessBuilding, FreshnessCausePendingRepoGeneration},
-		{"behind", "behind", recent, FreshnessStale, FreshnessCauseMissingCollectorCompletion},
-		{"unobserved", "unobserved", time.Time{}, FreshnessStale, FreshnessCauseMissingCollectorCompletion},
-		{"not_selected", "not_selected", old, FreshnessStale, FreshnessCauseMissingCollectorCompletion},
-		{"retiring", "retiring", old, FreshnessStale, FreshnessCauseRetentionExpired},
-		{"retired", "retired", old, FreshnessStale, FreshnessCauseRetentionExpired},
-		{"unknown", "unknown", time.Time{}, FreshnessFresh, ""},
+		{"current recent", "current", recent, FreshnessFresh, "", recent.Format(time.RFC3339)},
+		{"current stale", "current", old, FreshnessStale, FreshnessCauseMissingCollectorCompletion, old.Format(time.RFC3339)},
+		{"building", "building", recent, FreshnessBuilding, FreshnessCausePendingRepoGeneration, recent.Format(time.RFC3339)},
+		{"behind", "behind", recent, FreshnessStale, FreshnessCauseMissingCollectorCompletion, recent.Format(time.RFC3339)},
+		{"unobserved", "unobserved", time.Time{}, FreshnessStale, FreshnessCauseMissingCollectorCompletion, ""},
+		{"not_selected", "not_selected", old, FreshnessStale, FreshnessCauseMissingCollectorCompletion, old.Format(time.RFC3339)},
+		{"retiring", "retiring", old, FreshnessStale, FreshnessCauseRetentionExpired, old.Format(time.RFC3339)},
+		{"retired", "retired", old, FreshnessStale, FreshnessCauseRetentionExpired, old.Format(time.RFC3339)},
+		{"retired without generation", "retired", time.Time{}, FreshnessStale, FreshnessCauseRetentionExpired, ""},
+		{"unknown zero time", "unknown", time.Time{}, FreshnessFresh, "", ""},
+		{"unknown aged", "unknown", old, FreshnessStale, "", old.Format(time.RFC3339)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			env := &TruthEnvelope{Freshness: TruthFreshness{State: FreshnessFresh}}
 			ApplyRepositoryFreshnessVerdict(env, tc.verdict, tc.observedAt, now, DefaultSnapshotStaleAfter)
-			if env.Freshness.State != tc.wantState || env.Freshness.Cause != tc.wantCause {
-				t.Fatalf("verdict %q -> freshness = %+v, want state=%q cause=%q", tc.verdict, env.Freshness, tc.wantState, tc.wantCause)
+			if env.Freshness.State != tc.wantState || env.Freshness.Cause != tc.wantCause || env.Freshness.ObservedAt != tc.wantObs {
+				t.Fatalf("verdict %q -> freshness = %+v, want state=%q cause=%q observed_at=%q", tc.verdict, env.Freshness, tc.wantState, tc.wantCause, tc.wantObs)
 			}
 			if tc.wantCause != "" && env.Freshness.NextCheck == nil {
 				t.Fatalf("verdict %q missing bounded next_check for cause %q", tc.verdict, tc.wantCause)

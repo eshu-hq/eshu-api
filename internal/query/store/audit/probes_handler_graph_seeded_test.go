@@ -5,6 +5,7 @@ package audit_test
 
 import (
 	"context"
+	"database/sql"
 	"database/sql/driver"
 	"maps"
 	"slices"
@@ -67,7 +68,7 @@ func k8sDeploymentEntity(query string) db.Rows {
 		return nil
 	}
 	metadata := []byte(`{"kind":"Deployment","namespace":"default","api_version":"apps/v1","container_images":["` + probeImage + `"]}`)
-	return audit.StaticRows([]any{"k1", canonicalProbeRepo, "deploy.yaml", "K8sResource", "handle", 1, 2, "yaml", "", metadata})
+	return audit.StaticRows([]any{"k1", canonicalProbeRepo, "deploy.yaml", "K8sResource", "handle", 1, 2, "yaml", "", metadata, sql.NullTime{}})
 }
 
 // foundServiceProbes drives the deployment chain and deployment config

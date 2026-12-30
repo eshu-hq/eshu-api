@@ -166,11 +166,12 @@ const DefaultSnapshotStaleAfter = 24 * time.Hour
 
 // ApplyObservedAtFreshness enforces the shared snapshot freshness policy (#941):
 // it stamps truth.Freshness.ObservedAt (RFC3339 UTC) whenever observedAt is
-// non-zero, and transitions state from fresh to stale when staleAfter > 0 and
-// now.Sub(observedAt) > staleAfter. When staleCause is a valid closed
-// FreshnessCause and the resulting state is non-fresh, it attaches that cause
-// and its bounded next check via WithFreshnessCause; it never invents a cause
-// when staleCause is empty.
+// non-zero. If truth.Freshness.State is FreshnessFresh, staleAfter > 0, and
+// now.Sub(observedAt) > staleAfter, it transitions state to FreshnessStale and
+// attaches staleCause and its bounded next check via WithFreshnessCause when
+// staleCause is a valid closed FreshnessCause (leaving Cause empty when
+// staleCause is empty). Already non-fresh envelopes keep their existing state
+// and cause, and future observedAt values stay fresh.
 func ApplyObservedAtFreshness(
 	truth *TruthEnvelope,
 	observedAt time.Time,
@@ -198,7 +199,8 @@ func ApplyObservedAtFreshness(
 //   - "behind", "unobserved", "not_selected": state=stale, cause=missing_collector_completion
 //   - "retiring", "retired": state=stale, cause=retention_expired
 //   - "current": stays fresh within staleAfter; transitions to stale past staleAfter
-//   - "unknown" / empty: stamps observedAt if non-zero without inventing a cause
+//   - "unknown" / empty: stamps observedAt if non-zero and transitions aged
+//     snapshots (> staleAfter) to stale without inventing a cause
 func ApplyRepositoryFreshnessVerdict(
 	truth *TruthEnvelope,
 	verdict string,
@@ -224,6 +226,8 @@ func ApplyRepositoryFreshnessVerdict(
 		WithFreshnessCause(truth, FreshnessCauseRetentionExpired)
 	case "current":
 		ApplyObservedAtFreshness(truth, observedAt, now, staleAfter, FreshnessCauseMissingCollectorCompletion)
+	default:
+		ApplyObservedAtFreshness(truth, observedAt, now, staleAfter, "")
 	}
 }
 

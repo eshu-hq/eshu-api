@@ -67,9 +67,7 @@ type Handler struct {
 	// deploys to the deployed-infrastructure trace. The zero value reports the
 	// section as unavailable.
 	LiveKubernetes kubernetes.LiveEnricher
-	// Observability attaches bounded dashboards, alert rules, firing counts,
-	// and OBSERVED_CALLS to the deployed-infrastructure trace. The zero value
-	// reports status unavailable.
+	// Observability attaches bounded dashboards, alerts, and OBSERVED_CALLS. Zero value reports unavailable.
 	Observability obsassets.ObservabilityEnricher
 	// IncidentFleet attaches bounded PagerDuty and incident context. Zero value reports unavailable.
 	IncidentFleet      incident.FleetEnricher

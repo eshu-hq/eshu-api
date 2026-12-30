@@ -90,6 +90,16 @@ func (c codeSearchBootScriptedConn) QueryContext(_ context.Context, query string
 	case strings.Contains(query, "ingestion_scopes"):
 		return &codeSearchBootScriptedRows{cols: []string{"id", "name", "path", "local_path", "remote_url", "repo_slug", "has_remote", "scope_id"}}, nil
 	case strings.Contains(query, "entity_name ILIKE"):
+		cols := []string{"entity_id", "repo_id", "relative_path", "entity_type", "entity_name", "start_line", "end_line", "language", "source_cache", "metadata", "indexed_at"}
+		if strings.Contains(query, "repo_id = $1") {
+			if codeSearchBootQueryMatchesNone(args) {
+				return &codeSearchBootScriptedRows{cols: cols}, nil
+			}
+			return &codeSearchBootScriptedRows{
+				cols: cols,
+				rows: [][]driver.Value{append(codeSearchBootHandleRow(), nil), append(codeSearchBootRenderRow(), nil)},
+			}, nil
+		}
 		if codeSearchBootQueryMatchesNone(args) {
 			return &codeSearchBootScriptedRows{}, nil
 		}

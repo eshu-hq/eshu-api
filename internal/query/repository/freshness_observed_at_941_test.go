@@ -183,4 +183,37 @@ func TestRepositoryFreshnessRouteEnforcesVerdictPolicy(t *testing.T) {
 	if gotRetired["state"] != "stale" || gotRetired["cause"] != "retention_expired" {
 		t.Fatalf("retired freshness = %v, want stale + retention_expired", gotRetired)
 	}
+
+	retiredNoGen := status.RepositoryFreshnessSnapshot{
+		RepositoryID: "repo-1",
+		Retirement:   &status.RepositoryFreshnessRetirement{State: "complete", RetirementID: "ret-2"},
+	}
+	h3 := repositoryFreshnessTestHandler(&testutil.FakeRepositoryFreshnessReader{Snapshot: retiredNoGen})
+	h3.Now = func() time.Time { return now }
+	mux3 := http.NewServeMux()
+	h3.Mount(mux3)
+	gotRetiredNoGen := serveEnvelope941(t, mux3, "/api/v0/repositories/repo-1/freshness")
+	if gotRetiredNoGen["state"] != "stale" || gotRetiredNoGen["cause"] != "retention_expired" {
+		t.Fatalf("retired no-gen freshness = %v, want stale + retention_expired", gotRetiredNoGen)
+	}
+	if _, hasObs := gotRetiredNoGen["observed_at"]; hasObs {
+		t.Fatalf("retired no-gen freshness fabricated observed_at: %v", gotRetiredNoGen)
+	}
+
+	agedUnknown := status.RepositoryFreshnessSnapshot{
+		RepositoryID: "repo-1",
+		Resolved:     false,
+		ObservedAt:   now.Add(-48 * time.Hour),
+	}
+	h4 := repositoryFreshnessTestHandler(&testutil.FakeRepositoryFreshnessReader{Snapshot: agedUnknown})
+	h4.Now = func() time.Time { return now }
+	mux4 := http.NewServeMux()
+	h4.Mount(mux4)
+	gotAgedUnknown := serveEnvelope941(t, mux4, "/api/v0/repositories/repo-1/freshness")
+	if gotAgedUnknown["state"] != "stale" || gotAgedUnknown["observed_at"] != agedUnknown.ObservedAt.Format(time.RFC3339) {
+		t.Fatalf("aged unknown freshness = %v, want stale at observed_at", gotAgedUnknown)
+	}
+	if _, hasCause := gotAgedUnknown["cause"]; hasCause {
+		t.Fatalf("aged unknown freshness invented cause: %v", gotAgedUnknown)
+	}
 }

@@ -67,3 +67,53 @@ func TestFindSymbolFreshnessPolicy941(t *testing.T) {
 		t.Fatalf("stale = %v, want stale + missing_collector_completion + next_check", stale)
 	}
 }
+
+type symbolNameFallbackStore941 struct {
+	content.FakePortContentStore
+	entities []EntityContent
+}
+
+func (s symbolNameFallbackStore941) SearchEntitiesByName(context.Context, string, string, string, int) ([]EntityContent, error) {
+	return s.entities, nil
+}
+
+func TestFindSymbolNameFallbackFreshnessPolicy941(t *testing.T) {
+	t.Parallel()
+	indexedAt := time.Date(2026, 10, 30, 20, 13, 20, 0, time.UTC)
+	store := symbolNameFallbackStore941{
+		entities: []EntityContent{
+			{EntityID: "e1", RepoID: "repo-1", RelativePath: "a.go", EntityType: "Function", EntityName: "Foo", StartLine: 1, EndLine: 5, IndexedAt: indexedAt},
+		},
+	}
+
+	call := func(now time.Time) map[string]any {
+		mux := http.NewServeMux()
+		(&CodeHandler{
+			Content: store,
+			Profile: ProfileLocalAuthoritative,
+			Now:     func() time.Time { return now },
+		}).Mount(mux)
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/code/symbols/search", bytes.NewBufferString(`{"symbol":"Foo","repo_id":"repo-1","match_mode":"exact"}`))
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d; body = %s", rec.Code, rec.Body.String())
+		}
+		var env map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		return env["truth"].(map[string]any)["freshness"].(map[string]any)
+	}
+
+	fresh := call(indexedAt.Add(time.Hour))
+	if fresh["state"] != "fresh" || fresh["observed_at"] != "2026-10-30T20:13:20Z" {
+		t.Fatalf("fallback fresh = %v, want fresh at indexed_at", fresh)
+	}
+
+	stale := call(indexedAt.Add(60 * 24 * time.Hour))
+	if stale["state"] != "stale" || stale["observed_at"] != "2026-10-30T20:13:20Z" || stale["cause"] != "missing_collector_completion" || stale["next_check"] == nil {
+		t.Fatalf("fallback stale = %v, want stale + missing_collector_completion + next_check", stale)
+	}
+}

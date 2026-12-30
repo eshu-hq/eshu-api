@@ -281,7 +281,7 @@ func (cr *ContentReader) SearchEntitiesByName(
 	query := `
 		SELECT entity_id, repo_id, relative_path, entity_type, entity_name,
 		       start_line, end_line, coalesce(language, ''), coalesce(source_cache, ''),
-		       metadata
+		       metadata, indexed_at
 		FROM content_entities
 		WHERE repo_id = $1 AND entity_name ILIKE '%' || $2 || '%'
 	`
@@ -311,10 +311,14 @@ func (cr *ContentReader) SearchEntitiesByName(
 	for rows.Next() {
 		var e EntityContent
 		var rawMetadata []byte
+		var indexedAt sql.NullTime
 		if err := rows.Scan(&e.EntityID, &e.RepoID, &e.RelativePath, &e.EntityType,
-			&e.EntityName, &e.StartLine, &e.EndLine, &e.Language, &e.SourceCache, &rawMetadata); err != nil {
+			&e.EntityName, &e.StartLine, &e.EndLine, &e.Language, &e.SourceCache, &rawMetadata, &indexedAt); err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan entity name result: %w", err)
+		}
+		if indexedAt.Valid {
+			e.IndexedAt = indexedAt.Time.UTC()
 		}
 		e.Metadata, err = decodeEntityMetadata(rawMetadata)
 		if err != nil {

@@ -25,12 +25,12 @@ func TestResolveEntityFallsBackToContentEntities(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"alias-1", "repo-1", "src/types.ts", "TypeAlias", "UserID",
-					int64(3), int64(3), "typescript", "type UserID = string", []byte(`{"type":"string"}`),
+					int64(3), int64(3), "typescript", "type UserID = string", []byte(`{"type":"string"}`), nil,
 				},
 			},
 		},

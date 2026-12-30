@@ -94,7 +94,7 @@ func (c codeSymbolSearchDBConn) QueryContext(_ context.Context, query string, _ 
 // codeSymbolSearchRenderRow is the renderApp entity the symbol leg
 // returns.
 func codeSymbolSearchRenderRow() []driver.Value {
-	return []driver.Value{"entity-render", "repository:r1", "ui/render.go", "function", "renderApp", int64(1), int64(5), "go", "func renderApp() { render the app }", nil}
+	return []driver.Value{"entity-render", "repository:r1", "ui/render.go", "function", "renderApp", int64(1), int64(5), "go", "func renderApp() { render the app }", nil, nil}
 }
 
 type codeSymbolSearchDBRows struct {
@@ -107,7 +107,7 @@ func (r *codeSymbolSearchDBRows) Columns() []string {
 	if len(r.cols) != 0 {
 		return r.cols
 	}
-	return []string{"entity_id", "repo_id", "relative_path", "entity_type", "entity_name", "start_line", "end_line", "language", "source_cache", "metadata"}
+	return []string{"entity_id", "repo_id", "relative_path", "entity_type", "entity_name", "start_line", "end_line", "language", "source_cache", "metadata", "indexed_at"}
 }
 func (r *codeSymbolSearchDBRows) Close() error { return nil }
 

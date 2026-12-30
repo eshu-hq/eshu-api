@@ -95,6 +95,16 @@ func (c codeSearchDBConn) QueryContext(_ context.Context, query string, args []d
 		// not-found. Eight columns, never scanned.
 		return &codeSearchDBRows{cols: []string{"id", "name", "path", "local_path", "remote_url", "repo_slug", "has_remote", "scope_id"}}, nil
 	case strings.Contains(query, "entity_name ILIKE"):
+		cols := []string{"entity_id", "repo_id", "relative_path", "entity_type", "entity_name", "start_line", "end_line", "language", "source_cache", "metadata", "indexed_at"}
+		if strings.Contains(query, "repo_id = $1") {
+			if codeSearchQueryMatchesNone(args) {
+				return &codeSearchDBRows{cols: cols}, nil
+			}
+			return &codeSearchDBRows{
+				cols: cols,
+				rows: [][]driver.Value{append(codeSearchHandleRow(), nil), append(codeSearchRenderRow(), nil)},
+			}, nil
+		}
 		if codeSearchQueryMatchesNone(args) {
 			return &codeSearchDBRows{}, nil
 		}
