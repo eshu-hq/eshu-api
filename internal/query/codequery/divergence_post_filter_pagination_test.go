@@ -175,3 +175,43 @@ func TestCodeHandlerDivergenceFindingsDegradedOutlierStaysLowerBound(t *testing.
 		t.Fatalf("total_count_accuracy = %q, want lower_bound when outlier graph is unavailable", env.Data.Pagination.TotalCountAccuracy)
 	}
 }
+
+// TestCodeHandlerDivergenceFindingsDegradedWrapperStaysLowerBound proves an
+// unavailable wrapper graph keeps total_count_accuracy at lower_bound rather
+// than falsely asserting exact totals (R2 review P2-blocking).
+func TestCodeHandlerDivergenceFindingsDegradedWrapperStaysLowerBound(t *testing.T) {
+	t.Parallel()
+
+	handler := &CodeHandler{
+		Content: wrapperFixtureStore{membersByID: positiveWrapperMembers()},
+		Profile: ProfileLocalAuthoritative,
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v0/code/divergence/findings",
+		bytes.NewBufferString(`{"repo_id":"repo-x","kind":"wrapper_bypass","limit":10,"offset":0}`),
+	)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var env struct {
+		Data struct {
+			Suppressions map[string]int      `json:"suppressions"`
+			Pagination   pagination.Metadata `json:"pagination"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if env.Data.Suppressions[codedivergence.RuleWrapperGraphUnavailable] == 0 {
+		t.Fatalf("expected wrapper_graph_unavailable suppression, got %+v", env.Data.Suppressions)
+	}
+	if env.Data.Pagination.TotalCountAccuracy != pagination.AccuracyLowerBound {
+		t.Fatalf("total_count_accuracy = %q, want lower_bound when wrapper graph is unavailable", env.Data.Pagination.TotalCountAccuracy)
+	}
+}

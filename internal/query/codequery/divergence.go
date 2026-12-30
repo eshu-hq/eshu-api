@@ -290,5 +290,9 @@ func nextDivergenceOffset(offset, consumed int, truncated bool) any {
 	if !truncated || consumed <= 0 {
 		return nil
 	}
-	return offset + consumed
+	next := offset + consumed
+	if next > divergenceFindingsMaxOffset {
+		return nil
+	}
+	return next
 }

@@ -97,7 +97,7 @@ func (h *CodeHandler) collectDivergenceFindings(
 		}
 	}
 
-	exhausted := cursor == len(ranked) && outlierEvaluated
+	exhausted := cursor == len(ranked) && outlierEvaluated && suppressions[codedivergence.RuleWrapperGraphUnavailable] == 0
 	start := req.Offset
 	if start > len(assembled) {
 		start = len(assembled)
