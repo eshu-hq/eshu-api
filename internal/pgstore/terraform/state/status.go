@@ -235,6 +235,7 @@ WITH warning_facts AS MATERIALIZED (
         payload
     FROM fact_records
     WHERE fact_kind = 'terraform_state_warning'
+      AND domain_family = 'cloud_infra'
 ), raw_warning_rows AS (
     SELECT
         CASE

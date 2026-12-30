@@ -169,8 +169,9 @@ func TestContentReaderListRepositoriesByLanguageUsesIndexedLanguageScope(t *test
 	}
 	query := recorder.queries[0]
 	for _, want := range []string{
-		"WHERE language = ANY($1)",
-		"GROUP BY repo_id, language",
+		"FROM repository_content_coverage_summaries s",
+		"coalesce(NULLIF(lang->>'language', ''), 'unknown') = ANY($1)",
+		"GROUP BY s.repo_id, coalesce(NULLIF(lang->>'language', ''), 'unknown')",
 		"ORDER BY total_file_count DESC, repo_name, repo_id",
 		"LIMIT $2 OFFSET $3",
 	} {
@@ -244,7 +245,8 @@ func TestContentReaderRepositoryLanguageInventoryReturnsAggregateRows(t *testing
 		t.Fatalf("query = %q, want one row per language and repository before the final count", query)
 	}
 	for _, want := range []string{
-		"GROUP BY coalesce(NULLIF(language, ''), 'unknown'), repo_id",
+		"FROM repository_content_coverage_summaries s",
+		"GROUP BY coalesce(NULLIF(lang->>'language', ''), 'unknown'), s.repo_id",
 		"COUNT(*) AS repository_count",
 		"SUM(file_count)::bigint AS file_count",
 		"GROUP BY language",

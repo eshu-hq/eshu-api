@@ -50,7 +50,10 @@ func TestBuildDocumentationFactsSQLUsesFleetLateralForUnscopedSearchAndMetadata(
 			wantInnerLimit: 11,
 			wantOuterLimit: 11,
 			wantOffset:     0,
-			wantContains:   []string{"fact_records.source_system = $1 OR fact_records.payload->>'source_system' = $1"},
+			wantContains: []string{
+				"ingestion_scopes.source_system = $1",
+				"fact_records.source_system = $1",
+			},
 		},
 		{
 			name:           "space_key metadata search",
@@ -108,9 +111,8 @@ func TestBuildDocumentationFactsSQLUsesFleetLateralForUnscopedSearchAndMetadata(
 		"ORDER BY fact_records.observed_at DESC, fact_records.fact_id DESC",
 		") AS matched",
 	}
-	forbiddenUngrantedCols := []string{
+	forbiddenUnusedCols := []string{
 		"ingestion_scopes.observed_at",
-		"ingestion_scopes.source_system",
 	}
 
 	for _, tc := range cases {
@@ -128,9 +130,9 @@ func TestBuildDocumentationFactsSQLUsesFleetLateralForUnscopedSearchAndMetadata(
 					t.Fatalf("fleet lateral SQL missing filter %q:\n%s", frag, sqlText)
 				}
 			}
-			for _, forbidden := range forbiddenUngrantedCols {
+			for _, forbidden := range forbiddenUnusedCols {
 				if strings.Contains(sqlText, forbidden) {
-					t.Fatalf("fleet lateral SQL references ungranted column %q:\n%s", forbidden, sqlText)
+					t.Fatalf("fleet lateral SQL references unexpected column %q:\n%s", forbidden, sqlText)
 				}
 			}
 			if len(args) < 3 {

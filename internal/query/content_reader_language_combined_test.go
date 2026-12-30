@@ -32,7 +32,14 @@ func TestContentReaderReadRepositoriesByLanguageCombinesAggregateAndPage(t *test
 		t.Fatalf("queries = %d, want 1", len(recorder.queries))
 	}
 	query := recorder.queries[0]
-	for _, want := range []string{"language_rows AS MATERIALIZED", "repo_totals AS MATERIALIZED", "WHERE language = ANY($1) AND (repo_id = ANY($4) OR repo_id = ANY($5))", "FROM aggregate LEFT JOIN page ON true", "ORDER BY page.total_file_count DESC, page.repo_name, page.repo_id, language_rows.language"} {
+	for _, want := range []string{
+		"FROM repository_content_coverage_summaries s",
+		"language_rows AS MATERIALIZED",
+		"repo_totals AS MATERIALIZED",
+		"coalesce(NULLIF(lang->>'language', ''), 'unknown') = ANY($1) AND (s.repo_id = ANY($4) OR s.repo_id = ANY($5))",
+		"FROM aggregate LEFT JOIN page ON true",
+		"ORDER BY page.total_file_count DESC, page.repo_name, page.repo_id, language_rows.language",
+	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("query missing %q: %s", want, query)
 		}

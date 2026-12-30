@@ -95,7 +95,7 @@ const RepositoryRoutes = `
                     "normalized_languages": {"type": "array", "items": {"type": "string"}, "description": "Language aliases the selector expanded to (e.g. typescript includes tsx), emitted by the repository language handler from the normalized language family."},
                     "repository_count": {"type": "integer", "description": "Repositories containing files of this language family, emitted by the repository language handler from the language aggregate."},
                     "file_count": {"type": "integer", "description": "Files of this language family, emitted by the repository language handler from the language aggregate."},
-                    "last_indexed_at": {"type": "string", "format": "date-time", "description": "Newest index timestamp across the family, emitted by the repository language handler from the language aggregate."},
+                    "last_indexed_at": {"type": "string", "format": "date-time", "description": "Newest index timestamp across repositories containing the language family, emitted by the repository language handler from the language aggregate. Reflects the newest repository-wide file_indexed_at across matching repositories when served from repository_content_coverage_summaries, and MAX(content_files.indexed_at) on content_files fallback."},
                     "repositories": {
                       "type": "array",
                       "description": "Bounded page of repositories in this language family, emitted by the repository language handler from repositoryLanguageRepositoryMaps as shared Repository rows extended with per-language counts.",
@@ -119,7 +119,7 @@ const RepositoryRoutes = `
                                   "required": ["language"]
                                 }
                               },
-                              "last_indexed_at": {"type": "string", "format": "date-time", "description": "Index timestamp for this repository, emitted by repository.repositoryLanguageRepositoryMaps."}
+                              "last_indexed_at": {"type": "string", "format": "date-time", "description": "Index timestamp for this repository, emitted by repository.repositoryLanguageRepositoryMaps. Reflects repository-wide file_indexed_at when served from repository_content_coverage_summaries, and MAX(content_files.indexed_at) for the language family on content_files fallback."}
                             }
                           }
                         ]
@@ -164,7 +164,7 @@ const RepositoryRoutes = `
                     "normalized_languages": {"type": "array", "items": {"type": "string"}, "description": "Language aliases the selector expanded to (bounded to at most 3 tags in repository.LanguageFamily)."},
                     "repository_count": {"type": "integer", "description": "Repositories containing files of this language family."},
                     "file_count": {"type": "integer", "description": "Files of this language family."},
-                    "last_indexed_at": {"type": "string", "format": "date-time", "description": "Newest index timestamp across the family; omitted when no indexed file carries a timestamp."}
+                    "last_indexed_at": {"type": "string", "format": "date-time", "description": "Newest index timestamp across repositories containing the language family; omitted when no indexed repository carries a timestamp. Reflects the newest repository-wide file_indexed_at across matching repositories when served from repository_content_coverage_summaries, and MAX(content_files.indexed_at) on content_files fallback."}
                   }
                 }
               }
@@ -206,7 +206,7 @@ const RepositoryRoutes = `
                           "language": {"type": "string", "description": "Language bucket name emitted by repository.repositoryLanguageInventoryMaps."},
                           "repository_count": {"type": "integer", "description": "Repositories containing this language, emitted by repository.repositoryLanguageInventoryMaps."},
                           "file_count": {"type": "integer", "description": "Files of this language, emitted by repository.repositoryLanguageInventoryMaps."},
-                          "last_indexed_at": {"type": "string", "format": "date-time", "description": "Newest index timestamp in this bucket, emitted by repository.repositoryLanguageInventoryMaps."}
+                          "last_indexed_at": {"type": "string", "format": "date-time", "description": "Newest index timestamp across repositories containing this language, emitted by repository.repositoryLanguageInventoryMaps. Reflects the newest repository-wide file_indexed_at across matching repositories when served from repository_content_coverage_summaries, and MAX(content_files.indexed_at) on content_files fallback."}
                         },
                         "required": ["language", "repository_count", "file_count"]
                       }

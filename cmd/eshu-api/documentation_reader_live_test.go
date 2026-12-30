@@ -97,7 +97,13 @@ func TestDocumentationReaderLive(t *testing.T) {
 			base + "evidence-packets/pkt_2/freshness":                   {403, []string{`permission_denied`}, nil},
 			base + "evidence-packets/nope/freshness":                    {404, []string{`not_found`}, nil},
 			base + "facts?scope_id=s1":                                  {200, []string{`dl-src-1`, `dl-sec-1`, `+00:00`}, nil},
+			base + "facts?source_system=docs":                           {200, []string{`dl-src-1`, `dl-sec-1`}, nil},
+			base + "facts?source_system=nope":                           {200, nil, []string{`dl-src-1`, `dl-sec-1`}},
 			base + "search?q=hello&scope_id=s1":                         {200, []string{`dl-src-1`, `hello runbook`}, nil},
+			base + "search?source_system=docs":                          {200, []string{`dl-src-1`, `hello runbook`}, nil},
+			base + "search?source_system=nope":                          {200, nil, []string{`dl-src-1`, `dl-sec-1`}},
+			base + "search?q=hello&source_system=docs":                  {200, []string{`dl-src-1`, `hello runbook`}, nil},
+			base + "search?q=hello&source_system=nope":                  {200, nil, []string{`dl-src-1`}},
 		} {
 			got := documentationLiveServe(dest, target, "", nil)
 			if got.code != want.code {
@@ -146,6 +152,22 @@ func TestDocumentationReaderLive(t *testing.T) {
 
 	t.Run("every census column is necessary by body", func(t *testing.T) {
 		requireDocumentationColumnNecessity(t, db, role, dest, targets)
+	})
+
+	t.Run("source_system filter prunes ingestion_scopes.source_system live", func(t *testing.T) {
+		// #13599: revoking SELECT on ingestion_scopes.source_system must fail
+		// the source_system-filtered reads rather than silently scanning
+		// unpruned scopes, proving PostgreSQL executes the outer scope prune.
+		db.exec(t, fmt.Sprintf(`REVOKE SELECT ("source_system") ON TABLE "public"."ingestion_scopes" FROM %q`, role.name))
+		defer db.exec(t, fmt.Sprintf(`GRANT SELECT ("source_system") ON TABLE "public"."ingestion_scopes" TO %q`, role.name))
+		for _, target := range []string{
+			"/api/v0/documentation/facts?source_system=docs",
+			"/api/v0/documentation/search?source_system=docs",
+		} {
+			if got := documentationLiveServe(dest, target, "", nil); got.code != http.StatusInternalServerError {
+				t.Errorf("%s without ingestion_scopes.source_system = %d %s, want 500", target, got.code, got.body)
+			}
+		}
 	})
 
 	t.Run("a revoked source_key degrades facts?repo= silently", func(t *testing.T) {

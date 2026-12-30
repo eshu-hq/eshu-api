@@ -173,6 +173,7 @@ func documentationLiveTargets() []string {
 		"facts?scope_id=s1", "facts?scope_id=s1&fact_kind=documentation_source", "facts?target_id=t1",
 		"facts?source_id=src1&q=hello", "facts?scope_id=s2", "facts?scope_id=nope",
 		"facts?scope_id=s1&generation_id=g1", "facts?repo=name1", "facts", "facts?scope_id=s1&fact_kind=bogus",
+		"facts?source_system=docs", "facts?source_system=nope",
 		"facts?scope_id=s1&limit=0", "facts?scope_id=s1&cursor=-1", "facts?scope_id=s1&updated_since=x",
 		"findings", "findings?scope_id=s1", "findings?scope_id=s1&generation_id=g1", "findings?repo=r1",
 		"findings?scope_id=s2", "findings?target_id=zzz&scope_id=s1", "findings?target_id=t1&target_kind=repository",
@@ -183,6 +184,8 @@ func documentationLiveTargets() []string {
 		"findings/find_1/evidence-packet", "findings/%20/evidence-packet", "findings/find_2/evidence-packet",
 		"findings/nope/evidence-packet",
 		"search?q=hello", "search?q=hello&scope_id=s1", "search?q=nope&scope_id=s1",
+		"search?source_system=docs", "search?source_system=nope",
+		"search?q=hello&source_system=docs", "search?q=hello&source_system=nope",
 	} {
 		out = append(out, base+p)
 	}

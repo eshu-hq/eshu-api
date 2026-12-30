@@ -435,7 +435,7 @@ func buildDocumentationFactsSQL(filter documentationFactFilter) (string, []any) 
 	addPayloadFilter("source_id", filter.SourceID)
 	addPayloadFilter("document_id", filter.DocumentID)
 	addPayloadFilter("section_id", filter.SectionID)
-	clauses, args = appendDocumentationMetadataFilters(clauses, args, filter.SourceSystem, filter.SpaceKey, filter.DocumentClass)
+	clauses, args, sourceSystemParam := appendDocumentationFactMetadataFilters(clauses, args, filter.SourceSystem, filter.SpaceKey, filter.DocumentClass)
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.ToLower(q))
 		args = append(args, "%"+escaped+"%")
@@ -476,7 +476,7 @@ func buildDocumentationFactsSQL(filter documentationFactFilter) (string, []any) 
 		return buildDocumentationFactsTargetUnionSQL(clauses, scopeJoin, args, limit, filter.Offset)
 	}
 	if documentationFactsUsesFleetLateral(bindingForm, targetRefs, filter) {
-		return buildDocumentationFactsFleetLateralSQL(clauses, args, limit, filter.Offset)
+		return buildDocumentationFactsFleetLateralSQL(clauses, args, sourceSystemParam, limit, filter.Offset)
 	}
 	args = append(args, limit+1, filter.Offset)
 	return fmt.Sprintf(`

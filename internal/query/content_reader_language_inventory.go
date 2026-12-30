@@ -5,18 +5,86 @@ package query
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
-	"strings"
 
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
 
+const repositoryLanguageCatalogBody = `catalog AS (
+			SELECT ` + repositoryCatalogIDExpr + ` AS id,
+			       coalesce(payload->>'name', payload->>'repo_name', payload->>'repo_slug', scope_id) AS name,
+			       coalesce(payload->>'path', '') AS path,
+			       coalesce(payload->>'local_path', payload->>'path', '') AS local_path,
+			       coalesce(payload->>'remote_url', '') AS remote_url,
+			       coalesce(payload->>'repo_slug', '') AS repo_slug,
+			       CASE WHEN coalesce(payload->>'remote_url', '') <> '' THEN true ELSE false END AS has_remote
+			FROM ingestion_scopes
+			WHERE scope_kind = 'repository'
+		),`
+
+const repositoryLanguageCatalogCTE = "\n\t\tWITH " + repositoryLanguageCatalogBody
+
+// languageInventoryMissingReposCTE returns the WITH prefix and CTE definitions
+// that compute missing_repos: repositories present in content_files (for
+// unscoped callers, via a loose index skip-scan over content_files(repo_id)) or
+// in the caller's granted repository/scope IDs (for scoped callers) that do not
+// have a row in repository_content_coverage_summaries.
+//
+// When repository_content_coverage_summaries is complete, missing_repos
+// materializes zero rows so the UNION ALL fallback arm performs zero
+// content_files data probes. When summaries are partially populated or empty,
+// missing_repos supplies the exact disjoint set of unsummarized repositories
+// from content_files without double-counting or silently dropping them.
+func languageInventoryMissingReposCTE(allScopes bool, allowedRepoParam, allowedScopeParam int) (string, string) {
+	if allScopes {
+		return "WITH RECURSIVE ", `distinct_content_repos(repo_id) AS (
+			(SELECT cf.repo_id FROM content_files cf ORDER BY cf.repo_id ASC LIMIT 1)
+			UNION ALL
+			SELECT next_repo.repo_id
+			FROM distinct_content_repos prev
+			CROSS JOIN LATERAL (
+				SELECT cf.repo_id
+				FROM content_files cf
+				WHERE cf.repo_id > prev.repo_id
+				ORDER BY cf.repo_id ASC
+				LIMIT 1
+			) next_repo
+		),
+		missing_repos AS MATERIALIZED (
+			SELECT d.repo_id
+			FROM distinct_content_repos d
+			WHERE NOT EXISTS (
+				SELECT 1
+				FROM repository_content_coverage_summaries s
+				WHERE s.repo_id = d.repo_id
+			)
+		),`
+	}
+	return "WITH ", fmt.Sprintf(`missing_repos AS MATERIALIZED (
+			SELECT allowed.repo_id
+			FROM (
+				SELECT unnest(coalesce($%d::text[], ARRAY[]::text[])) AS repo_id
+				UNION
+				SELECT unnest(coalesce($%d::text[], ARRAY[]::text[])) AS repo_id
+			) AS allowed
+			WHERE allowed.repo_id <> ''
+			  AND NOT EXISTS (
+				SELECT 1
+				FROM repository_content_coverage_summaries s
+				WHERE s.repo_id = allowed.repo_id
+			)
+		),`, allowedRepoParam, allowedScopeParam)
+}
+
 // CountRepositoriesByLanguage returns aggregate repository/file coverage for a
-// normalized language family. See the ContentStore interface doc comment
-// (ports.go) for the #5167 access-scoping contract.
+// normalized language family. It reads repository_content_coverage_summaries
+// first (#13599), unions any unsummarized repositories from content_files so
+// partial or empty summary rollups never drop repositories, and falls back to
+// content_files directly when the summary table does not exist (42P01). See the
+// ContentStore interface doc comment (ports.go) for the #5167 access-scoping
+// contract.
 func (cr *ContentReader) CountRepositoriesByLanguage(
 	ctx context.Context,
 	languages []string,
@@ -32,42 +100,67 @@ func (cr *ContentReader) CountRepositoriesByLanguage(
 		trace.WithAttributes(
 			attribute.String("db.system", "postgresql"),
 			attribute.String("db.operation", "count_repositories_by_language"),
-			attribute.String("db.sql.table", "content_files"),
+			attribute.String("db.sql.table", "repository_content_coverage_summaries"),
 		),
 	)
 	defer span.End()
 
-	query := `
-		SELECT COUNT(DISTINCT repo_id) AS repository_count,
-		       COUNT(*) AS file_count,
-		       MAX(indexed_at) AS last_indexed_at
-		FROM content_files
-		WHERE language = ANY($1)`
+	where := "WHERE (lang->>'file_count')::bigint > 0 AND coalesce(NULLIF(lang->>'language', ''), 'unknown') = ANY($1)"
 	args := []any{array.Of(languages)}
 	if !allScopes {
-		query += " AND (repo_id = ANY($2) OR repo_id = ANY($3))"
+		where += " AND (s.repo_id = ANY($2) OR s.repo_id = ANY($3))"
 		args = append(args, array.Of(allowedRepositoryIDs), array.Of(allowedScopeIDs))
 	}
-	row := cr.db.QueryRowContext(ctx, query, args...)
-
-	var aggregate RepositoryLanguageAggregate
-	var repositoryCount, fileCount int64
-	var lastIndexedAt sql.NullTime
-	if err := row.Scan(&repositoryCount, &fileCount, &lastIndexedAt); err != nil {
-		span.RecordError(err)
-		return RepositoryLanguageAggregate{}, fmt.Errorf("count repositories by language: %w", err)
+	withPrefix, missingCTE := languageInventoryMissingReposCTE(allScopes, 2, 3)
+	query := `
+		` + withPrefix + missingCTE + `
+		matched AS (
+			SELECT s.repo_id,
+			       (lang->>'file_count')::bigint AS file_count,
+			       s.file_indexed_at AS indexed_at
+			FROM repository_content_coverage_summaries s
+			CROSS JOIN LATERAL jsonb_array_elements(s.languages) AS lang
+			` + where + `
+			UNION ALL
+			SELECT cf.repo_id,
+			       COUNT(*)::bigint AS file_count,
+			       MAX(cf.indexed_at) AS indexed_at
+			FROM missing_repos mr
+			JOIN content_files cf ON cf.repo_id = mr.repo_id
+			WHERE coalesce(NULLIF(cf.language, ''), 'unknown') = ANY($1)
+			GROUP BY cf.repo_id
+		)
+		SELECT COUNT(DISTINCT repo_id) AS repository_count,
+		       coalesce(SUM(file_count), 0)::bigint AS file_count,
+		       MAX(indexed_at) AS last_indexed_at
+		FROM matched`
+	aggregate, err := cr.queryRepositoryLanguageAggregate(ctx, query, args)
+	if err == nil {
+		span.SetAttributes(attribute.String("eshu.language_inventory.source", "rollup_summary"))
+		return aggregate, nil
 	}
-	aggregate.RepositoryCount = int(repositoryCount)
-	aggregate.FileCount = int(fileCount)
-	if lastIndexedAt.Valid {
-		aggregate.LastIndexedAt = lastIndexedAt.Time
+	if !isUndefinedTableError(err) {
+		span.RecordError(err)
+		return RepositoryLanguageAggregate{}, err
+	}
+	span.SetAttributes(
+		attribute.String("db.sql.table", "content_files"),
+		attribute.String("eshu.language_inventory.source", "content_files_fallback"),
+	)
+	aggregate, err = cr.countRepositoriesByLanguageFromContentFiles(ctx, languages, allScopes, allowedRepositoryIDs, allowedScopeIDs)
+	if err != nil {
+		span.RecordError(err)
+		return RepositoryLanguageAggregate{}, err
 	}
 	return aggregate, nil
 }
 
 // ListRepositoriesByLanguage returns a bounded page of repositories that contain
-// at least one file in the normalized language family. See the ContentStore
-// interface doc comment (ports.go) for the #5167 access-scoping contract.
+// at least one file in the normalized language family. It reads
+// repository_content_coverage_summaries first (#13599), unions any unsummarized
+// repositories from content_files so partial or empty summary rollups never drop
+// repositories, and falls back to content_files directly when the summary table
+// does not exist (42P01).
 func (cr *ContentReader) ListRepositoriesByLanguage(
 	ctx context.Context,
 	languages []string,
@@ -88,41 +181,39 @@ func (cr *ContentReader) ListRepositoriesByLanguage(
 		trace.WithAttributes(
 			attribute.String("db.system", "postgresql"),
 			attribute.String("db.operation", "list_repositories_by_language"),
-			attribute.String("db.sql.table", "content_files"),
+			attribute.String("db.sql.table", "repository_content_coverage_summaries"),
 		),
 	)
 	defer span.End()
 
-	languageRowsWhere := "WHERE language = ANY($1)"
-	args := []any{array.Of(languages)}
+	where := "WHERE (lang->>'file_count')::bigint > 0 AND coalesce(NULLIF(lang->>'language', ''), 'unknown') = ANY($1)"
+	args := []any{array.Of(languages), limit, offset}
 	if !allScopes {
-		languageRowsWhere += " AND (repo_id = ANY($4) OR repo_id = ANY($5))"
-	}
-	args = append(args, limit, offset)
-	if !allScopes {
+		where += " AND (s.repo_id = ANY($4) OR s.repo_id = ANY($5))"
 		args = append(args, array.Of(allowedRepositoryIDs), array.Of(allowedScopeIDs))
 	}
-
-	rows, err := cr.db.QueryContext(ctx, `
-		WITH catalog AS (
-			SELECT `+repositoryCatalogIDExpr+` AS id,
-			       coalesce(payload->>'name', payload->>'repo_name', payload->>'repo_slug', scope_id) AS name,
-			       coalesce(payload->>'path', '') AS path,
-			       coalesce(payload->>'local_path', payload->>'path', '') AS local_path,
-			       coalesce(payload->>'remote_url', '') AS remote_url,
-			       coalesce(payload->>'repo_slug', '') AS repo_slug,
-			       CASE WHEN coalesce(payload->>'remote_url', '') <> '' THEN true ELSE false END AS has_remote
-			FROM ingestion_scopes
-			WHERE scope_kind = 'repository'
-		),
+	withPrefix, missingCTE := languageInventoryMissingReposCTE(allScopes, 4, 5)
+	query := `
+		` + withPrefix + missingCTE + `
+		` + repositoryLanguageCatalogBody + `
 		language_rows AS (
-			SELECT repo_id,
-			       coalesce(NULLIF(language, ''), 'unknown') AS language,
-			       COUNT(*) AS file_count,
-			       MAX(indexed_at) AS last_indexed_at
-			FROM content_files
-			`+languageRowsWhere+`
-			GROUP BY repo_id, language
+			SELECT s.repo_id,
+			       coalesce(NULLIF(lang->>'language', ''), 'unknown') AS language,
+			       SUM((lang->>'file_count')::bigint)::bigint AS file_count,
+			       MAX(s.file_indexed_at) AS last_indexed_at
+			FROM repository_content_coverage_summaries s
+			CROSS JOIN LATERAL jsonb_array_elements(s.languages) AS lang
+			` + where + `
+			GROUP BY s.repo_id, coalesce(NULLIF(lang->>'language', ''), 'unknown')
+			UNION ALL
+			SELECT cf.repo_id,
+			       coalesce(NULLIF(cf.language, ''), 'unknown') AS language,
+			       COUNT(*)::bigint AS file_count,
+			       MAX(cf.indexed_at) AS last_indexed_at
+			FROM missing_repos mr
+			JOIN content_files cf ON cf.repo_id = mr.repo_id
+			WHERE coalesce(NULLIF(cf.language, ''), 'unknown') = ANY($1)
+			GROUP BY cf.repo_id, coalesce(NULLIF(cf.language, ''), 'unknown')
 		),
 		repo_totals AS (
 			SELECT repo_id,
@@ -152,58 +243,35 @@ func (cr *ContentReader) ListRepositoriesByLanguage(
 		FROM page
 		JOIN language_rows ON language_rows.repo_id = page.repo_id
 		ORDER BY page.total_file_count DESC, page.repo_name, page.repo_id, language_rows.language
-	`, args...)
+	`
+	repos, err := cr.queryRepositoryLanguageRepositories(ctx, query, args)
+	if err == nil {
+		span.SetAttributes(attribute.String("eshu.language_inventory.source", "rollup_summary"))
+		return repos, nil
+	}
+	if !isUndefinedTableError(err) {
+		span.RecordError(err)
+		return nil, err
+	}
+	span.SetAttributes(
+		attribute.String("db.sql.table", "content_files"),
+		attribute.String("eshu.language_inventory.source", "content_files_fallback"),
+	)
+	repos, err = cr.listRepositoriesByLanguageFromContentFiles(ctx, languages, limit, offset, allScopes, allowedRepositoryIDs, allowedScopeIDs)
 	if err != nil {
 		span.RecordError(err)
-		return nil, fmt.Errorf("list repositories by language: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	byRepo := map[string]int{}
-	repos := make([]RepositoryLanguageRepository, 0)
-	for rows.Next() {
-		var repo RepositoryCatalogEntry
-		var language RepositoryLanguageCount
-		var fileCount int64
-		var indexedAt sql.NullTime
-		if err := rows.Scan(
-			&repo.ID,
-			&repo.Name,
-			&repo.Path,
-			&repo.LocalPath,
-			&repo.RemoteURL,
-			&repo.RepoSlug,
-			&repo.HasRemote,
-			&language.Language,
-			&fileCount,
-			&indexedAt,
-		); err != nil {
-			span.RecordError(err)
-			return nil, fmt.Errorf("scan repository language row: %w", err)
-		}
-		idx, ok := byRepo[repo.ID]
-		if !ok {
-			repos = append(repos, RepositoryLanguageRepository{Repository: repo})
-			idx = len(repos) - 1
-			byRepo[repo.ID] = idx
-		}
-		language.FileCount = int(fileCount)
-		repos[idx].Languages = append(repos[idx].Languages, language)
-		repos[idx].FileCount += language.FileCount
-		if indexedAt.Valid {
-			repos[idx].IndexedAt = maxTime(repos[idx].IndexedAt, indexedAt.Time)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		span.RecordError(err)
-		return nil, fmt.Errorf("iterate repository language rows: %w", err)
+		return nil, err
 	}
 	return repos, nil
 }
 
 // RepositoryLanguageInventory returns aggregate coverage for every indexed
-// language bucket. See the ContentStore interface doc comment (ports.go) for
-// the #5167 access-scoping contract.
+// language bucket. It reads repository_content_coverage_summaries first
+// (#13599), unions any unsummarized repositories from content_files so partial
+// or empty summary rollups never drop repositories, and falls back to
+// content_files directly when the summary table does not exist (42P01). See the
+// ContentStore interface doc comment (ports.go) for the #5167 access-scoping
+// contract.
 func (cr *ContentReader) RepositoryLanguageInventory(
 	ctx context.Context,
 	limit int,
@@ -223,29 +291,37 @@ func (cr *ContentReader) RepositoryLanguageInventory(
 		trace.WithAttributes(
 			attribute.String("db.system", "postgresql"),
 			attribute.String("db.operation", "repository_language_inventory"),
-			attribute.String("db.sql.table", "content_files"),
+			attribute.String("db.sql.table", "repository_content_coverage_summaries"),
 		),
 	)
 	defer span.End()
 
-	where := ""
-	args := []any{}
+	where := "WHERE (lang->>'file_count')::bigint > 0"
+	args := []any{limit, offset}
 	if !allScopes {
-		where = "WHERE (repo_id = ANY($3) OR repo_id = ANY($4))\n\t\t"
-	}
-	args = append(args, limit, offset)
-	if !allScopes {
+		where += " AND (s.repo_id = ANY($3) OR s.repo_id = ANY($4))"
 		args = append(args, array.Of(allowedRepositoryIDs), array.Of(allowedScopeIDs))
 	}
-
-	rows, err := cr.db.QueryContext(ctx, `
-		WITH per_repo AS (
-			SELECT coalesce(NULLIF(language, ''), 'unknown') AS language,
-			       repo_id,
-			       COUNT(*) AS file_count,
-			       MAX(indexed_at) AS last_indexed_at
-			FROM content_files
-			`+where+`GROUP BY coalesce(NULLIF(language, ''), 'unknown'), repo_id
+	withPrefix, missingCTE := languageInventoryMissingReposCTE(allScopes, 3, 4)
+	query := `
+		` + withPrefix + missingCTE + `
+		per_repo AS (
+			SELECT coalesce(NULLIF(lang->>'language', ''), 'unknown') AS language,
+			       s.repo_id,
+			       SUM((lang->>'file_count')::bigint)::bigint AS file_count,
+			       MAX(s.file_indexed_at) AS last_indexed_at
+			FROM repository_content_coverage_summaries s
+			CROSS JOIN LATERAL jsonb_array_elements(s.languages) AS lang
+			` + where + `
+			GROUP BY coalesce(NULLIF(lang->>'language', ''), 'unknown'), s.repo_id
+			UNION ALL
+			SELECT coalesce(NULLIF(cf.language, ''), 'unknown') AS language,
+			       cf.repo_id,
+			       COUNT(*)::bigint AS file_count,
+			       MAX(cf.indexed_at) AS last_indexed_at
+			FROM missing_repos mr
+			JOIN content_files cf ON cf.repo_id = mr.repo_id
+			GROUP BY coalesce(NULLIF(cf.language, ''), 'unknown'), cf.repo_id
 		)
 		SELECT language,
 		       COUNT(*) AS repository_count,
@@ -255,40 +331,34 @@ func (cr *ContentReader) RepositoryLanguageInventory(
 		GROUP BY language
 		ORDER BY repository_count DESC, file_count DESC, language
 		LIMIT $1 OFFSET $2
-	`, args...)
+	`
+	inventory, err := cr.queryRepositoryLanguageInventoryRows(ctx, query, args)
+	if err == nil {
+		span.SetAttributes(attribute.String("eshu.language_inventory.source", "rollup_summary"))
+		return inventory, nil
+	}
+	if !isUndefinedTableError(err) {
+		span.RecordError(err)
+		return nil, err
+	}
+	span.SetAttributes(
+		attribute.String("db.sql.table", "content_files"),
+		attribute.String("eshu.language_inventory.source", "content_files_fallback"),
+	)
+	inventory, err = cr.repositoryLanguageInventoryFromContentFiles(ctx, limit, offset, allScopes, allowedRepositoryIDs, allowedScopeIDs)
 	if err != nil {
 		span.RecordError(err)
-		return nil, fmt.Errorf("repository language inventory: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	inventory := make([]RepositoryLanguageInventoryRow, 0)
-	for rows.Next() {
-		var row RepositoryLanguageInventoryRow
-		var repositoryCount, fileCount int64
-		var lastIndexedAt sql.NullTime
-		if err := rows.Scan(&row.Language, &repositoryCount, &fileCount, &lastIndexedAt); err != nil {
-			span.RecordError(err)
-			return nil, fmt.Errorf("scan repository language inventory row: %w", err)
-		}
-		row.Language = strings.TrimSpace(row.Language)
-		row.RepositoryCount = int(repositoryCount)
-		row.FileCount = int(fileCount)
-		if lastIndexedAt.Valid {
-			row.LastIndexedAt = lastIndexedAt.Time
-		}
-		inventory = append(inventory, row)
-	}
-	if err := rows.Err(); err != nil {
-		span.RecordError(err)
-		return nil, fmt.Errorf("iterate repository language inventory rows: %w", err)
+		return nil, err
 	}
 	return inventory, nil
 }
 
 // ReadRepositoriesByLanguage reads the aggregate and bounded repository page
 // in one PostgreSQL statement, so both reflect the same content-index snapshot.
-// Repository grants constrain content_files before either result is computed.
+// It reads repository_content_coverage_summaries first (#13599), unions any
+// unsummarized repositories from content_files so partial or empty summary
+// rollups never drop repositories, and falls back to content_files directly
+// when the summary table does not exist (42P01).
 func (cr *ContentReader) ReadRepositoriesByLanguage(
 	ctx context.Context,
 	languages []string,
@@ -311,37 +381,38 @@ func (cr *ContentReader) ReadRepositoriesByLanguage(
 	ctx, span := cr.tracer.Start(ctx, "postgres.query", trace.WithAttributes(
 		attribute.String("db.system", "postgresql"),
 		attribute.String("db.operation", "read_repositories_by_language"),
-		attribute.String("db.sql.table", "content_files"),
+		attribute.String("db.sql.table", "repository_content_coverage_summaries"),
 	))
 	defer span.End()
 
-	where := "WHERE language = ANY($1)"
+	where := "WHERE (lang->>'file_count')::bigint > 0 AND coalesce(NULLIF(lang->>'language', ''), 'unknown') = ANY($1)"
 	args := []any{array.Of(languages), limit, offset}
 	if !allScopes {
-		where += " AND (repo_id = ANY($4) OR repo_id = ANY($5))"
+		where += " AND (s.repo_id = ANY($4) OR s.repo_id = ANY($5))"
 		args = append(args, array.Of(allowedRepositoryIDs), array.Of(allowedScopeIDs))
 	}
-
-	rows, err := cr.db.QueryContext(ctx, `
-        WITH catalog AS (
-            SELECT `+repositoryCatalogIDExpr+` AS id,
-                   coalesce(payload->>'name', payload->>'repo_name', payload->>'repo_slug', scope_id) AS name,
-                   coalesce(payload->>'path', '') AS path,
-                   coalesce(payload->>'local_path', payload->>'path', '') AS local_path,
-                   coalesce(payload->>'remote_url', '') AS remote_url,
-                   coalesce(payload->>'repo_slug', '') AS repo_slug,
-                   CASE WHEN coalesce(payload->>'remote_url', '') <> '' THEN true ELSE false END AS has_remote
-            FROM ingestion_scopes
-            WHERE scope_kind = 'repository'
-        ),
+	withPrefix, missingCTE := languageInventoryMissingReposCTE(allScopes, 4, 5)
+	query := `
+        ` + withPrefix + missingCTE + `
+        ` + repositoryLanguageCatalogBody + `
         language_rows AS MATERIALIZED (
-            SELECT repo_id,
-                   coalesce(NULLIF(language, ''), 'unknown') AS language,
-                   COUNT(*) AS file_count,
-                   MAX(indexed_at) AS last_indexed_at
-            FROM content_files
-            `+where+`
-            GROUP BY repo_id, language
+            SELECT s.repo_id,
+                   coalesce(NULLIF(lang->>'language', ''), 'unknown') AS language,
+                   SUM((lang->>'file_count')::bigint)::bigint AS file_count,
+                   MAX(s.file_indexed_at) AS last_indexed_at
+            FROM repository_content_coverage_summaries s
+            CROSS JOIN LATERAL jsonb_array_elements(s.languages) AS lang
+            ` + where + `
+            GROUP BY s.repo_id, coalesce(NULLIF(lang->>'language', ''), 'unknown')
+            UNION ALL
+            SELECT cf.repo_id,
+                   coalesce(NULLIF(cf.language, ''), 'unknown') AS language,
+                   COUNT(*)::bigint AS file_count,
+                   MAX(cf.indexed_at) AS last_indexed_at
+            FROM missing_repos mr
+            JOIN content_files cf ON cf.repo_id = mr.repo_id
+            WHERE coalesce(NULLIF(cf.language, ''), 'unknown') = ANY($1)
+            GROUP BY cf.repo_id, coalesce(NULLIF(cf.language, ''), 'unknown')
         ),
         repo_totals AS MATERIALIZED (
             SELECT repo_id,
@@ -378,60 +449,24 @@ func (cr *ContentReader) ReadRepositoriesByLanguage(
         FROM aggregate LEFT JOIN page ON true
         LEFT JOIN language_rows ON language_rows.repo_id = page.repo_id
         ORDER BY page.total_file_count DESC, page.repo_name, page.repo_id, language_rows.language
-    `, args...)
+    `
+	aggregate, repos, err := cr.queryReadRepositoriesByLanguage(ctx, query, args)
+	if err == nil {
+		span.SetAttributes(attribute.String("eshu.language_inventory.source", "rollup_summary"))
+		return aggregate, repos, nil
+	}
+	if !isUndefinedTableError(err) {
+		span.RecordError(err)
+		return RepositoryLanguageAggregate{}, nil, err
+	}
+	span.SetAttributes(
+		attribute.String("db.sql.table", "content_files"),
+		attribute.String("eshu.language_inventory.source", "content_files_fallback"),
+	)
+	aggregate, repos, err = cr.readRepositoriesByLanguageFromContentFiles(ctx, languages, limit, offset, allScopes, allowedRepositoryIDs, allowedScopeIDs)
 	if err != nil {
 		span.RecordError(err)
-		return RepositoryLanguageAggregate{}, nil, fmt.Errorf("read repositories by language: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	var aggregate RepositoryLanguageAggregate
-	repos := make([]RepositoryLanguageRepository, 0)
-	byRepo := make(map[string]int)
-	for rows.Next() {
-		var repositoryCount, totalFileCount int64
-		var aggregateIndexedAt sql.NullTime
-		var repoID, repoName, path, localPath, remoteURL, repoSlug sql.NullString
-		var hasRemote sql.NullBool
-		var language sql.NullString
-		var languageFileCount sql.NullInt64
-		var pageIndexedAt sql.NullTime
-		if err := rows.Scan(
-			&repositoryCount, &totalFileCount, &aggregateIndexedAt,
-			&repoID, &repoName, &path, &localPath, &remoteURL, &repoSlug, &hasRemote,
-			&language, &languageFileCount, &pageIndexedAt,
-		); err != nil {
-			span.RecordError(err)
-			return RepositoryLanguageAggregate{}, nil, fmt.Errorf("scan repository language row: %w", err)
-		}
-		aggregate.RepositoryCount = int(repositoryCount)
-		aggregate.FileCount = int(totalFileCount)
-		if aggregateIndexedAt.Valid {
-			aggregate.LastIndexedAt = aggregateIndexedAt.Time
-		}
-		if !repoID.Valid {
-			continue
-		}
-		idx, ok := byRepo[repoID.String]
-		if !ok {
-			repos = append(repos, RepositoryLanguageRepository{Repository: RepositoryCatalogEntry{
-				ID: repoID.String, Name: repoName.String, Path: path.String,
-				LocalPath: localPath.String, RemoteURL: remoteURL.String,
-				RepoSlug: repoSlug.String, HasRemote: hasRemote.Bool,
-			}})
-			idx = len(repos) - 1
-			byRepo[repoID.String] = idx
-		}
-		fileCount := int(languageFileCount.Int64)
-		repos[idx].Languages = append(repos[idx].Languages, RepositoryLanguageCount{Language: language.String, FileCount: fileCount})
-		repos[idx].FileCount += fileCount
-		if pageIndexedAt.Valid {
-			repos[idx].IndexedAt = maxTime(repos[idx].IndexedAt, pageIndexedAt.Time)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		span.RecordError(err)
-		return RepositoryLanguageAggregate{}, nil, fmt.Errorf("iterate repository language rows: %w", err)
+		return RepositoryLanguageAggregate{}, nil, err
 	}
 	return aggregate, repos, nil
 }

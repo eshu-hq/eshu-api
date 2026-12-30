@@ -5,6 +5,7 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/api"
 )
 
 // impactGateInputs is the subset the four gate combinations run:
@@ -229,8 +232,51 @@ func requireImpactNotReady(t *testing.T, db *retireLiveDB, reader liveRole, owne
 		{"retired fence winners list", "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0005&profile=comprehensive", http.StatusOK},
 	})
 
-	db.exec(t, `DELETE FROM supply_chain_impact_winners_materialization`)
+	// #13599: a present watermark older than WinnersFreshnessWindow (2m)
+	// names a complete atomic snapshot and serves HTTP 200 labeled stale
+	// with observed_at instead of returning 503.
+	db.exec(t, `UPDATE supply_chain_impact_winners_materialization SET materialized_at = now() - interval '5 minutes'`)
 	defer db.exec(t, `INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at) VALUES (1, 0, 1, now()) ON CONFLICT (singleton, shard_id) DO UPDATE SET materialized_at = now()`)
+	b, _ = bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
+	staleCases := []parityCase{
+		{"stale watermark count", "/api/v0/supply-chain/impact/findings/count?cve_id=CVE-2024-0001", http.StatusOK},
+		{"stale watermark inventory", "/api/v0/supply-chain/impact/inventory?group_by=severity", http.StatusOK},
+	}
+	parityAll(b, reference, staleCases)
+	for _, tc := range staleCases {
+		rec := bootScannerIdentical(b.handler, "key", tc.target, api.EnvelopeMIME)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s envelope = %d %q, want 200", tc.label, rec.Code, rec.Body.String())
+			continue
+		}
+		var env struct {
+			Data struct {
+				Freshness struct {
+					State            string `json:"state"`
+					LatestObservedAt string `json:"latest_observed_at"`
+				} `json:"freshness"`
+			} `json:"data"`
+			Truth struct {
+				Freshness struct {
+					State      string `json:"state"`
+					ObservedAt string `json:"observed_at"`
+					Cause      string `json:"cause"`
+				} `json:"freshness"`
+			} `json:"truth"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Errorf("%s envelope decode: %v (body=%s)", tc.label, err, rec.Body.String())
+			continue
+		}
+		if env.Data.Freshness.State != "stale" || env.Data.Freshness.LatestObservedAt == "" {
+			t.Errorf("%s data.freshness = %+v, want state=stale and non-empty latest_observed_at", tc.label, env.Data.Freshness)
+		}
+		if env.Truth.Freshness.State != "stale" || env.Truth.Freshness.ObservedAt == "" || env.Truth.Freshness.Cause != "reducer_backlog" {
+			t.Errorf("%s truth.freshness = %+v, want state=stale, non-empty observed_at, cause=reducer_backlog", tc.label, env.Truth.Freshness)
+		}
+	}
+
+	db.exec(t, `DELETE FROM supply_chain_impact_winners_materialization`)
 	b, _ = bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
 	parityAll(b, reference, []parityCase{
 		{"no watermark count", "/api/v0/supply-chain/impact/findings/count?cve_id=CVE-2024-0001", http.StatusServiceUnavailable},

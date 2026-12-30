@@ -67,3 +67,50 @@ func TestRepositoryListAndContextOpenAPIWaveCContracts(t *testing.T) {
 		t.Errorf("Context operationId = %q, want getRepositoryContext", got)
 	}
 }
+
+func TestRepositoryLanguageRoutesLastIndexedAtDescriptions(t *testing.T) {
+	t.Parallel()
+
+	rawRoutes := "{" + strings.TrimRight(strings.TrimSpace(RepositoryRoutes), ",") + "}"
+	var parsed map[string]map[string]map[string]any
+	if err := json.Unmarshal([]byte(rawRoutes), &parsed); err != nil {
+		t.Fatalf("unmarshal RepositoryRoutes: %v", err)
+	}
+	getProps := func(path string) map[string]any {
+		t.Helper()
+		resps, _ := parsed[path]["get"]["responses"].(map[string]any)
+		r200, _ := resps["200"].(map[string]any)
+		content, _ := r200["content"].(map[string]any)
+		appJSON, _ := content["application/json"].(map[string]any)
+		schema, _ := appJSON["schema"].(map[string]any)
+		props, _ := schema["properties"].(map[string]any)
+		return props
+	}
+	checkDesc := func(label string, field map[string]any) {
+		t.Helper()
+		desc, _ := field["description"].(string)
+		for _, want := range []string{"file_indexed_at", "repository_content_coverage_summaries", "MAX(content_files.indexed_at)"} {
+			if !strings.Contains(desc, want) {
+				t.Errorf("%s description %q missing %q", label, desc, want)
+			}
+		}
+	}
+
+	byLangProps := getProps("/api/v0/repositories/by-language")
+	checkDesc("by-language.last_indexed_at", byLangProps["last_indexed_at"].(map[string]any))
+	reposProp, _ := byLangProps["repositories"].(map[string]any)
+	reposItems, _ := reposProp["items"].(map[string]any)
+	allOf, _ := reposItems["allOf"].([]any)
+	extObj, _ := allOf[1].(map[string]any)
+	extProps, _ := extObj["properties"].(map[string]any)
+	checkDesc("by-language.repositories[].last_indexed_at", extProps["last_indexed_at"].(map[string]any))
+
+	countProps := getProps("/api/v0/repositories/by-language/count")
+	checkDesc("by-language/count.last_indexed_at", countProps["last_indexed_at"].(map[string]any))
+
+	invProps := getProps("/api/v0/repositories/language-inventory")
+	langsProp, _ := invProps["languages"].(map[string]any)
+	langsItems, _ := langsProp["items"].(map[string]any)
+	langItemProps, _ := langsItems["properties"].(map[string]any)
+	checkDesc("language-inventory.languages[].last_indexed_at", langItemProps["last_indexed_at"].(map[string]any))
+}

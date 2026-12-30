@@ -19,9 +19,11 @@ import (
 
 // WinnersFreshnessWindow bounds how old the winners watermark may be before a
 // winners-sourced read is stale: the grouped read marks its named buckets
-// read_model_unavailable, and the parent chain findings handler reports its
-// list stale (it aliases this value as supplyChainImpactWinnersFreshnessWindow,
-// so the two reads cannot disagree on the same watermark age).
+// read_model_unavailable, the aggregate count and inventory reads serve the
+// last completed snapshot labeled stale, and the parent chain findings handler
+// reports its list stale (it aliases this value as
+// supplyChainImpactWinnersFreshnessWindow, so the reads cannot disagree on the
+// same watermark age).
 const WinnersFreshnessWindow = 2 * time.Minute
 
 // groupedInventoryWatermarkProbeFailedEvent is the event_name of the one WARN
