@@ -106,6 +106,25 @@ func TestResolveConfigUnconfiguredStaysUnconfigured(t *testing.T) {
 	}
 }
 
+// TestResolveConfigPinnedDisabledInstanceDoesNotFallBack pins that when
+// ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID explicitly pins a disabled
+// collector instance, metrics stay unconfigured rather than silently falling
+// back to ESHU_METRICS_PROMETHEUS_BASE_URL.
+func TestResolveConfigPinnedDisabledInstanceDoesNotFallBack(t *testing.T) {
+	t.Parallel()
+	_, ok, err := ResolveConfig(envLookup(map[string]string{
+		"ESHU_COLLECTOR_INSTANCES_JSON":               `[{"instance_id":"mimir-disabled","collector_kind":"prometheus_mimir","enabled":false,"configuration":{"base_url":"http://mimir:9009"}}]`,
+		"ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID": "mimir-disabled",
+		"ESHU_METRICS_PROMETHEUS_BASE_URL":            "http://direct:9090",
+	}))
+	if err != nil {
+		t.Fatalf("ResolveConfig error = %v, want nil", err)
+	}
+	if ok {
+		t.Fatal("ResolveConfig ok = true, want false when explicitly pinned collector instance is disabled")
+	}
+}
+
 // TestNewSourceDirectPrometheusFallback pins that the direct variables
 // produce a real source through the boot entry point.
 func TestNewSourceDirectPrometheusFallback(t *testing.T) {

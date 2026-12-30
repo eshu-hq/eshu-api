@@ -122,7 +122,8 @@ MATCH (endpoint:Endpoint)
 WHERE coalesce(endpoint.id, endpoint.uid) = eid
 OPTIONAL MATCH (workload:Workload)-[:EXPOSES_ENDPOINT]->(endpoint)
 RETURN DISTINCT coalesce(endpoint.id, endpoint.uid) AS endpoint_id,
-       coalesce(endpoint.workload_id, workload.id, '') AS workload_id`
+       coalesce(endpoint.workload_id, '') AS endpoint_workload_id,
+       coalesce(workload.id, workload.uid, '') AS graph_workload_id`
 	records, err := graph.Run(ctx, cypher, map[string]any{"endpoint_ids": endpointIDs})
 	if err != nil {
 		return nil, err
@@ -132,17 +133,21 @@ RETURN DISTINCT coalesce(endpoint.id, endpoint.uid) AS endpoint_id,
 	}
 	workloadByEndpoint := map[string]string{}
 	ambiguousEndpoint := map[string]bool{}
-	for _, rec := range records {
-		eid := querycontract.StringVal(rec, "endpoint_id")
-		wid := querycontract.StringVal(rec, "workload_id")
+	recordWorkload := func(eid, wid string) {
 		if eid == "" || wid == "" {
-			continue
+			return
 		}
 		if existing, ok := workloadByEndpoint[eid]; ok && existing != wid {
 			ambiguousEndpoint[eid] = true
-			continue
+			return
 		}
 		workloadByEndpoint[eid] = wid
+	}
+	for _, rec := range records {
+		eid := querycontract.StringVal(rec, "endpoint_id")
+		recordWorkload(eid, querycontract.StringVal(rec, "endpoint_workload_id"))
+		recordWorkload(eid, querycontract.StringVal(rec, "graph_workload_id"))
+		recordWorkload(eid, querycontract.StringVal(rec, "workload_id"))
 	}
 	enriched := make([]map[string]any, len(routeRows))
 	for i, row := range routeRows {

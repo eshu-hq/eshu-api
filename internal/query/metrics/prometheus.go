@@ -39,9 +39,9 @@ var prometheusMetricExpressions = map[string]string{
 	"dead_letters": "sum(eshu_runtime_queue_dead_letter)",
 	"graph_nodes":  "sum(eshu_dp_graph_id_anchor_id_bearing_nodes) or sum(eshu_dp_canonical_nodes_written_total)",
 	"graph_edges":  "sum(eshu_dp_edges_by_source_tool) or sum(eshu_dp_canonical_edges_written_total)",
-	"query_p50":    "histogram_quantile(0.50, sum(rate(eshu_api_request_duration_seconds_bucket[5m])) by (le)) * 1000 or histogram_quantile(0.50, sum(rate(eshu_http_request_duration_seconds_bucket[5m])) by (le)) * 1000",
-	"query_p95":    "histogram_quantile(0.95, sum(rate(eshu_api_request_duration_seconds_bucket[5m])) by (le)) * 1000 or histogram_quantile(0.95, sum(rate(eshu_http_request_duration_seconds_bucket[5m])) by (le)) * 1000",
-	"query_p99":    "histogram_quantile(0.99, sum(rate(eshu_api_request_duration_seconds_bucket[5m])) by (le)) * 1000 or histogram_quantile(0.99, sum(rate(eshu_http_request_duration_seconds_bucket[5m])) by (le)) * 1000",
+	"query_p50":    "(histogram_quantile(0.50, sum(rate(eshu_api_request_duration_seconds_bucket[5m])) by (le)) * 1000 and (sum(rate(eshu_api_request_duration_seconds_count[5m])) > 0)) or (histogram_quantile(0.50, sum(rate(eshu_http_request_duration_seconds_bucket[5m])) by (le)) * 1000 and (sum(rate(eshu_http_request_duration_seconds_count[5m])) > 0))",
+	"query_p95":    "(histogram_quantile(0.95, sum(rate(eshu_api_request_duration_seconds_bucket[5m])) by (le)) * 1000 and (sum(rate(eshu_api_request_duration_seconds_count[5m])) > 0)) or (histogram_quantile(0.95, sum(rate(eshu_http_request_duration_seconds_bucket[5m])) by (le)) * 1000 and (sum(rate(eshu_http_request_duration_seconds_count[5m])) > 0))",
+	"query_p99":    "(histogram_quantile(0.99, sum(rate(eshu_api_request_duration_seconds_bucket[5m])) by (le)) * 1000 and (sum(rate(eshu_api_request_duration_seconds_count[5m])) > 0)) or (histogram_quantile(0.99, sum(rate(eshu_http_request_duration_seconds_bucket[5m])) by (le)) * 1000 and (sum(rate(eshu_http_request_duration_seconds_count[5m])) > 0))",
 }
 
 // PrometheusTimeSeriesConfig configures a Prometheus-compatible metrics

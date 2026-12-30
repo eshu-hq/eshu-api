@@ -125,6 +125,10 @@ func (h *CodeHandler) handleRouteToCaller(w http.ResponseWriter, r *http.Request
 		if route.Framework != "" {
 			sourceFrameworks = []string{route.Framework}
 		}
+		omissionDetail := "no HANDLES_ROUTE edge matched this endpoint selector"
+		if req.Method != "" {
+			omissionDetail = "no HANDLES_ROUTE edge matched this endpoint and HTTP method selector"
+		}
 		WriteSuccess(w, r, http.StatusOK, map[string]any{
 			"status":    "unsupported",
 			"partial":   true,
@@ -132,7 +136,7 @@ func (h *CodeHandler) handleRouteToCaller(w http.ResponseWriter, r *http.Request
 			"reason":    "handles_route_edge_missing",
 			"omissions": []map[string]any{{
 				"code":              "handles_route_edge_missing",
-				"detail":            "no HANDLES_ROUTE edge exists for this endpoint; route handler extraction for its framework produced no handler binding",
+				"detail":            omissionDetail,
 				"source_frameworks": sourceFrameworks,
 			}},
 			"unsupported":  []string{"no exact HANDLES_ROUTE edge exists for this endpoint selector"},

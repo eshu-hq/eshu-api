@@ -93,9 +93,12 @@ func ResolveConfig(
 	if err != nil {
 		return metrics.PrometheusTimeSeriesConfig{}, false, fmt.Errorf("parse %s: %w", CollectorInstancesVar, err)
 	}
-	instance, ok, err := selectCollectorInstance(instances, getenv(PrometheusMimirCollectorInstanceIDVar))
+	instance, explicitDisabled, ok, err := selectCollectorInstance(instances, getenv(PrometheusMimirCollectorInstanceIDVar))
 	if err != nil {
 		return metrics.PrometheusTimeSeriesConfig{}, false, err
+	}
+	if explicitDisabled {
+		return metrics.PrometheusTimeSeriesConfig{}, false, nil
 	}
 	if !ok {
 		return directPrometheusConfig(getenv)
@@ -128,7 +131,7 @@ func directPrometheusConfig(
 func selectCollectorInstance(
 	instances []DesiredCollectorInstance,
 	requestedInstanceID string,
-) (DesiredCollectorInstance, bool, error) {
+) (DesiredCollectorInstance, bool, bool, error) {
 	requestedInstanceID = strings.TrimSpace(requestedInstanceID)
 	var matches []DesiredCollectorInstance
 	var requestedMatched bool
@@ -146,18 +149,21 @@ func selectCollectorInstance(
 		matches = append(matches, instance)
 	}
 	if requestedInstanceID != "" && !requestedMatched {
-		return DesiredCollectorInstance{}, false, fmt.Errorf(
+		return DesiredCollectorInstance{}, false, false, fmt.Errorf(
 			"prometheus/mimir collector instance %q not found",
 			requestedInstanceID,
 		)
 	}
 	switch len(matches) {
 	case 0:
-		return DesiredCollectorInstance{}, false, nil
+		if requestedInstanceID != "" && requestedMatched {
+			return DesiredCollectorInstance{}, true, false, nil
+		}
+		return DesiredCollectorInstance{}, false, false, nil
 	case 1:
-		return matches[0], true, nil
+		return matches[0], false, true, nil
 	default:
-		return DesiredCollectorInstance{}, false, fmt.Errorf(
+		return DesiredCollectorInstance{}, false, false, fmt.Errorf(
 			"multiple prometheus/mimir collector instances configured; set %s",
 			PrometheusMimirCollectorInstanceIDVar,
 		)

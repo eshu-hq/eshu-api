@@ -169,4 +169,13 @@ func TestServiceChangedSinceUnavailableSurfacesReasonAndOmissions(t *testing.T) 
 	if !ok || len(omissions) != 1 {
 		t.Fatalf("omissions = %#v, want one entry", data["omissions"])
 	}
+	if got := normalizeServiceChangedSinceServiceID("workload:repository:r_abc"); got != "workload:repository:r_abc" {
+		t.Fatalf("malformed workload:repository:r_abc normalized to %q, want unchanged", got)
+	}
+	if got := normalizeServiceChangedSinceServiceID("workload:repository:repository:r_abc"); got != "workload:repository:repository:r_abc" {
+		t.Fatalf("malformed workload:repository:repository:r_abc normalized to %q, want unchanged", got)
+	}
+	if got := normalizeServiceChangedSinceServiceID("workload:repository:r_abc:checkout"); got != "checkout" {
+		t.Fatalf("workload:repository:r_abc:checkout normalized to %q, want checkout", got)
+	}
 }

@@ -340,8 +340,18 @@ func normalizeServiceChangedSinceServiceID(serviceID string) string {
 	id := strings.TrimSpace(serviceID)
 	switch {
 	case strings.HasPrefix(id, "workload:repository:"):
-		if idx := strings.LastIndex(id, ":"); idx >= 0 && idx+1 < len(id) {
-			return id[idx+1:]
+		rest := strings.TrimPrefix(id, "workload:repository:")
+		parts := strings.Split(rest, ":")
+		if len(parts) > 0 && parts[0] == "repository" {
+			if len(parts) < 3 {
+				return id
+			}
+			parts = parts[1:]
+		}
+		if len(parts) >= 2 && strings.TrimSpace(parts[0]) != "" && strings.TrimSpace(parts[len(parts)-1]) != "" {
+			if name := strings.TrimSpace(parts[len(parts)-1]); name != "" && name != "repository" {
+				return name
+			}
 		}
 		return id
 	case strings.HasPrefix(id, "service:"):

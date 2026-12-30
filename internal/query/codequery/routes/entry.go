@@ -159,11 +159,53 @@ func isCanonicalWorkloadRoute(route Route) bool {
 	return strings.Contains(route.EndpointID, canonicalWorkloadEndpointMarker)
 }
 
+// extractEndpointWorkloadName extracts the workload name segment from a
+// synthetic endpoint_id when workload_id is absent:
+//   - canonical: "...workload:repository:<repo>:<name>[:...]" (or "...workload:repository:repository:<repo>:<name>[:...]")
+//   - legacy:    "...workload:<name>[:...]" (without "workload:repository:")
+//
+// Returns "" if the expected segment cannot be parsed cleanly.
+func extractEndpointWorkloadName(endpointID string, canonical bool) string {
+	if canonical {
+		idx := strings.Index(endpointID, canonicalWorkloadEndpointMarker)
+		if idx < 0 {
+			return ""
+		}
+		rest := endpointID[idx+len(canonicalWorkloadEndpointMarker):]
+		parts := strings.Split(rest, ":")
+		// Strip optional redundant "repository" segment if present.
+		if len(parts) >= 3 && parts[0] == "repository" {
+			parts = parts[1:]
+		}
+		// Need <repo>:<name> where both are non-empty.
+		if len(parts) < 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+			return ""
+		}
+		return strings.TrimSpace(parts[1])
+	}
+	if strings.Contains(endpointID, canonicalWorkloadEndpointMarker) {
+		return ""
+	}
+	idx := strings.Index(endpointID, legacyWorkloadEndpointMarker)
+	if idx < 0 {
+		return ""
+	}
+	rest := endpointID[idx+len(legacyWorkloadEndpointMarker):]
+	name, _, _ := strings.Cut(rest, ":")
+	name = strings.TrimSpace(name)
+	if name == "" || name == "repository" {
+		return ""
+	}
+	return name
+}
+
 // isLegacyWorkloadShadowOf reports whether candidate is the pre-#5385
 // unscoped workload:<name> twin of canonical on the same (repo_id, path).
 // When workload_id is populated, the check proves exact twin identity via
 // workloadid.NewWorkloadID(canonical.RepoID, legacyName) == canonical.WorkloadID
-// so two distinct workloads in the same repository never collapse.
+// so two distinct workloads in the same repository never collapse. When
+// workload_id is absent (synthetic fixtures embedding workload ids in
+// endpoint_id), both workload names must parse and match exactly.
 func isLegacyWorkloadShadowOf(candidate, canonical Route) bool {
 	if candidate.RepoID != canonical.RepoID || candidate.Path != canonical.Path {
 		return false
@@ -178,8 +220,9 @@ func isLegacyWorkloadShadowOf(candidate, canonical Route) bool {
 		}
 		return workloadid.NewWorkloadID(canonical.RepoID, legacyName).String() == canonical.WorkloadID
 	}
-	return strings.Contains(candidate.EndpointID, legacyWorkloadEndpointMarker) &&
-		!strings.Contains(candidate.EndpointID, canonicalWorkloadEndpointMarker)
+	canonicalName := extractEndpointWorkloadName(canonical.EndpointID, true)
+	legacyName := extractEndpointWorkloadName(candidate.EndpointID, false)
+	return canonicalName != "" && legacyName != "" && canonicalName == legacyName
 }
 
 // dropLegacyWorkloadShadowRows removes legacy un-scoped workload
@@ -188,14 +231,18 @@ func isLegacyWorkloadShadowOf(candidate, canonical Route) bool {
 // the canonical node are one logical endpoint materialized twice, so
 // preferring the canonical row is deterministic rather than a guess.
 // Any other multi-endpoint shape (two canonical endpoints, a legacy
-// endpoint from a different workload, or an endpoint with no shadow
-// relation) is returned untouched so the caller still answers ambiguous.
+// endpoint from a different workload, a legacy shadow carrying a
+// handler binding that the canonical node lacks or disagrees with, or
+// an endpoint with no shadow relation) is returned untouched so the
+// caller still answers ambiguous.
 func dropLegacyWorkloadShadowRows(rows []map[string]any) []map[string]any {
 	canonical := map[string]Route{}
 	for _, row := range rows {
 		route := RouteFromRow(row)
 		if isCanonicalWorkloadRoute(route) {
-			canonical[route.EndpointID] = route
+			if existing, ok := canonical[route.EndpointID]; !ok || (existing.HandlerID == "" && route.HandlerID != "") {
+				canonical[route.EndpointID] = route
+			}
 		}
 	}
 	if len(canonical) != 1 {
@@ -213,6 +260,9 @@ func dropLegacyWorkloadShadowRows(rows []map[string]any) []map[string]any {
 			continue
 		}
 		if !isLegacyWorkloadShadowOf(route, keep) {
+			return rows
+		}
+		if route.HandlerID != "" && route.HandlerID != keep.HandlerID {
 			return rows
 		}
 	}
