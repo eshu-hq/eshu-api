@@ -42,7 +42,7 @@ type phpConfigSearchRequest struct {
 // The query cursor traverses the whole grant in stable entity order.
 func (h *ContentHandler) searchPHPConfig(w http.ResponseWriter, r *http.Request) {
 	var req phpConfigSearchRequest
-	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
+	if err := querycontract.ReadJSON(r, &req); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}

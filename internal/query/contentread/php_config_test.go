@@ -330,8 +330,9 @@ func TestPHPConfigCursorStartLineInt4Bounds(t *testing.T) {
 
 // TestPHPConfigSearchPresenceOneOf13598 pins the presence-based oneOf:
 // an explicitly empty selector counts as present, so it can neither pair
-// with the other selector nor stand alone, and an explicit limit of 0
-// is refused instead of defaulting (the spec declares minimum 1).
+// with the other selector nor stand alone, and out-of-range limits (-1
+// or > 200) are refused before any store read (explicit limit: 0 keeps
+// defaulting to 50 per contentPHPConfigCases).
 func TestPHPConfigSearchPresenceOneOf13598(t *testing.T) {
 	t.Parallel()
 
@@ -346,7 +347,8 @@ func TestPHPConfigSearchPresenceOneOf13598(t *testing.T) {
 		{"empty directive alone", `{"directive":""}`, "directive must not be empty"},
 		{"whitespace directive alone", `{"directive":"   "}`, "directive must not be empty"},
 		{"invalid mode", `{"mode":"invalid"}`, "mode must be mod_php or php-fpm"},
-		{"explicit zero limit", `{"mode":"php-fpm","limit":0}`, "limit must be >= 1"},
+		{"negative limit", `{"mode":"php-fpm","limit":-1}`, "limit must be between 1 and 200"},
+		{"over max limit", `{"mode":"php-fpm","limit":201}`, "limit must be between 1 and 200"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

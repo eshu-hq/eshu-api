@@ -141,7 +141,8 @@ func contractCheckPHPConfig(t *testing.T, doc map[string]any, mux http.Handler) 
 		{"php-config directive with empty mode", http.MethodPost, "/api/v0/content/php-config/search", `{"directive":"memory_limit","mode":""}`, http.StatusBadRequest},
 		{"php-config empty mode", http.MethodPost, "/api/v0/content/php-config/search", `{"mode":""}`, http.StatusBadRequest},
 		{"php-config invalid mode", http.MethodPost, "/api/v0/content/php-config/search", `{"mode":"invalid"}`, http.StatusBadRequest},
-		{"php-config explicit zero limit", http.MethodPost, "/api/v0/content/php-config/search", `{"mode":"php-fpm","limit":0}`, http.StatusBadRequest},
+		{"php-config negative limit", http.MethodPost, "/api/v0/content/php-config/search", `{"mode":"php-fpm","limit":-1}`, http.StatusBadRequest},
+		{"php-config over max limit", http.MethodPost, "/api/v0/content/php-config/search", `{"mode":"php-fpm","limit":201}`, http.StatusBadRequest},
 		{"php-config directive only", http.MethodPost, "/api/v0/content/php-config/search", `{"directive":"memory_limit"}`, http.StatusNotImplemented},
 		{"php-config mode only", http.MethodPost, "/api/v0/content/php-config/search", `{"mode":"php-fpm"}`, http.StatusNotImplemented},
 	})
