@@ -21,12 +21,12 @@ func TestResolveEntityFallsBackToContentTypedefEntity(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"typedef-1", "repo-1", "src/types.h", "Typedef", "my_int",
-					int64(3), int64(3), "c", "typedef int my_int;", []byte(`{"type":"int"}`),
+					int64(3), int64(3), "c", "typedef int my_int;", []byte(`{"type":"int"}`), nil,
 				},
 			},
 		},

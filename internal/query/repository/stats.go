@@ -82,22 +82,37 @@ func (h *Handler) getRepositoryStats(w http.ResponseWriter, r *http.Request) {
 		repositoryStatsTruthBasis(coverageMap),
 		"resolved from bounded repository identity and content coverage; missing coverage remains explicit",
 	)
-	applyCoverageFreshnessObservedAt(envelope, &coverage)
+	h.applyCoverageFreshness(envelope, &coverage)
 
 	querycontract.WriteSuccess(w, r, http.StatusOK, response, envelope)
 }
 
-// applyCoverageFreshnessObservedAt stamps truth.freshness.observed_at from
-// the content coverage timestamps already loaded for the response (#941), so
-// a "fresh" answer names the evidence instant it reflects. It never changes
-// the freshness state or invents a cause, and it is a no-op without a loaded
-// non-zero coverage timestamp (no extra reads).
-func applyCoverageFreshnessObservedAt(envelope *querycontract.TruthEnvelope, coverage *querycontract.RepositoryContentCoverage) {
+func (h *Handler) now() time.Time {
+	if h != nil && h.Now != nil {
+		return h.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func (h *Handler) snapshotStaleAfter() time.Duration {
+	if h != nil && h.SnapshotStaleAfter > 0 {
+		return h.SnapshotStaleAfter
+	}
+	return querycontract.DefaultSnapshotStaleAfter
+}
+
+// applyCoverageFreshness stamps truth.freshness.observed_at from the content
+// coverage timestamps already loaded for the response and enforces the shared
+// staleness policy (#941). No extra reads are issued.
+func (h *Handler) applyCoverageFreshness(envelope *querycontract.TruthEnvelope, coverage *querycontract.RepositoryContentCoverage) {
 	if envelope == nil || coverage == nil {
 		return
 	}
 	if latest := latestCoverageTimestamp(coverage.FileIndexedAt, coverage.EntityIndexedAt); !latest.IsZero() {
-		envelope.Freshness.ObservedAt = latest.UTC().Format(time.RFC3339)
+		querycontract.ApplyObservedAtFreshness(
+			envelope, latest, h.now(), h.snapshotStaleAfter(),
+			querycontract.FreshnessCauseMissingCollectorCompletion,
+		)
 	}
 }
 

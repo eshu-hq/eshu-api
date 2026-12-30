@@ -45,6 +45,8 @@ const (
 	profileNotAStore     = "the query profile, not a store; empty means ProfileProduction, and a route the production profile rejects sets ProfileLocalAuthoritative in its probe"
 	loggerNotAStore      = "structured logging only; reads no store"
 	instrumentsNotAStore = "OTEL instruments only; reads no store"
+	nowNotAStore         = "test clock override only; production defaults to time.Now().UTC() and reads no store"
+	staleAfterNotAStore  = "test freshness staleness threshold override only; production defaults to querycontract.DefaultSnapshotStaleAfter and reads no store"
 )
 
 // handlerPorts states, for one probed handler type, the composite literal that
@@ -60,9 +62,11 @@ type handlerPorts struct {
 
 // probedHandlerPorts covers every handler type a handler probe serves.
 var probedHandlerPorts = map[reflect.Type]handlerPorts{
-	reflect.TypeFor[query.CodeHandler](): {literal: "CodeHandler", omitted: map[string]string{
-		"Profile": profileNotAStore, "Logger": loggerNotAStore,
-	}},
+	reflect.TypeFor[query.CodeHandler](): {
+		literal: "CodeHandler",
+		omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore},
+		unset:   map[string]string{"Now": nowNotAStore, "SnapshotStaleAfter": staleAfterNotAStore},
+	},
 	reflect.TypeFor[query.PackageRegistryHandler](): {literal: "PackageRegistryHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}},
@@ -75,9 +79,11 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.CompareHandler](): {literal: "CompareHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}},
-	reflect.TypeFor[query.RepositoryHandler](): {literal: "RepositoryHandler", omitted: map[string]string{
-		"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore,
-	}},
+	reflect.TypeFor[query.RepositoryHandler](): {
+		literal: "RepositoryHandler",
+		omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore},
+		unset:   map[string]string{"Now": nowNotAStore, "SnapshotStaleAfter": staleAfterNotAStore},
+	},
 	reflect.TypeFor[query.EntityHandler](): {
 		literal: "EntityHandler",
 		omitted: map[string]string{
@@ -99,9 +105,11 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.EvidenceHandler](): {literal: "EvidenceHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}},
-	reflect.TypeFor[query.ContentHandler](): {literal: "ContentHandler", omitted: map[string]string{
-		"Profile": profileNotAStore,
-	}},
+	reflect.TypeFor[query.ContentHandler](): {
+		literal: "ContentHandler",
+		omitted: map[string]string{"Profile": profileNotAStore},
+		unset:   map[string]string{"Now": nowNotAStore, "SnapshotStaleAfter": staleAfterNotAStore},
+	},
 	reflect.TypeFor[query.LanguageQueryHandler](): {literal: "LanguageQueryHandler", omitted: map[string]string{
 		"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore,
 	}},
@@ -143,21 +151,25 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 		literal: "computeposture.Handler",
 		omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore},
 	},
-	reflect.TypeFor[remediationprogress.Handler]():            {literal: "remediationprogress.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore}},
-	reflect.TypeFor[trustedadvisor.Handler]():                 {literal: "trustedadvisor.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore}},
-	reflect.TypeFor[querydeployconfig.Handler]():              {literal: "deployconfig.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Instruments": instrumentsNotAStore}},
-	reflect.TypeFor[query.AdminHandler]():                     catalogLookupAdminPorts,
-	reflect.TypeFor[query.AdminRetirementHandler]():           catalogLookupRetirementPorts,
-	reflect.TypeFor[query.AdminIdentityReadHandler]():         adminIdentityReadPorts,
-	reflect.TypeFor[query.DocumentationHandler]():             factLaneDocumentationPorts,
-	reflect.TypeFor[query.SemanticEvidenceHandler]():          factLaneSemanticEvidencePorts,
-	reflect.TypeFor[query.CloudInventoryHandler]():            factLaneCloudInventoryPorts,
-	reflect.TypeFor[queryclouddns.Handler]():                  factLaneCloudDNSPorts,
-	reflect.TypeFor[tfcatalog.Handler]():                      factLaneTerraformCatalogPorts,
-	reflect.TypeFor[query.FreshnessHandler]():                 factLaneFreshnessPorts,
-	reflect.TypeFor[query.GraphEntityInventoryHandler]():      {literal: "GraphEntityInventoryHandler", omitted: map[string]string{"Profile": profileNotAStore}},
-	reflect.TypeFor[query.IncidentHandler]():                  {literal: "IncidentHandler", omitted: map[string]string{"Profile": profileNotAStore}},
-	reflect.TypeFor[query.KubernetesHandler]():                {literal: "KubernetesHandler", omitted: map[string]string{"Profile": profileNotAStore}},
+	reflect.TypeFor[remediationprogress.Handler]():       {literal: "remediationprogress.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore}},
+	reflect.TypeFor[trustedadvisor.Handler]():            {literal: "trustedadvisor.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore}},
+	reflect.TypeFor[querydeployconfig.Handler]():         {literal: "deployconfig.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Instruments": instrumentsNotAStore}},
+	reflect.TypeFor[query.AdminHandler]():                catalogLookupAdminPorts,
+	reflect.TypeFor[query.AdminRetirementHandler]():      catalogLookupRetirementPorts,
+	reflect.TypeFor[query.AdminIdentityReadHandler]():    adminIdentityReadPorts,
+	reflect.TypeFor[query.DocumentationHandler]():        factLaneDocumentationPorts,
+	reflect.TypeFor[query.SemanticEvidenceHandler]():     factLaneSemanticEvidencePorts,
+	reflect.TypeFor[query.CloudInventoryHandler]():       factLaneCloudInventoryPorts,
+	reflect.TypeFor[queryclouddns.Handler]():             factLaneCloudDNSPorts,
+	reflect.TypeFor[tfcatalog.Handler]():                 factLaneTerraformCatalogPorts,
+	reflect.TypeFor[query.FreshnessHandler]():            factLaneFreshnessPorts,
+	reflect.TypeFor[query.GraphEntityInventoryHandler](): {literal: "GraphEntityInventoryHandler", omitted: map[string]string{"Profile": profileNotAStore}},
+	reflect.TypeFor[query.IncidentHandler]():             {literal: "IncidentHandler", omitted: map[string]string{"Profile": profileNotAStore}},
+	reflect.TypeFor[query.KubernetesHandler](): {
+		literal: "KubernetesHandler",
+		omitted: map[string]string{"Profile": profileNotAStore},
+		unset:   map[string]string{"Now": nowNotAStore, "SnapshotStaleAfter": staleAfterNotAStore},
+	},
 	reflect.TypeFor[obsassets.Handler]():                      {literal: "obsassets.Handler", omitted: map[string]string{"Profile": profileNotAStore}},
 	reflect.TypeFor[query.CloudRuntimeDriftHandler]():         {literal: "CloudRuntimeDriftHandler", omitted: map[string]string{"Profile": profileNotAStore}},
 	reflect.TypeFor[query.TerraformConfigStateDriftHandler](): {literal: "TerraformConfigStateDriftHandler", omitted: map[string]string{"Profile": profileNotAStore}},

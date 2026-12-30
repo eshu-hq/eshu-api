@@ -236,7 +236,7 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		rows = rows[:limit]
 	}
 	if !noRead {
-		envelope.Freshness = listFreshness(rows)
+		h.applyListFreshness(envelope, rows)
 	}
 	body := map[string]any{"resources": rows, "count": len(rows), "limit": limit, "truncated": truncated}
 	var nextArgs map[string]any
@@ -317,7 +317,7 @@ func (h *Handler) summarizeResources(w http.ResponseWriter, r *http.Request) {
 	if truncated {
 		summary.Buckets = summary.Buckets[:limit]
 	}
-	envelope.Freshness = summaryFreshness(summary)
+	h.applySummaryFreshness(envelope, summary)
 	var pageMeta pagination.Metadata
 	switch {
 	case noRead || summary.TotalBuckets > 0 || (offset == 0 && !truncated):
@@ -345,16 +345,29 @@ func (h *Handler) summarizeResources(w http.ResponseWriter, r *http.Request) {
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, envelope)
 }
 
-// listFreshness reports the newest observation the returned rows carry,
-// mirroring summaryFreshness (#941). A read that matched no live objects has
-// no evidence to call fresh; rows whose ObservedAt are all zero keep the
-// default fresh state without an invented observed_at.
-func listFreshness(rows []ResourceRow) querycontract.TruthFreshness {
+func (h *Handler) now() time.Time {
+	if h != nil && h.Now != nil {
+		return h.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func (h *Handler) snapshotStaleAfter() time.Duration {
+	if h != nil && h.SnapshotStaleAfter > 0 {
+		return h.SnapshotStaleAfter
+	}
+	return querycontract.DefaultSnapshotStaleAfter
+}
+
+// applyListFreshness stamps truth.freshness from the newest observation the
+// returned rows carry, applying the shared staleness policy (#941).
+func (h *Handler) applyListFreshness(envelope *querycontract.TruthEnvelope, rows []ResourceRow) {
 	if len(rows) == 0 {
-		return querycontract.TruthFreshness{
+		envelope.Freshness = querycontract.TruthFreshness{
 			State:  querycontract.FreshnessUnavailable,
 			Detail: "no live kubernetes objects matched the filter",
 		}
+		return
 	}
 	var newest time.Time
 	for _, row := range rows {
@@ -362,26 +375,28 @@ func listFreshness(rows []ResourceRow) querycontract.TruthFreshness {
 			newest = row.ObservedAt
 		}
 	}
-	freshness := querycontract.TruthFreshness{State: querycontract.FreshnessFresh}
-	if !newest.IsZero() {
-		freshness.ObservedAt = newest.UTC().Format(time.RFC3339)
-	}
-	return freshness
+	envelope.Freshness = querycontract.TruthFreshness{State: querycontract.FreshnessFresh}
+	querycontract.ApplyObservedAtFreshness(
+		envelope, newest, h.now(), h.snapshotStaleAfter(),
+		querycontract.FreshnessCauseMissingCollectorCompletion,
+	)
 }
 
-// summaryFreshness reports the newest observation the counted rows carry.
-// No rows means there is no live evidence to call fresh.
-func summaryFreshness(s ResourceSummary) querycontract.TruthFreshness {
+// applySummaryFreshness stamps truth.freshness from the newest observation the
+// counted rows carry, applying the shared staleness policy (#941).
+func (h *Handler) applySummaryFreshness(envelope *querycontract.TruthEnvelope, s ResourceSummary) {
 	if s.TotalObjects == 0 || s.MaxObservedAt.IsZero() {
-		return querycontract.TruthFreshness{
+		envelope.Freshness = querycontract.TruthFreshness{
 			State:  querycontract.FreshnessUnavailable,
 			Detail: "no live kubernetes objects matched the filter",
 		}
+		return
 	}
-	return querycontract.TruthFreshness{
-		State:      querycontract.FreshnessFresh,
-		ObservedAt: s.MaxObservedAt.UTC().Format(time.RFC3339),
-	}
+	envelope.Freshness = querycontract.TruthFreshness{State: querycontract.FreshnessFresh}
+	querycontract.ApplyObservedAtFreshness(
+		envelope, s.MaxObservedAt, h.now(), h.snapshotStaleAfter(),
+		querycontract.FreshnessCauseMissingCollectorCompletion,
+	)
 }
 
 // writeLiveReadFailure maps a store error: a filter error is 400, a graph or

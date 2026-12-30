@@ -24,15 +24,15 @@ func TestEnrichServiceQueryContextAddsServiceAndRelationshipSignals(t *testing.T
 			},
 		},
 		{
-			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"},
+			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"},
 			rows: [][]driver.Value{
-				{"repo-service-edge-api", "deploy/staging/ingress.yaml", "sha-1", "spec:\n  rules:\n    - host: service-edge-api.staging.example.test\n", "hash-1", int64(8), "yaml", "yaml"},
+				{"repo-service-edge-api", "deploy/staging/ingress.yaml", "sha-1", "spec:\n  rules:\n    - host: service-edge-api.staging.example.test\n", "hash-1", int64(8), "yaml", "yaml", nil},
 			},
 		},
 		{
-			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"},
+			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"},
 			rows: [][]driver.Value{
-				{"repo-service-edge-api", "specs/index.yaml", "sha-2", "openapi: 3.0.3\ninfo:\n  version: v1\nservers:\n  - url: https://service-edge-api.staging.example.test\npaths:\n  /widgets:\n    get:\n      operationId: listWidgets\n", "hash-2", int64(15), "yaml", "yaml"},
+				{"repo-service-edge-api", "specs/index.yaml", "sha-2", "openapi: 3.0.3\ninfo:\n  version: v1\nservers:\n  - url: https://service-edge-api.staging.example.test\npaths:\n  /widgets:\n    get:\n      operationId: listWidgets\n", "hash-2", int64(15), "yaml", "yaml", nil},
 			},
 		},
 		// ListFrameworkRoutes query — no framework routes for this test.
@@ -76,15 +76,15 @@ func TestEnrichServiceQueryContextAddsServiceAndRelationshipSignals(t *testing.T
 			},
 		},
 		{
-			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"},
+			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"},
 			rows: [][]driver.Value{
-				{"repo-service-edge-api", "Jenkinsfile", "sha-6", "@Library('pipelines') _\npipelineDeploy()\nsh 'ansible-playbook deploy.yml -i inventory/staging.ini'\n", "hash-6", int64(16), "groovy", "groovy"},
+				{"repo-service-edge-api", "Jenkinsfile", "sha-6", "@Library('pipelines') _\npipelineDeploy()\nsh 'ansible-playbook deploy.yml -i inventory/staging.ini'\n", "hash-6", int64(16), "groovy", "groovy", nil},
 			},
 		},
 		{
-			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"},
+			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"},
 			rows: [][]driver.Value{
-				{"repo-service-edge-api", ".github/workflows/deploy.yaml", "sha-5", "name: deploy\non:\n  workflow_dispatch:\njobs:\n  deploy:\n    steps:\n      - run: helm upgrade --install service-edge-api ./charts/service-edge-api\n", "hash-5", int64(12), "yaml", "github_actions_workflow"},
+				{"repo-service-edge-api", ".github/workflows/deploy.yaml", "sha-5", "name: deploy\non:\n  workflow_dispatch:\njobs:\n  deploy:\n    steps:\n      - run: helm upgrade --install service-edge-api ./charts/service-edge-api\n", "hash-5", int64(12), "yaml", "github_actions_workflow", nil},
 			},
 		},
 	})

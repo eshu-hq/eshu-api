@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
@@ -27,11 +28,13 @@ const (
 // read model through LiveObjects; RepoBinder resolves the repo_id filter and
 // Topology reads the bounded graph neighborhood.
 type Handler struct {
-	Correlations WorkloadCorrelationStore
-	LiveObjects  LiveObjectStore
-	RepoBinder   RepoLiveObjectBinder
-	Topology     TopologyReader
-	Profile      querycontract.QueryProfile
+	Correlations       WorkloadCorrelationStore
+	LiveObjects        LiveObjectStore
+	RepoBinder         RepoLiveObjectBinder
+	Topology           TopologyReader
+	Profile            querycontract.QueryProfile
+	Now                func() time.Time
+	SnapshotStaleAfter time.Duration
 }
 
 // CorrelationResult is one reducer-owned Kubernetes correlation row.

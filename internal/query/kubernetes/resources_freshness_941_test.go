@@ -26,13 +26,27 @@ func TestListResourcesFreshnessObservedAtIsNewestReturnedRow(t *testing.T) {
 	rowC := liveRow("c", "n", "Deployment", "c", "o3")
 	rowC.ObservedAt = time.Time{}
 	store := &fakeLiveObjectStore{rows: []ResourceRow{rowA, rowB, rowC}}
-	w, body := serve(t, &Handler{LiveObjects: store}, "/api/v0/kubernetes/resources?limit=5", nil)
+	w, body := serve(t, &Handler{LiveObjects: store, Now: func() time.Time { return newest.Add(time.Hour) }}, "/api/v0/kubernetes/resources?limit=5", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
 	fresh := body["truth"].(map[string]any)["freshness"].(map[string]any)
 	if fresh["state"] != "fresh" || fresh["observed_at"] != "2026-12-02T03:04:05Z" {
 		t.Fatalf("freshness = %v, want fresh at newest row observed_at", fresh)
+	}
+
+	// Past DefaultSnapshotStaleAfter (24h), the snapshot must report stale with
+	// closed cause missing_collector_completion rather than fresh (#941).
+	w, body = serve(t, &Handler{LiveObjects: store, Now: func() time.Time { return newest.Add(48 * time.Hour) }}, "/api/v0/kubernetes/resources?limit=5", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("stale status=%d body=%s", w.Code, w.Body.String())
+	}
+	stale := body["truth"].(map[string]any)["freshness"].(map[string]any)
+	if stale["state"] != "stale" || stale["observed_at"] != "2026-12-02T03:04:05Z" || stale["cause"] != "missing_collector_completion" {
+		t.Fatalf("stale freshness = %v, want stale + missing_collector_completion", stale)
+	}
+	if stale["next_check"] == nil {
+		t.Fatalf("stale freshness missing next_check: %v", stale)
 	}
 }
 

@@ -96,10 +96,14 @@ func fakeContentRowsFor(query string, args []driver.NamedValue) (driver.Rows, er
 	case strings.Contains(query, "entity_name ILIKE"):
 		// SearchEntitiesByName(repo, "", name, limit): only the
 		// seeded (repo_1, payments) pair matches.
-		if len(args) >= 2 && argString(args[0]) == "repo_1" && argString(args[1]) == corpusExposureSourceName {
-			return &fakeContentRows{rows: [][]driver.Value{corpusExposureRow()}}, nil
+		cols := []string{
+			"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
+			"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 		}
-		return &fakeContentRows{}, nil
+		if len(args) >= 2 && argString(args[0]) == "repo_1" && argString(args[1]) == corpusExposureSourceName {
+			return &fakeContentRows{cols: cols, rows: [][]driver.Value{append(corpusExposureRow(), nil)}}, nil
+		}
+		return &fakeContentRows{cols: cols}, nil
 	case strings.Contains(query, "entity_id = $1"):
 		// GetEntityContent(id): only the seeded id resolves.
 		if len(args) >= 1 && argString(args[0]) == corpusExposureEntityID {
@@ -148,11 +152,15 @@ func (s fakeContentStmt) Query(values []driver.Value) (driver.Rows, error) {
 
 // fakeContentRows streams the seeded rows.
 type fakeContentRows struct {
+	cols []string
 	rows [][]driver.Value
 	next int
 }
 
 func (r *fakeContentRows) Columns() []string {
+	if len(r.cols) > 0 {
+		return r.cols
+	}
 	return []string{
 		"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
 		"start_line", "end_line", "language", "source_cache", "metadata",

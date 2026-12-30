@@ -21,9 +21,8 @@ const repositoriesClockWindow = 2 * time.Minute
 var repositoriesClockPattern = regexp.MustCompile(`"(as_of|observed_at)":"([^"]*)"`)
 
 // repositoriesClockNormalize rewrites live clock stamps before
-// the byte compare. The freshness data as_of and the truth
-// freshness observed_at both carry the serving instant at second
-// precision, so two legs can straddle a second.
+// the byte compare. The freshness data as_of carries the serving
+// instant at second precision, so two legs can straddle a second.
 func repositoriesClockNormalize(body string) string {
 	return repositoriesClockNormalizeAt(body, time.Now())
 }
@@ -46,8 +45,8 @@ func repositoriesClockNormalizeAt(body string, now time.Time) string {
 
 // TestRepositoriesL1FreshnessClockIsLive proves the clock
 // fields are live on the local leg, not canned parity
-// constants: data as_of and truth freshness observed_at stamp
-// the same serving instant, while data observed_at is the
+// constants: data as_of stamps the serving instant, while data
+// observed_at and truth freshness observed_at carry the
 // generation observed time read from PG per request. The canned
 // seed holds that one an hour back, so it sits outside the
 // request window by construction, and the follow case below
@@ -64,40 +63,50 @@ func TestRepositoriesL1FreshnessClockIsLive(t *testing.T) {
 	if asOf.Before(before.Add(-repositoriesClockWindow)) || asOf.After(time.Now().UTC().Add(repositoriesClockWindow)) {
 		t.Errorf("as_of %v is not the request instant (test started %v)", asOf, before)
 	}
-	// The truth block rides the envelope shape only. Its
-	// observed_at and data as_of come from one handler clock
-	// read, so they must agree.
+	// The truth block rides the envelope shape only (#941).
+	// Its observed_at carries the generation observation instant
+	// read from PG (matching data.observed_at), while data.as_of
+	// carries the serving instant.
 	envRec := serveRepositoriesIdentical(mustRepositoriesL1Handler(t), "/api/v0/repositories/repo-current/freshness", EnvelopeMIME)
 	if envRec.Code != http.StatusOK {
 		t.Fatalf("envelope freshness = %d %q, want 200", envRec.Code, envRec.Body.String())
 	}
-	served := repositoriesTruthObservedAt(t, envRec.Body.Bytes())
+	truthObs := repositoriesTruthObservedAt(t, envRec.Body.Bytes())
 	envAsOf := repositoriesParseClockField(t, envRec.Body.String(), "as_of")
-	if !served.Equal(envAsOf) || served.Before(before) {
-		t.Errorf("truth freshness observed_at = %v, want the serving instant as_of %v (test started %v)", served, envAsOf, before)
+	if envAsOf.Before(before) {
+		t.Errorf("envelope as_of = %v, want serving instant >= %v", envAsOf, before)
 	}
-	// The first observed_at in the body is the data one.
+	// The first observed_at in each body is the data one. Compare
+	// truthObs against envRec's own data.observed_at so two
+	// separate handler builds cannot straddle a second boundary.
 	obs := repositoriesParseClockField(t, rec.Body.String(), "observed_at")
 	if obs.After(time.Now().UTC().Add(repositoriesClockWindow)) {
 		t.Errorf("observed_at %v is in the future (test started %v)", obs, before)
 	}
+	envObs := repositoriesParseClockField(t, envRec.Body.String(), "observed_at")
+	if !truthObs.Equal(envObs) {
+		t.Errorf("truth freshness observed_at = %v, want generation observed_at %v", truthObs, envObs)
+	}
 
 	// The follow case: move the PG generation observed_at and
-	// the local leg must move its observed_at with it per
-	// request. A frozen local-leg value fails here, even one
-	// both parity legs would share.
+	// both data.observed_at and truth.freshness.observed_at must
+	// move with it per request. A frozen local-leg value fails
+	// here, even one both parity legs would share.
 	wantObs := before.Add(-42 * time.Minute).Truncate(time.Second)
 	followSeed := repositoriesL1Seed()
 	gen := followSeed.generation["scope-1"]
 	gen[6] = wantObs
 	followSeed.generation["scope-1"] = gen
 	_, followHandler, _ := repositoriesL1Server(t, repositoriesSeededMux(t, followSeed), true)
-	followRec := serveRepositoriesIdentical(followHandler, "/api/v0/repositories/repo-current/freshness", "")
+	followRec := serveRepositoriesIdentical(followHandler, "/api/v0/repositories/repo-current/freshness", EnvelopeMIME)
 	if followRec.Code != http.StatusOK {
 		t.Fatalf("follow freshness = %d %q, want 200", followRec.Code, followRec.Body.String())
 	}
 	if gotObs := repositoriesParseClockField(t, followRec.Body.String(), "observed_at"); !gotObs.Equal(wantObs) {
 		t.Errorf("follow observed_at = %v, want the moved PG generation time %v", gotObs, wantObs)
+	}
+	if gotTruthObs := repositoriesTruthObservedAt(t, followRec.Body.Bytes()); !gotTruthObs.Equal(wantObs) {
+		t.Errorf("follow truth observed_at = %v, want the moved PG generation time %v", gotTruthObs, wantObs)
 	}
 }
 

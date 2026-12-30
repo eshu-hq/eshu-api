@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/incident"
 	"github.com/eshu-hq/eshu-api/internal/query/kubernetes"
@@ -66,13 +67,12 @@ type Handler struct {
 	// deploys to the deployed-infrastructure trace. The zero value reports the
 	// section as unavailable.
 	LiveKubernetes kubernetes.LiveEnricher
-	// Observability attaches bounded dashboards, alert rules, firing counts,
-	// and OBSERVED_CALLS to the deployed-infrastructure trace. The zero value
-	// reports status unavailable.
+	// Observability attaches bounded dashboards, alerts, and OBSERVED_CALLS. Zero value reports unavailable.
 	Observability obsassets.ObservabilityEnricher
-	// IncidentFleet attaches bounded PagerDuty and incident context to the
-	// deployed-infrastructure trace. The zero value reports status unavailable.
-	IncidentFleet incident.FleetEnricher
+	// IncidentFleet attaches bounded PagerDuty and incident context. Zero value reports unavailable.
+	IncidentFleet      incident.FleetEnricher
+	Now                func() time.Time
+	SnapshotStaleAfter time.Duration
 }
 
 // Mount registers all repository routes on the given mux.

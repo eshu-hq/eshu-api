@@ -70,13 +70,13 @@ func (h *Handler) getRepositoryFreshness(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	asOf := time.Now().UTC()
+	asOf := h.now()
 	querycontract.WriteSuccess(
 		w,
 		r,
 		http.StatusOK,
 		repositoryFreshnessToMap(repoRef, snapshot, verdict, asOf, auth.ScopedAuthContext(r.Context())),
-		repositoryFreshnessTruth(h.profile(), verdict, asOf),
+		h.repositoryFreshnessTruth(verdict, snapshot.ObservedAt, asOf),
 	)
 }
 
@@ -84,19 +84,26 @@ func (h *Handler) getRepositoryFreshness(w http.ResponseWriter, r *http.Request)
 // freshnessCausalityTruth (go/internal/query/status_freshness_causality.go): this is a
 // status-surface read composed from Postgres runtime state, not a
 // graph/content capability gated by the capabilityMatrix BuildTruthEnvelope
-// checks, so it is never registered there.
-func repositoryFreshnessTruth(profile querycontract.QueryProfile, verdict status.RepositoryFreshnessVerdict, asOf time.Time) *querycontract.TruthEnvelope {
-	return &querycontract.TruthEnvelope{
+// checks, so it is never registered there. It applies the shared repository
+// freshness verdict policy (#941) so non-current verdicts (building, behind,
+// unobserved, not_selected, retired) never report state=fresh.
+func (h *Handler) repositoryFreshnessTruth(
+	verdict status.RepositoryFreshnessVerdict,
+	observedAt time.Time,
+	asOf time.Time,
+) *querycontract.TruthEnvelope {
+	truth := &querycontract.TruthEnvelope{
 		Level:      querycontract.TruthLevelExact,
 		Capability: "repository_freshness.status",
-		Profile:    profile,
+		Profile:    h.profile(),
 		Basis:      querycontract.TruthBasisRuntimeState,
 		Freshness: querycontract.TruthFreshness{
-			State:      querycontract.FreshnessFresh,
-			ObservedAt: asOf.Format(time.RFC3339),
+			State: querycontract.FreshnessFresh,
 		},
 		Reason: "resolved from the repository's current active generation and queue state; verdict=" + string(verdict),
 	}
+	querycontract.ApplyRepositoryFreshnessVerdict(truth, string(verdict), observedAt, asOf, h.snapshotStaleAfter())
+	return truth
 }
 
 // repositoryFreshnessToMap renders the freshness read model to the wire

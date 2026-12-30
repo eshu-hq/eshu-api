@@ -120,6 +120,17 @@ var (
 // EntityContent is one indexed entity and its content metadata.
 type EntityContent = querycontract.EntityContent
 
+// getFileContentWithIndexedAtQuery selects the stored file plus indexed_at so
+// GetFileContent and GetFileLines can stamp truth.freshness.observed_at (#941)
+// without changing the shared contentartifacts.FileScanTargets contract.
+const getFileContentWithIndexedAtQuery = `
+		SELECT repo_id, relative_path, coalesce(commit_sha, ''),
+		       content, content_hash, line_count, coalesce(language, ''),
+		       coalesce(artifact_type, ''), indexed_at
+		FROM content_files
+		WHERE repo_id = $1 AND relative_path = $2
+	`
+
 // GetFileContent returns one file by repo_id and relative_path.
 func (cr *ContentReader) GetFileContent(ctx context.Context, repoID, relativePath string) (*FileContent, error) {
 	ctx, span := cr.tracer.Start(
@@ -132,9 +143,11 @@ func (cr *ContentReader) GetFileContent(ctx context.Context, repoID, relativePat
 	)
 	defer span.End()
 
-	row := cr.db.QueryRowContext(ctx, contentartifacts.GetFileStatement, repoID, relativePath)
+	row := cr.db.QueryRowContext(ctx, getFileContentWithIndexedAtQuery, repoID, relativePath)
 	var file contentartifacts.File
-	err := row.Scan(contentartifacts.FileScanTargets(&file)...)
+	var indexedAt sql.NullTime
+	targets := append(contentartifacts.FileScanTargets(&file), &indexedAt)
+	err := row.Scan(targets...)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -143,6 +156,9 @@ func (cr *ContentReader) GetFileContent(ctx context.Context, repoID, relativePat
 		return nil, fmt.Errorf("get file content: %w", err)
 	}
 	f := fileContentFromStoredFile(file)
+	if indexedAt.Valid {
+		f.IndexedAt = indexedAt.Time.UTC()
+	}
 	return &f, nil
 }
 
@@ -265,7 +281,7 @@ func (cr *ContentReader) SearchEntitiesByName(
 	query := `
 		SELECT entity_id, repo_id, relative_path, entity_type, entity_name,
 		       start_line, end_line, coalesce(language, ''), coalesce(source_cache, ''),
-		       metadata
+		       metadata, indexed_at
 		FROM content_entities
 		WHERE repo_id = $1 AND entity_name ILIKE '%' || $2 || '%'
 	`
@@ -295,10 +311,14 @@ func (cr *ContentReader) SearchEntitiesByName(
 	for rows.Next() {
 		var e EntityContent
 		var rawMetadata []byte
+		var indexedAt sql.NullTime
 		if err := rows.Scan(&e.EntityID, &e.RepoID, &e.RelativePath, &e.EntityType,
-			&e.EntityName, &e.StartLine, &e.EndLine, &e.Language, &e.SourceCache, &rawMetadata); err != nil {
+			&e.EntityName, &e.StartLine, &e.EndLine, &e.Language, &e.SourceCache, &rawMetadata, &indexedAt); err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan entity name result: %w", err)
+		}
+		if indexedAt.Valid {
+			e.IndexedAt = indexedAt.Time.UTC()
 		}
 		e.Metadata, err = decodeEntityMetadata(rawMetadata)
 		if err != nil {

@@ -84,7 +84,7 @@ func TestCodeHandlerSymbolSearchResultsUsesSearcherFastPath(t *testing.T) {
 
 	fake := &fakeSymbolSearchTripwireStore{}
 	h := &CodeHandler{Content: fake, Profile: ProfileLocalAuthoritative}
-	_, source, _, err := h.symbolSearchResults(context.Background(), SymbolSearchRequest{Symbol: "Handle", RepoID: "repo-a"})
+	_, source, _, _, err := h.symbolSearchResults(context.Background(), SymbolSearchRequest{Symbol: "Handle", RepoID: "repo-a"})
 	if err != nil {
 		t.Fatalf("symbolSearchResults() error = %v, want nil", err)
 	}

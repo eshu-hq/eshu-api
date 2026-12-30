@@ -277,11 +277,14 @@ func (c comparePGConn) QueryContext(_ context.Context, query string, args []driv
 			if f.repoID == repoID && f.relativePath == relPath {
 				rows = append(rows, []driver.Value{
 					f.repoID, f.relativePath, f.commitSHA, f.content,
-					f.contentHash, f.lineCount, f.language, f.artifactType,
+					f.contentHash, f.lineCount, f.language, f.artifactType, nil,
 				})
 			}
 		}
-		return &comparePGRows{rows: rows}, nil
+		return &comparePGRows{
+			cols: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"},
+			rows: rows,
+		}, nil
 	}
 	if !p.noRecord {
 		p.listHits = append(p.listHits, repoID)
@@ -312,11 +315,15 @@ func (c comparePGConn) QueryContext(_ context.Context, query string, args []driv
 }
 
 type comparePGRows struct {
+	cols []string
 	rows [][]driver.Value
 	idx  int
 }
 
-func (*comparePGRows) Columns() []string {
+func (r *comparePGRows) Columns() []string {
+	if len(r.cols) > 0 {
+		return r.cols
+	}
 	return []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"}
 }
 func (*comparePGRows) Close() error { return nil }

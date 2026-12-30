@@ -41,6 +41,7 @@ func (h *Handler) writeRepositoryContextResponse(
 	repoID string,
 	response map[string]any,
 	evidenceDetail string,
+	coverage *querycontract.RepositoryContentCoverage,
 ) {
 	timer := startRepositoryQueryStage(r.Context(), h.Logger, "repository_context", repoID, "evidence_detail")
 	omissions := querycontract.ApplyRepoContextEvidenceDetail(response, evidenceDetail)
@@ -61,6 +62,7 @@ func (h *Handler) writeRepositoryContextResponse(
 		querycontract.TruthBasisHybrid,
 		"resolved from repository context and platform evidence",
 	)
+	h.applyCoverageFreshness(truth, coverage)
 	truth.Omissions = append(truth.Omissions, omissions...)
 	evidence.AttachEvidenceBoundaries(response, "get_repo_context")
 

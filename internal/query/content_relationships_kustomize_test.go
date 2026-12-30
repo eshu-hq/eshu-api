@@ -16,12 +16,12 @@ func TestBuildContentRelationshipSetKustomizeOverlayPatchesTargetResource(t *tes
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"k8s-resource-1", "repo-1", "deploy/deployment.yaml", "K8sResource", "comprehensive-app",
-					int64(1), int64(18), "yaml", "kind: Deployment", []byte(`{"kind":"Deployment","namespace":"prod","qualified_name":"prod/Deployment/comprehensive-app"}`),
+					int64(1), int64(18), "yaml", "kind: Deployment", []byte(`{"kind":"Deployment","namespace":"prod","qualified_name":"prod/Deployment/comprehensive-app"}`), nil,
 				},
 			},
 		},
