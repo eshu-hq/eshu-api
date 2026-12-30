@@ -86,7 +86,7 @@ func (s StatusStore) ListGenerationLifecycle(
 		if scanErr != nil {
 			return generation.LifecyclePage{}, fmt.Errorf("list generation lifecycle: %w", scanErr)
 		}
-		records = append(records, record)
+		records = append(records, alignCompletedLifecycleStatus(record, filter.Status))
 	}
 	if err := rows.Err(); err != nil {
 		return generation.LifecyclePage{}, fmt.Errorf("list generation lifecycle: %w", err)
@@ -103,6 +103,26 @@ func (s StatusStore) ListGenerationLifecycle(
 		Offset:    filter.Offset,
 		Truncated: truncated,
 	}, nil
+}
+
+// alignCompletedLifecycleStatus reports the status a completed-filtered
+// read matched on (#13588). The SQL alias (#13451, generation_lifecycle_sql.go)
+// matches stored 'active' (completed and current) and 'superseded'
+// (completed and historical) rows for status='completed'; returning
+// those rows still labeled 'active' made a completed-filtered answer
+// indistinguishable from an unfiltered one. Only the display status
+// aligns: IsActive and CurrentActiveGenerationID keep distinguishing
+// the current generation, and every other filter returns the stored
+// status verbatim.
+func alignCompletedLifecycleStatus(record generation.LifecycleRecord, filterStatus string) generation.LifecycleRecord {
+	if filterStatus != "completed" {
+		return record
+	}
+	switch record.Status {
+	case "active", "superseded", "completed":
+		record.Status = "completed"
+	}
+	return record
 }
 
 func scanGenerationLifecycleRow(ctx context.Context, rows db.Rows) (generation.LifecycleRecord, error) {

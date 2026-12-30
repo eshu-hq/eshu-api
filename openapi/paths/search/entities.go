@@ -193,11 +193,13 @@ const Entities = `
       "get": {
         "tags": ["entities"],
         "summary": "Get service context",
-        "description": "Returns context for a service by name. A name that matches more workloads than the bounded lookup reads returns 409; retry with a workload id.",
+        "description": "Returns context for a service by name. A name that matches more workloads than the bounded lookup reads returns 409; retry with the service_id of one candidate from the 409 details, or with repo when the candidates live in different repositories.",
         "operationId": "getServiceContext",
         "x-scoped-token-support": true,
         "parameters": [
           {"$ref": "#/components/parameters/ServiceName"},
+          {"name": "service_id", "in": "query", "description": "Exact workload or service id selector, as listed in a 409 response's candidate details. When supplied, the route resolves this id before service-name candidates, so an ambiguous bare name answers the selected service instead of 409.", "schema": {"type": "string"}},
+          {"name": "repo", "in": "query", "description": "Repository selector that separates only services in different repositories; two same-named services in one repository stay ambiguous and need service_id. Accepts canonical repository id, repository name, slug, path, or remote URL.", "schema": {"type": "string"}},
           {"name": "downstream_read_limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 100}, "description": "Indirect-evidence row bound for the dependents and consumer_repositories reads. Absent means the default 25; a value above 100 clamps to 100, and the effective bound is echoed on result_limits.downstream_read_limit and the investigation coverage. Non-numeric or negative values return 400 invalid_argument."},
           {"name": "evidence_detail", "in": "query", "required": false, "schema": {"type": "string", "enum": ["full", "handles"], "default": "full"}, "description": "How deployment_evidence.artifacts and api_surface.endpoints rows are shaped. full (the HTTP default when absent) returns every row in full. handles projects artifact rows to id, relationship_type and resolved_id, endpoint rows to id, path and methods, drops deployment_evidence.evidence_index and the values built from repository content (deployment_artifacts, shared_config_paths, delivery_paths, delivery_family_paths, delivery_family_story, delivery_workflows, topology_story, relationship_overview), keeps every count, and names each reduced family with its total in truth.omissions. The MCP get_workload_context and get_service_context tools default to handles. Unknown values return 400 invalid_argument."}
         ],

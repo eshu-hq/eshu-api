@@ -410,9 +410,8 @@ func (h *Handler) explainDependencyPath(w http.ResponseWriter, r *http.Request) 
 	source := map[string]any{"id": sourceNode.ID, "name": sourceNode.Name, "labels": sourceNode.Labels}
 	target := map[string]any{"id": targetNode.ID, "name": targetNode.Name, "labels": targetNode.Labels}
 
-	// Single shortestPath clause anchors resolved endpoints and returns raw
-	// node and relationship lists for hop construction in Go.
-	cypher := fmt.Sprintf(`MATCH path = shortestPath(%s-[*1..8]-%s)
+	// Single typed shortestPath clause (dependency edges only, #13596).
+	cypher := fmt.Sprintf(`MATCH path = shortestPath(%s-[:`+dependencyPathEdgeTypes+`*1..8]-%s)
 RETURN length(path) AS depth, nodes(path) AS ns, relationships(path) AS rels`,
 		sourceNode.Pattern("source", "source_id"), targetNode.Pattern("target", "target_id"))
 	// Anchor on the resolved canonical keys (the caller may have passed a
@@ -432,7 +431,7 @@ RETURN length(path) AS depth, nodes(path) AS ns, relationships(path) AS rels`,
 
 	// Check decoded nodes so null shortestPath records remain no-path results.
 	pathNodes := h.pathProbe().PathNodes(row["ns"])
-	pathVisible := h.pathProbe().PathHasNodes(row["ns"]) && !ownership.ContainsLegacyAppSyncKeyNode(pathNodes)
+	pathVisible := h.pathProbe().PathHasNodes(row["ns"]) && !ownership.ContainsLegacyAppSyncKeyNode(pathNodes) && !containsAdvisoryPathNode(pathNodes)
 	if pathVisible && access.Scoped() {
 		// Every node on the path, interior included, must be owned; otherwise
 		// the answer is indistinguishable from no path.
@@ -446,12 +445,12 @@ RETURN length(path) AS depth, nodes(path) AS ns, relationships(path) AS rels`,
 		}
 		pathVisible = filter.Kept() == 1
 	}
+	hops := []map[string]any(nil)
 	if pathVisible {
-		depth := querycontract.IntVal(row, "depth")
-		pathInfo = map[string]any{"depth": depth}
-		hops := h.pathProbe().DependencyHops(row["ns"], row["rels"])
-		pathInfo["hops"] = hops
-
+		hops = h.pathProbe().DependencyHops(row["ns"], row["rels"])
+	}
+	if pathVisible && !dependencyPathUsesExcludedEdge(hops) {
+		pathInfo = map[string]any{"depth": querycontract.IntVal(row, "depth"), "hops": hops}
 		confSum := 0.0
 		confCount := 0
 		reasons := []string{}

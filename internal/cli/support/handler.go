@@ -104,7 +104,12 @@ func (h *Handlers) renderPacket(w http.ResponseWriter, r *http.Request) {
 
 // ComposeRequest carries the captured dossier, its truth envelope, and the
 // optional captured supply-chain inventory plus its truth — exactly the
-// bytes the service-report command reads from its input files.
+// bytes the service-report command reads from its input files. Dossier is
+// the GET /services/{name}/story data payload (service_identity,
+// entrypoints, network_paths, deployment_lanes, api_surface,
+// result_limits); a live story or workload-context response pasted whole
+// (the {data, truth} envelope, or the top-level id/name context shape) is
+// unwrapped by unwrapComposeEnvelope / serviceintel.FromServiceStory.
 type ComposeRequest struct {
 	Dossier          map[string]any               `json:"dossier"`
 	Truth            *querycontract.TruthEnvelope `json:"truth"`
@@ -127,13 +132,48 @@ func (h *Handlers) composeReport(w http.ResponseWriter, r *http.Request) {
 		refuseMissing(w, r, "dossier is required")
 		return
 	}
-	input := serviceintel.FromServiceStory(req.Dossier, req.Truth)
+	dossier, truth := unwrapComposeEnvelope(req.Dossier, req.Truth)
+	input := serviceintel.FromServiceStory(dossier, truth)
 	if req.SupplyChain != nil {
 		input.Sections = append(input.Sections,
 			serviceintel.FromSupplyChainInventory(req.SupplyChain, input.Subject, req.SupplyChainTruth))
 	}
 	report := serviceintel.Compose(input)
 	querycontract.WriteSuccess(w, r, http.StatusOK, report, report.Truth)
+}
+
+// unwrapComposeEnvelope accepts a live GET /services/{name}/story
+// response pasted whole as the dossier (#13596): when the dossier is a
+// {data, truth} envelope (no identity at its top level), it returns the
+// data payload and, when the request carried no truth of its own, the
+// envelope's truth decoded back into a TruthEnvelope. Without this the
+// adapter read an empty identity plus nil truth and every live story
+// composed to supported:false / truth_class:"unsupported". A bare
+// dossier, or an envelope whose truth does not decode, passes through
+// unchanged.
+func unwrapComposeEnvelope(dossier map[string]any, truth *querycontract.TruthEnvelope) (map[string]any, *querycontract.TruthEnvelope) {
+	if _, hasIdentity := dossier["service_identity"]; hasIdentity {
+		return dossier, truth
+	}
+	if _, hasID := dossier["id"]; hasID {
+		return dossier, truth
+	}
+	data, ok := dossier["data"].(map[string]any)
+	if !ok || len(data) == 0 {
+		return dossier, truth
+	}
+	if truth == nil {
+		if raw, present := dossier["truth"]; present && raw != nil {
+			encoded, err := json.Marshal(raw)
+			if err == nil {
+				var decoded querycontract.TruthEnvelope
+				if json.Unmarshal(encoded, &decoded) == nil && decoded.Level != "" {
+					truth = &decoded
+				}
+			}
+		}
+	}
+	return data, truth
 }
 
 // captureBundle runs reportbundle.Capture over client-supplied inputs. The

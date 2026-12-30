@@ -84,8 +84,11 @@ func TestQueryContentStoreCoverageIncludesCompletenessAndGapFields(t *testing.T)
 	if got, want := got["content_last_indexed_at"], entityIndexedAt.Format(time.RFC3339Nano); got != want {
 		t.Fatalf("content_last_indexed_at = %#v, want %#v", got, want)
 	}
-	if got["last_error"] == "" {
-		t.Fatal("last_error is empty, want skipped graph coverage detail")
+	if got["last_error"] != "" {
+		t.Fatalf("last_error = %#v, want empty when graph stats were intentionally skipped (#13588)", got["last_error"])
+	}
+	if got["graph_stats_note"] == "" {
+		t.Fatal("graph_stats_note is empty, want skipped graph coverage detail")
 	}
 
 	summary, ok := got["summary"].(map[string]any)
@@ -193,8 +196,11 @@ func TestQueryContentStoreCoverageSkipsGraphWhenContentCoverageAvailable(t *test
 	if got, want := got["completeness_state"], "content_only"; got != want {
 		t.Fatalf("completeness_state = %#v, want %#v", got, want)
 	}
-	if got["last_error"] == "" {
-		t.Fatal("last_error is empty, want skipped graph coverage detail")
+	if got["last_error"] != "" {
+		t.Fatalf("last_error = %#v, want empty when graph stats were intentionally skipped (#13588)", got["last_error"])
+	}
+	if got["graph_stats_note"] == "" {
+		t.Fatal("graph_stats_note is empty, want skipped graph coverage detail")
 	}
 }
 

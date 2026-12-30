@@ -82,6 +82,7 @@ func (h *Handler) GetWorkloadContext(w http.ResponseWriter, r *http.Request) {
 
 	ctx["result_limits"] = querycontract.WorkloadContextResultLimits(ctx, workloadID, "context")
 	ctx["partial_reasons"] = querycontract.ContextPartialReasons(ctx)
+	stripInternalContextKeys(ctx)
 	truth := workloadContextTruthEnvelope(h.profile(), "context")
 	truth.Omissions = querycontract.ApplyContextEvidenceDetail(ctx, evidenceDetail)
 	querycontract.WriteSuccess(w, r, http.StatusOK, ctx, truth)

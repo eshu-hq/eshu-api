@@ -5,9 +5,25 @@ package repository
 
 import (
 	"maps"
+	"strings"
 
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
+
+// isJavaScriptFamilyLanguage mirrors
+// entitysemantics.IsJavaScriptFamilyLanguage (the two semantics copies
+// are logic-identical, see semantic_profile.go): the
+// javascript_semantics bundle may only attach to JavaScript-family
+// entities, because docstring/method_kind metadata exists for every
+// language (#13596).
+func isJavaScriptFamilyLanguage(language string) bool {
+	switch strings.ToLower(strings.TrimSpace(language)) {
+	case "javascript", "jsx", "typescript", "tsx":
+		return true
+	default:
+		return false
+	}
+}
 
 // JavaScriptSemantics captures the JavaScript-specific metadata that the query
 // layer promotes into first-class shared result surfaces such as
@@ -48,10 +64,14 @@ func (s JavaScriptSemantics) Fields() map[string]any {
 }
 
 // AttachJavaScriptSemantics returns a shallow copy of result with a dedicated
-// javascript_semantics bundle when metadata contains promotable values.
+// javascript_semantics bundle when the result is a JavaScript-family
+// entity whose metadata contains promotable values.
 func AttachJavaScriptSemantics(result map[string]any, metadata map[string]any) map[string]any {
 	if result == nil {
 		result = map[string]any{}
+	}
+	if !isJavaScriptFamilyLanguage(querycontract.StringVal(result, "language")) {
+		return result
 	}
 
 	semantics := ExtractJavaScriptSemantics(metadata)

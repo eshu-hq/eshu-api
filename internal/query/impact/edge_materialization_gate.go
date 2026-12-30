@@ -116,6 +116,7 @@ var blastRadiusGateQueries = func() []blastRadiusGateQuery {
 		{ConstName: "blastRadiusRepositoryCypher", Cypher: BlastRadiusRepositoryQuery(unscoped), MinDistinctEdgeTypes: 5},
 		{ConstName: "blastRadiusRepositoryOutgoingCypher", Cypher: BlastRadiusRepositoryOutgoingQuery(unscoped), MinDistinctEdgeTypes: 3},
 		{ConstName: "blastRadiusRepositoryCrossplaneCypher", Cypher: BlastRadiusRepositoryCrossplaneQuery(unscoped), MinDistinctEdgeTypes: 3},
+		{ConstName: "blastRadiusRepositoryCrossplaneByIDCypher", Cypher: BlastRadiusRepositoryCrossplaneByIDQuery(unscoped), MinDistinctEdgeTypes: 3},
 		{ConstName: "blastRadiusTerraformSourceReposCypher", Cypher: blastRadiusTerraformSourceReposQuery(unscoped), MinDistinctEdgeTypes: 2},
 		{ConstName: "blastRadiusDependentsByIDCypher", Cypher: blastRadiusDependentsByIDQuery(unscoped), MinDistinctEdgeTypes: 5},
 		{ConstName: "blastRadiusDependentsOutgoingByIDCypher", Cypher: BlastRadiusDependentsOutgoingByIDQuery(unscoped), MinDistinctEdgeTypes: 3},

@@ -26,7 +26,8 @@ func FromServiceStory(dossier map[string]any, truth *querycontract.TruthEnvelope
 	if dossier == nil {
 		return ReportInput{}
 	}
-	identity := subMap(dossier, "service_identity")
+	dossier = unwrapStoryEnvelope(dossier)
+	identity := storyIdentity(dossier)
 	subject := ReportSubject{
 		ServiceID:   querycontract.StringVal(identity, "service_id"),
 		ServiceName: querycontract.StringVal(identity, "service_name"),
@@ -45,6 +46,7 @@ func FromServiceStory(dossier map[string]any, truth *querycontract.TruthEnvelope
 	apiEndpoints := apiSurfaceEndpointCount(dossier)
 	codeToRuntime := entrypoints > 0 || networkPaths > 0 || apiEndpoints > 0
 	lanes := sliceLen(dossier, "deployment_lanes")
+	instances := sliceLen(dossier, "instances")
 
 	input := ReportInput{Subject: subject}
 	input.Sections = []SectionInput{
@@ -67,11 +69,11 @@ func FromServiceStory(dossier map[string]any, truth *querycontract.TruthEnvelope
 		},
 		{
 			Kind:       SectionDeploymentConfig,
-			Summary:    deploymentSummary(subject, lanes),
+			Summary:    deploymentSummary(subject, lanes, instances),
 			Truth:      truth,
-			Evidence:   handlesIf(hasHandle && lanes > 0, serviceHandle),
+			Evidence:   handlesIf(hasHandle && (lanes > 0 || instances > 0), serviceHandle),
 			Truncated:  truncated,
-			NoEvidence: lanes == 0,
+			NoEvidence: lanes == 0 && instances == 0,
 		},
 	}
 	return input
@@ -303,11 +305,67 @@ func codeToRuntimeSummary(subject ReportSubject, entrypoints, networkPaths, apiE
 		subjectName(subject), entrypoints, apiEndpoints, networkPaths)
 }
 
-func deploymentSummary(subject ReportSubject, lanes int) string {
-	if lanes == 0 {
-		return ""
+func deploymentSummary(subject ReportSubject, lanes, instances int) string {
+	if lanes > 0 {
+		return fmt.Sprintf("Service %s deploys across %d evidence-backed lane(s).", subjectName(subject), lanes)
 	}
-	return fmt.Sprintf("Service %s deploys across %d evidence-backed lane(s).", subjectName(subject), lanes)
+	if instances > 0 {
+		return fmt.Sprintf("Service %s runs as %d deployment instance(s).", subjectName(subject), instances)
+	}
+	return ""
+}
+
+// unwrapStoryEnvelope returns the dossier payload inside a live
+// {data, truth} response envelope (#13596): callers paste the whole
+// GET /services/{name}/story response as the dossier, so a map whose
+// only story-shaped content sits under "data" unwraps to that payload.
+// A bare dossier (identity or id already at the top level) is returned
+// unchanged.
+func unwrapStoryEnvelope(dossier map[string]any) map[string]any {
+	if _, hasIdentity := dossier["service_identity"]; hasIdentity {
+		return dossier
+	}
+	if _, hasID := dossier["id"]; hasID {
+		return dossier
+	}
+	if data := subMap(dossier, "data"); data != nil {
+		return data
+	}
+	return dossier
+}
+
+// storyIdentity reads the service identity from the story dossier's
+// service_identity block, falling back to the workload-context payload
+// shape (GET /workloads/{id}/context and /services/{name}/context carry
+// id/name/kind/repo_id/repo_name at the top level, #13596). The fallback
+// only fires when the top level actually names a service, so an empty or
+// unrelated dossier still yields an empty identity.
+func storyIdentity(dossier map[string]any) map[string]any {
+	if identity := subMap(dossier, "service_identity"); len(identity) > 0 {
+		return identity
+	}
+	serviceID := querycontract.StringVal(dossier, "id")
+	if serviceID == "" {
+		serviceID = querycontract.StringVal(dossier, "workload_id")
+	}
+	serviceName := querycontract.StringVal(dossier, "name")
+	if serviceName == "" {
+		serviceName = querycontract.StringVal(dossier, "service_name")
+	}
+	if serviceID == "" && serviceName == "" {
+		return subMap(dossier, "service_identity")
+	}
+	identity := map[string]any{
+		"service_id":   serviceID,
+		"service_name": serviceName,
+		"kind":         querycontract.StringVal(dossier, "kind"),
+		"repo_id":      querycontract.StringVal(dossier, "repo_id"),
+		"repo_name":    querycontract.StringVal(dossier, "repo_name"),
+	}
+	if limitations := querycontract.StringSliceVal(dossier, "limitations"); len(limitations) > 0 {
+		identity["limitations"] = limitations
+	}
+	return identity
 }
 
 // handlesIf returns a single-handle slice when the condition holds, else nil, so

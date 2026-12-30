@@ -156,7 +156,7 @@ func TestExplainDependencyPathBindsCloudResourceUID(t *testing.T) {
 
 	handler.explainDependencyPath(rec, req)
 
-	if !strings.Contains(pathCypher, "shortestPath((source:CloudResource {uid: $source_id})-[*1..8]-(target:Repository {id: $target_id}))") {
+	if !strings.Contains(pathCypher, "shortestPath((source:CloudResource {uid: $source_id})-[:") || !strings.Contains(pathCypher, "*1..8]-(target:Repository {id: $target_id}))") {
 		t.Fatalf("shortestPath must anchor the CloudResource source on uid: %s", pathCypher)
 	}
 	if got := pathParams["source_id"]; got != uidAnchorTestUID {
