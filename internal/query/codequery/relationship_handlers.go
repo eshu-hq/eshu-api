@@ -38,7 +38,7 @@ func (h *CodeHandler) handleRelationships(w http.ResponseWriter, r *http.Request
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if req.EntityID == "" && strings.TrimSpace(req.Name) == "" {
+	if strings.TrimSpace(req.EntityID) == "" && strings.TrimSpace(req.Name) == "" {
 		WriteError(w, http.StatusBadRequest, "entity_id or name is required")
 		return
 	}

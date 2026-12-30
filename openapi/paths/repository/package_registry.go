@@ -12,13 +12,17 @@ const PackageRegistry = `
       "get": {
         "tags": ["package-registry"],
         "summary": "List package registry packages",
-        "description": "Lists package identity nodes materialized from package-registry facts. Source repository hints remain provenance-only and are not returned as ownership truth. Scoped tokens receive visibility='public' rows for an ecosystem browse (source_path redacted), and any package rows a bounded correlation grant proves the caller's repositories own, consume, or publish; a private/unknown package the caller has no grant for returns the same empty result as a nonexistent package.",
+        "description": "Lists package identity nodes materialized from package-registry facts. At least one of package_id or ecosystem is required, and name may be sent only together with package_id or ecosystem (named by x-query-parameter-constraints). Source repository hints remain provenance-only and are not returned as ownership truth. Scoped tokens receive visibility='public' rows for an ecosystem browse (source_path redacted), and any package rows a bounded correlation grant proves the caller's repositories own, consume, or publish; a private/unknown package the caller has no grant for returns the same empty result as a nonexistent package.",
         "operationId": "listPackageRegistryPackages",
         "x-scoped-token-support": true,
+        "x-query-parameter-constraints": [
+          {"kind": "any_of", "parameters": ["package_id", "ecosystem"]},
+          {"kind": "requires", "parameter": "name", "requires_any_of": ["package_id", "ecosystem"]}
+        ],
         "parameters": [
-          {"name": "package_id", "in": "query", "schema": {"type": "string"}, "description": "Exact Package.uid lookup."},
-          {"name": "ecosystem", "in": "query", "schema": {"type": "string"}, "description": "Package ecosystem scope such as npm, maven, pypi, go, cargo, hex, or nuget."},
-          {"name": "name", "in": "query", "schema": {"type": "string"}, "description": "Normalized package name. Requires ecosystem when package_id is absent."},
+          {"name": "package_id", "in": "query", "schema": {"type": "string"}, "description": "Exact Package.uid lookup. Required unless ecosystem is set."},
+          {"name": "ecosystem", "in": "query", "schema": {"type": "string"}, "description": "Package ecosystem scope such as npm, maven, pypi, go, cargo, hex, or nuget. Required unless package_id is set."},
+          {"name": "name", "in": "query", "schema": {"type": "string"}, "description": "Normalized package name. Requires package_id or ecosystem; a name sent alone is rejected."},
           {"name": "cursor", "in": "query", "schema": {"type": "string"}, "description": "Opaque keyset pagination cursor from next_cursor."},
           {"name": "limit", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1, "maximum": 200}}
         ],
@@ -279,12 +283,15 @@ const PackageRegistry = `
       "get": {
         "tags": ["package-registry"],
         "summary": "List package registry correlations",
-        "description": "Lists reducer-owned package ownership candidates, publication evidence, and manifest-backed consumption correlations. Requests must be anchored by package_id or repository_id and return provenance_only so source hints are not mistaken for ownership truth.",
+        "description": "Lists reducer-owned package ownership candidates, publication evidence, and manifest-backed consumption correlations. Requests must be anchored by at least one of package_id or repository_id (named by x-query-parameter-constraints) and return provenance_only so source hints are not mistaken for ownership truth.",
         "operationId": "listPackageRegistryCorrelations",
         "x-scoped-token-support": true,
+        "x-query-parameter-constraints": [
+          {"kind": "any_of", "parameters": ["package_id", "repository_id"]}
+        ],
         "parameters": [
-          {"name": "package_id", "in": "query", "schema": {"type": "string"}, "description": "Package.uid to anchor package ownership, publication, or consumption correlation lookup."},
-          {"name": "repository_id", "in": "query", "schema": {"type": "string"}, "description": "Canonical repository id or human source repository selector (name, repo slug, indexed path, local path, or remote URL) to anchor package ownership, publication, or consumption correlation lookup. Unknown or ambiguous selectors return a selector error instead of an empty page."},
+          {"name": "package_id", "in": "query", "schema": {"type": "string"}, "description": "Package.uid to anchor package ownership, publication, or consumption correlation lookup. Required unless repository_id is set."},
+          {"name": "repository_id", "in": "query", "schema": {"type": "string"}, "description": "Canonical repository id or human source repository selector (name, repo slug, indexed path, local path, or remote URL) to anchor package ownership, publication, or consumption correlation lookup. Required unless package_id is set. Unknown or ambiguous selectors return a selector error instead of an empty page."},
           {"name": "relationship_kind", "in": "query", "schema": {"type": "string", "enum": ["ownership", "publication", "consumption"]}, "description": "Optional relationship kind filter."},
           {"name": "after_correlation_id", "in": "query", "schema": {"type": "string"}, "description": "Correlation ID from next_cursor when continuing a truncated page."},
           {"name": "limit", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1, "maximum": 200}}
