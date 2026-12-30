@@ -355,20 +355,20 @@ func TestSummarizeComputePostureAndListComputePosture(t *testing.T) {
 		}
 	})
 
-	t.Run("summary enforces 4 KiB byte budget via binary search with truth.truncated", func(t *testing.T) {
+	t.Run("summary enforces byte budget via binary search with truth.truncated", func(t *testing.T) {
 		t.Parallel()
-		groups := make([]cloudposture.PostureRollupGroup, 80)
+		groups := make([]cloudposture.PostureRollupGroup, 200)
 		for i := range groups {
 			groups[i] = cloudposture.PostureRollupGroup{
-				Key:           fmt.Sprintf("platform-%03d-%s", i, strings.Repeat("x", 48)),
-				ResourceCount: int64(100 - i),
+				Key:           fmt.Sprintf("platform-%03d-%s", i, strings.Repeat("x", 360)),
+				ResourceCount: int64(200 - i),
 				CriticalCount: int64(i + 1),
 			}
 		}
 		h := &Handler{Posture: &stubPostureStore{groups: groups}, Profile: querycontract.ProfileProduction}
 		mux := http.NewServeMux()
 		h.Mount(mux)
-		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/compute-posture/summary?group_by=platform&limit=100", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/compute-posture/summary?group_by=platform&limit=200", nil)
 		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)

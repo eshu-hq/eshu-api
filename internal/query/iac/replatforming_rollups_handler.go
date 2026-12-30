@@ -4,14 +4,55 @@
 package iac
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
+	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/drift"
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
 )
+
+// replatformingRollupBatchReader is an optional extension of ManagementStore
+// that reads up to limit active findings from offset 0 inside one MVCC
+// statement snapshot without altering the frozen ManagementStore /
+// IaCReadAdmission v0 method set.
+type replatformingRollupBatchReader interface {
+	ListUnmanagedCloudResourcesUpTo(ctx context.Context, filter ManagementFilter, limit int) ([]ManagementFindingRow, error)
+}
+
+// ListUnmanagedCloudResourcesUpTo returns up to limit active reducer findings
+// from offset 0 in a single Postgres statement snapshot so replatforming
+// rollups avoid multi-page OFFSET scan amplification and non-atomic cross-page
+// reads.
+func (s *PostgresIaCManagementStore) ListUnmanagedCloudResourcesUpTo(
+	ctx context.Context,
+	filter ManagementFilter,
+	limit int,
+) ([]ManagementFindingRow, error) {
+	if s == nil {
+		return nil, nil
+	}
+	rows, err := s.store.ListActiveFindingsUpTo(ctx, postgres.AWSCloudRuntimeDriftFindingFilter{
+		ScopeID:         filter.ScopeID,
+		AccountID:       filter.AccountID,
+		Region:          filter.Region,
+		ARN:             filter.ARN,
+		FindingKinds:    filter.FindingKinds,
+		Scoped:          filter.Scoped,
+		AllowedScopeIDs: filter.AllowedScopeIDs,
+	}, limit)
+	if err != nil {
+		return nil, err
+	}
+	findings := make([]ManagementFindingRow, 0, len(rows))
+	for _, row := range rows {
+		findings = append(findings, AWSRuntimeDriftRowToManagement(row))
+	}
+	return findings, nil
+}
 
 // ReplatformingRollupsCapability is the provider-neutral capability for bounded
 // replatforming drift and readiness rollups aggregated by account, environment,
@@ -25,6 +66,10 @@ const ReplatformingRollupsCapability = "replatforming.rollups.readiness"
 const (
 	replatformingRollupsCountFailedMessage = "count replatforming rollup findings failed"
 	replatformingRollupsListFailedMessage  = "list replatforming rollup findings failed"
+	// replatformingRollupsMaxScan bounds the total findings scanned across
+	// pages when assembling account/environment/service rollups so a single
+	// request aggregates all matching rows without unbounded memory growth.
+	replatformingRollupsMaxScan = 10000
 )
 
 func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Request) {
@@ -71,15 +116,48 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 		writeIaCReadFailure(w, r, err, ReplatformingRollupsCapability, replatformingRollupsCountFailedMessage)
 		return
 	}
-	findings, err := h.Management.ListUnmanagedCloudResources(r.Context(), filter)
-	if err != nil {
-		writeIaCReadFailure(w, r, err, ReplatformingRollupsCapability, replatformingRollupsListFailedMessage)
+	rawTotal := totalFindings
+	scanCap := replatformingRollupsMaxScan
+	findings, ceilingExceeded, singleSnapshot, listErr := h.loadReplatformingRollupFindings(r.Context(), filter, rawTotal, scanCap)
+	if listErr != nil {
+		writeIaCReadFailure(w, r, listErr, ReplatformingRollupsCapability, replatformingRollupsListFailedMessage)
 		return
+	}
+	if singleSnapshot && !ceilingExceeded {
+		// When the single-snapshot LIMIT scanCap+1 read returns <= scanCap rows,
+		// it observed the complete active set under one MVCC snapshot; treat its
+		// count as authoritative so concurrent deletes after COUNT(*) cannot
+		// produce false truncated=true / has_more=true.
+		totalFindings = len(findings)
+	} else {
+		if len(findings) > totalFindings {
+			totalFindings = len(findings)
+		}
+		if ceilingExceeded && totalFindings <= len(findings) {
+			totalFindings = len(findings) + 1
+		}
 	}
 	findings = normalizeIaCManagementFindingsSafety(findings)
 	rollups := buildReplatformingRollups(findings, filter)
 
-	truncated := ManagementTruncated(filter.Offset, len(findings), totalFindings)
+	truncated := len(findings) < totalFindings || ceilingExceeded
+	effectiveLimit := filter.Limit
+	if len(findings) > effectiveLimit {
+		effectiveLimit = len(findings)
+	}
+	// Rollups always aggregate from offset 0 up to the scan ceiling, so
+	// truncated responses withhold next_offset/next_args rather than
+	// advertising a continuation that would restart from 0. Whenever the scan
+	// ceiling is exceeded, total_count_accuracy stays lower_bound because the
+	// snapshot observed at least scanCap+1 rows and cannot prove an exact total
+	// against a separate COUNT(*).
+	var pageMeta pagination.Metadata
+	if ceilingExceeded {
+		pageMeta = pagination.OffsetLowerBound(len(findings), effectiveLimit, 0, truncated, "").WithMinTotalCount(totalFindings)
+	} else {
+		pageMeta = pagination.OffsetExact(len(findings), effectiveLimit, 0, totalFindings, truncated, "")
+	}
+	pageMeta.NextArgs = nil
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"scope_id":      filter.ScopeID,
 		"account_id":    filter.AccountID,
@@ -95,11 +173,11 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 		"readiness_totals":      rollups.Readiness,
 		"rollup_findings_count": len(findings),
 		"total_findings_count":  totalFindings,
-		"limit":                 filter.Limit,
-		"offset":                filter.Offset,
+		"limit":                 effectiveLimit,
+		"offset":                0,
 		"truncated":             truncated,
-		"next_offset":           ManagementNextOffset(filter.Offset, len(findings), totalFindings),
-		"pagination":            pagination.OffsetExact(len(findings), filter.Limit, filter.Offset, totalFindings, truncated, ""),
+		"next_offset":           nil,
+		"pagination":            pageMeta,
 		"truth_basis":           "materialized_reducer_rows",
 		"analysis_status":       "replatforming_rollups",
 		"recommended_next_checks": []string{
@@ -108,10 +186,10 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 			"review the refused readiness count; refused items must not drive Terraform import automation",
 		},
 		"limitations": []string{
-			"bounded to the active AWS runtime drift reducer facts within the requested limit",
+			"aggregates active AWS runtime drift reducer facts matching the requested scope up to the scan ceiling",
 			"source states are preserved per item; unsupported, stale, and unavailable are never folded into clean",
 			"ambiguous or missing service and environment attribution is counted under explicit buckets, never guessed",
-			"counts reflect the bounded page; when truncated is true, re-run with offset or a tighter scope for a full rollup",
+			"when truncated is true, narrow the scope or region to aggregate all matching findings",
 		},
 	}, querycontract.BuildTruthEnvelope(
 		h.profile(),
@@ -119,6 +197,71 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 		querycontract.TruthBasisSemanticFacts,
 		"aggregated from reducer-materialized AWS runtime drift and IaC findings; per-item source state and readiness preserved",
 	))
+}
+
+func (h *Handler) loadReplatformingRollupFindings(
+	ctx context.Context,
+	filter ManagementFilter,
+	rawTotal int,
+	scanCap int,
+) ([]ManagementFindingRow, bool, bool, error) {
+	if batchReader, ok := h.Management.(replatformingRollupBatchReader); ok {
+		rows, err := batchReader.ListUnmanagedCloudResourcesUpTo(ctx, filter, scanCap+1)
+		if err != nil {
+			return nil, false, true, err
+		}
+		if len(rows) > scanCap {
+			return rows[:scanCap], true, true, nil
+		}
+		return rows, false, true, nil
+	}
+
+	initCap := min(max(rawTotal, 0), scanCap)
+	findings := make([]ManagementFindingRow, 0, initCap)
+	pageFilter := filter
+	pageFilter.Limit = managementMaxLimit
+	pageFilter.Offset = 0
+	ceilingExceeded := false
+	for {
+		page, err := h.Management.ListUnmanagedCloudResources(ctx, pageFilter)
+		if err != nil {
+			return nil, false, false, err
+		}
+		if len(page) == 0 {
+			break
+		}
+		remaining := scanCap - len(findings)
+		if remaining <= 0 {
+			ceilingExceeded = true
+			break
+		}
+		fullPage := len(page) >= pageFilter.Limit
+		if len(page) > remaining {
+			page = page[:remaining]
+			ceilingExceeded = true
+		}
+		findings = append(findings, page...)
+		if len(findings) >= scanCap {
+			if !ceilingExceeded && fullPage {
+				probeFilter := filter
+				probeFilter.Limit = 1
+				probeFilter.Offset = scanCap
+				probe, probeErr := h.Management.ListUnmanagedCloudResources(ctx, probeFilter)
+				if probeErr != nil {
+					return nil, false, false, probeErr
+				}
+				if len(probe) > 0 {
+					ceilingExceeded = true
+				}
+			}
+			break
+		}
+		if !fullPage {
+			break
+		}
+		pageFilter.Offset += len(page)
+	}
+	return findings, ceilingExceeded, false, nil
 }
 
 func replatformingRollupsStory(

@@ -206,29 +206,80 @@ func buildPostureCountSQL(f PostureFilter) (string, []any) {
 	return b.String(), args
 }
 
-func buildPostureRollupSQL(f PostureFilter, groupBy string, limit int) (string, []any, error) {
-	dim := strings.ToLower(strings.TrimSpace(groupBy))
-	joinEnv := dim == "env" || strings.TrimSpace(f.Environment) != ""
-	p := ""
-	if joinEnv {
-		p = "p."
+// CountRollupGroups returns the exact number of distinct grouped rollup
+// buckets for groupBy under filter so summary pagination can report exact
+// totals and page counts across offsets.
+func (s *PostureStore) CountRollupGroups(ctx context.Context, filter PostureFilter, groupBy string) (int, error) {
+	if s == nil || s.DB == nil {
+		return 0, fmt.Errorf("posture store database is required")
 	}
-	var groupExpr string
+	query, args, err := buildPostureRollupCountSQL(filter, groupBy)
+	if err != nil {
+		return 0, err
+	}
+	rows, err := s.DB.QueryContext(db.WithQuerySummary(ctx, "cloud_vulnerability_posture.rollup_count"), query, args...)
+	if err != nil {
+		return 0, fmt.Errorf("count cloud_vulnerability_posture_current rollup groups: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return 0, fmt.Errorf("iterate cloud_vulnerability_posture_current rollup count: %w", err)
+		}
+		return 0, nil
+	}
+	var total int64
+	if err := rows.Scan(&total); err != nil {
+		return 0, fmt.Errorf("scan cloud_vulnerability_posture_current rollup count: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("iterate cloud_vulnerability_posture_current rollup count: %w", err)
+	}
+	return int(total), nil
+}
+
+func postureRollupGroupExpr(f PostureFilter, groupBy string) (groupExpr, aliasPrefix string, joinEnv bool, err error) {
+	dim := strings.ToLower(strings.TrimSpace(groupBy))
+	joinEnv = dim == "env" || strings.TrimSpace(f.Environment) != ""
+	if joinEnv {
+		aliasPrefix = "p."
+	}
 	switch dim {
 	case "platform":
-		groupExpr = fmt.Sprintf("COALESCE(NULLIF(%splatform, ''), 'UNKNOWN')", p)
+		groupExpr = fmt.Sprintf("COALESCE(NULLIF(%splatform, ''), 'UNKNOWN')", aliasPrefix)
 	case "account_id":
-		groupExpr = fmt.Sprintf("COALESCE(NULLIF(%saccount_id, ''), 'UNKNOWN')", p)
+		groupExpr = fmt.Sprintf("COALESCE(NULLIF(%saccount_id, ''), 'UNKNOWN')", aliasPrefix)
 	case "env":
 		groupExpr = "COALESCE(acct_env.environment, 'UNKNOWN')"
 	case "resource_type":
-		groupExpr = fmt.Sprintf("COALESCE(NULLIF(%sresource_type, ''), 'UNKNOWN')", p)
+		groupExpr = fmt.Sprintf("COALESCE(NULLIF(%sresource_type, ''), 'UNKNOWN')", aliasPrefix)
 	case "exposure_tier":
-		groupExpr = fmt.Sprintf("COALESCE(NULLIF(%sexposure_tier, ''), 'UNKNOWN')", p)
+		groupExpr = fmt.Sprintf("COALESCE(NULLIF(%sexposure_tier, ''), 'UNKNOWN')", aliasPrefix)
 	case "eol_status":
-		groupExpr = fmt.Sprintf("COALESCE(NULLIF(%seol_status, ''), 'UNKNOWN')", p)
+		groupExpr = fmt.Sprintf("COALESCE(NULLIF(%seol_status, ''), 'UNKNOWN')", aliasPrefix)
 	default:
-		return "", nil, fmt.Errorf("unsupported compute posture group_by %q", groupBy)
+		return "", "", false, fmt.Errorf("unsupported compute posture group_by %q", groupBy)
+	}
+	return groupExpr, aliasPrefix, joinEnv, nil
+}
+
+func buildPostureRollupCountSQL(f PostureFilter, groupBy string) (string, []any, error) {
+	groupExpr, _, joinEnv, err := postureRollupGroupExpr(f, groupBy)
+	if err != nil {
+		return "", nil, err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "SELECT COUNT(*)::bigint FROM (SELECT %s AS group_key", groupExpr)
+	args := appendPostureFromAndWhere(&b, f, joinEnv)
+	b.WriteString(" GROUP BY 1) AS grouped")
+	return b.String(), args, nil
+}
+
+func buildPostureRollupSQL(f PostureFilter, groupBy string, limit int) (string, []any, error) {
+	groupExpr, p, joinEnv, err := postureRollupGroupExpr(f, groupBy)
+	if err != nil {
+		return "", nil, err
 	}
 
 	var b strings.Builder

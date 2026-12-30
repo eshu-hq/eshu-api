@@ -244,11 +244,22 @@ func fitListBudget(resp ListResponse, truth *querycontract.TruthEnvelope) (ListR
 }
 
 func fitSummaryBudget(resp SummaryResponse, truth *querycontract.TruthEnvelope) (SummaryResponse, *querycontract.TruthEnvelope) {
-	if len(resp.Groups) == 0 || estimatedBytes(resp, truth) < MaxSummaryResponseBytes {
+	budget := MaxSummaryResponseBytes - mcpResourceFramingReserve
+	if len(resp.Groups) == 0 || estimatedMCPResourceBytes(resp, truth) < budget {
 		return resp, truth
 	}
 	origGroups := resp.Groups
 	origCount := len(origGroups)
+	wasExact := resp.Pagination.TotalCountAccuracy == pagination.AccuracyExact
+	wasTruncated := resp.Truncated
+	knownTotal := resp.Pagination.TotalCount
+	minTotal := resp.Offset + origCount
+	if wasTruncated {
+		minTotal = resp.Offset + origCount + 1
+	}
+	if knownTotal > minTotal {
+		minTotal = knownTotal
+	}
 	var trimmedTruth *querycontract.TruthEnvelope
 	if truth != nil {
 		cp := *truth
@@ -265,7 +276,14 @@ func fitSummaryBudget(resp SummaryResponse, truth *querycontract.TruthEnvelope) 
 		c.Groups = origGroups[:n]
 		c.Truncated = true
 		c.NextOffset = nextPostureOffset(c.Offset, n, true)
-		c.Pagination = pagination.OffsetLowerBound(n, c.Limit, c.Offset, true, "").WithMinTotalCount(c.Offset + origCount)
+		if wasExact {
+			c.Pagination = pagination.OffsetExact(n, c.Limit, c.Offset, knownTotal, true, "")
+		} else {
+			c.Pagination = pagination.OffsetLowerBound(n, c.Limit, c.Offset, true, "").WithMinTotalCount(minTotal)
+		}
+		if c.Pagination.HasMore && c.Pagination.TotalPages <= c.Pagination.CurrentPage {
+			c.Pagination.TotalPages = c.Pagination.CurrentPage + 1
+		}
 		if c.NextOffset == nil {
 			c.Pagination.NextArgs = nil
 		}
@@ -274,7 +292,7 @@ func fitSummaryBudget(resp SummaryResponse, truth *querycontract.TruthEnvelope) 
 	lo, hi, best := 0, origCount, 0
 	for lo <= hi {
 		mid := lo + (hi-lo)/2
-		if estimatedBytes(buildSummaryCandidate(mid), trimmedTruth) < MaxSummaryResponseBytes {
+		if estimatedMCPResourceBytes(buildSummaryCandidate(mid), trimmedTruth) < budget {
 			best = mid
 			lo = mid + 1
 		} else {
@@ -284,17 +302,10 @@ func fitSummaryBudget(resp SummaryResponse, truth *querycontract.TruthEnvelope) 
 	return buildSummaryCandidate(best), trimmedTruth
 }
 
-func estimatedBytes(data any, truth *querycontract.TruthEnvelope) int {
-	b, err := json.Marshal(querycontract.ResponseEnvelope{Data: data, Truth: truth})
-	if err != nil {
-		return MaxResponseBytes
-	}
-	return len(b)
-}
-
 // estimatedMCPResourceBytes measures the JSON-string-escaped byte size of the
 // canonical ResponseEnvelope as embedded in MCP's ResourceOnly
-// content[].resource.text field so responses fit inside the 256 KiB MCP budget.
+// content[].resource.text field so list and summary responses fit inside their
+// respective MCP budgets.
 func estimatedMCPResourceBytes(data any, truth *querycontract.TruthEnvelope) int {
 	compact, err := json.Marshal(querycontract.ResponseEnvelope{Data: data, Truth: truth})
 	if err != nil {

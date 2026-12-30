@@ -112,10 +112,14 @@ func attachImpactPagination(resp map[string]any, returned, limit, offset int, ha
 // continuation past impactMaxOffset is withheld (has_more stays true) so no
 // response names an offset the route would reject with 400.
 func attachImpactPaginationAdvance(resp map[string]any, returned, advance, limit, offset int, hasMore bool) {
-	meta := pagination.OffsetLowerBound(returned, limit, offset, hasMore, "")
+	pageHasMore := hasMore && (returned > 0 || advance > 0)
+	meta := pagination.OffsetLowerBound(returned, limit, offset, pageHasMore, "")
+	if hasMore && !pageHasMore {
+		meta.TotalCountAccuracy = pagination.AccuracyLowerBound
+	}
 	next := offset + advance
 	var nextOffset any
-	if hasMore && advance > 0 && next <= impactMaxOffset {
+	if pageHasMore && advance > 0 && next <= impactMaxOffset {
 		nextOffset = next
 		meta.NextArgs = map[string]any{"offset": next}
 	} else {

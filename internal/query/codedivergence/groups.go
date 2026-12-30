@@ -48,6 +48,11 @@ func PhaseOneStats(
 		if err != nil {
 			return nil, err
 		}
+		for i := range kindStats {
+			if kindStats[i].Kind == "" {
+				kindStats[i].Kind = kind
+			}
+		}
 		stats = append(stats, kindStats...)
 	}
 	if wrapperRequested && !exactRequested {

@@ -20,45 +20,42 @@ import (
 )
 
 // TestCodeHandlerDivergenceFindingsNextOffsetChainsPastSuppression pins
-// the P1 leg: next_offset advances by consumed stats, so a
-// fully-suppressed window still moves the cursor and chained pages never
-// overlap or repeat.
+// post-suppression pagination (eshu#13597): fully-suppressed dead groups are
+// filtered before paging so limit=1 returns a surviving finding on page 1,
+// next_offset advances by returned findings, and chained pages cover every
+// surviving finding without gaps or duplicates.
 func TestCodeHandlerDivergenceFindingsNextOffsetChainsPastSuppression(t *testing.T) {
 	t.Parallel()
 
 	store := suppressionPagingStore{}
 	page1 := postDivergenceFindings(t, store, `{"repo_id":"repo-x","limit":1,"offset":0}`)
-	if got, want := len(page1.Findings), 0; got != want {
-		t.Fatalf("page 1 findings = %d, want %d (dead group suppresses fully)", got, want)
+	if got, want := len(page1.Findings), 1; got != want {
+		t.Fatalf("page 1 findings = %d, want %d (dead group filtered before paging)", got, want)
 	}
 	if !page1.Truncated {
-		t.Fatal("page 1 must report truncated with stats behind the window")
+		t.Fatal("page 1 must report truncated with one surviving finding remaining")
 	}
 	if got, want := page1.NextOffset, float64(1); got != want {
-		t.Fatalf("page 1 next_offset = %v, want %v (must advance past the consumed window)", got, want)
+		t.Fatalf("page 1 next_offset = %v, want %v", got, want)
 	}
 	page2 := postDivergenceFindings(t, store, `{"repo_id":"repo-x","limit":1,"offset":1}`)
 	if got, want := len(page2.Findings), 1; got != want {
 		t.Fatalf("page 2 findings = %d, want %d", got, want)
 	}
-	if got, want := page2.NextOffset, float64(2); got != want {
-		t.Fatalf("page 2 next_offset = %v, want %v", got, want)
-	}
-	page3 := postDivergenceFindings(t, store, `{"repo_id":"repo-x","limit":1,"offset":2}`)
-	if got, want := len(page3.Findings), 1; got != want {
-		t.Fatalf("page 3 findings = %d, want %d", got, want)
-	}
-	if page3.Truncated || page3.NextOffset != nil {
-		t.Fatalf("page 3 must end the chain, got truncated=%v next=%v", page3.Truncated, page3.NextOffset)
+	if page2.Truncated || page2.NextOffset != nil {
+		t.Fatalf("page 2 must end the chain, got truncated=%v next=%v", page2.Truncated, page2.NextOffset)
 	}
 	seen := map[string]bool{}
-	for _, page := range []divergencePage{page1, page2, page3} {
+	for _, page := range []divergencePage{page1, page2} {
 		for _, finding := range page.Findings {
 			if seen[finding.FindingID] {
 				t.Fatalf("duplicate finding %q across chained pages", finding.FindingID)
 			}
 			seen[finding.FindingID] = true
 		}
+	}
+	if len(seen) != 2 {
+		t.Fatalf("unique findings = %d, want 2", len(seen))
 	}
 }
 

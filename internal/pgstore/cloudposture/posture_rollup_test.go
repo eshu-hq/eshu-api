@@ -281,3 +281,63 @@ func TestBuildPostureRollupSQLOffset(t *testing.T) {
 		}
 	})
 }
+
+func TestPostureStoreCountRollupGroups(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("rollup-count-boom")
+	var nilStore *PostureStore
+	if _, err := nilStore.CountRollupGroups(context.Background(), PostureFilter{}, "platform"); err == nil {
+		t.Fatal("expected error for nil store CountRollupGroups")
+	}
+	if _, err := NewPostureStore(&stubDB{}).CountRollupGroups(context.Background(), PostureFilter{}, "bogus"); err == nil {
+		t.Fatal("expected error for unsupported group_by")
+	}
+	if _, err := NewPostureStore(&stubDB{queryErr: sentinel}).CountRollupGroups(context.Background(), PostureFilter{}, "platform"); !errors.Is(err, sentinel) {
+		t.Fatalf("query err = %v, want %v", err, sentinel)
+	}
+	if n, err := NewPostureStore(&stubDB{queryRows: &stubRows{}}).CountRollupGroups(context.Background(), PostureFilter{}, "platform"); err != nil || n != 0 {
+		t.Fatalf("empty CountRollupGroups() = (%d, %v), want (0, nil)", n, err)
+	}
+	if _, err := NewPostureStore(&stubDB{queryRows: &stubRows{err: sentinel}}).CountRollupGroups(context.Background(), PostureFilter{}, "platform"); !errors.Is(err, sentinel) {
+		t.Fatalf("empty iter err = %v, want %v", err, sentinel)
+	}
+	row := [][]any{{int64(25)}}
+	if _, err := NewPostureStore(&stubDB{queryRows: &stubRows{values: row, scanErr: sentinel}}).CountRollupGroups(context.Background(), PostureFilter{}, "platform"); !errors.Is(err, sentinel) {
+		t.Fatalf("scan err = %v, want %v", err, sentinel)
+	}
+	if _, err := NewPostureStore(&stubDB{queryRows: &stubRows{values: row, err: sentinel}}).CountRollupGroups(context.Background(), PostureFilter{}, "platform"); !errors.Is(err, sentinel) {
+		t.Fatalf("post-scan iter err = %v, want %v", err, sentinel)
+	}
+	stub := &stubDB{queryRows: &stubRows{values: row}}
+	got, err := NewPostureStore(stub).CountRollupGroups(context.Background(), PostureFilter{AccountID: "123456789012"}, "platform")
+	if err != nil || got != 25 {
+		t.Fatalf("CountRollupGroups() = (%d, %v), want (25, nil)", got, err)
+	}
+	if stub.querySummaries[0] != "cloud_vulnerability_posture.rollup_count" {
+		t.Fatalf("summary = %q", stub.querySummaries[0])
+	}
+	if !strings.Contains(stub.queryCalls[0], "GROUP BY 1") {
+		t.Fatalf("missing GROUP BY 1:\n%s", stub.queryCalls[0])
+	}
+
+	dims := []string{"platform", "account_id", "env", "resource_type", "exposure_tier", "eol_status"}
+	for _, dim := range dims {
+		dbDim := &stubDB{queryRows: &stubRows{values: [][]any{{int64(4)}}}}
+		n, err := NewPostureStore(dbDim).CountRollupGroups(context.Background(), PostureFilter{ScopeIDs: []string{"s1"}}, dim)
+		if err != nil || n != 4 {
+			t.Fatalf("CountRollupGroups(%s) = (%d, %v), want (4, nil)", dim, n, err)
+		}
+		sqlText := dbDim.queryCalls[0]
+		if !strings.Contains(sqlText, "SELECT COUNT(*)::bigint FROM (SELECT ") || !strings.Contains(sqlText, "GROUP BY 1) AS grouped") {
+			t.Fatalf("CountRollupGroups(%s) unexpected SQL:\n%s", dim, sqlText)
+		}
+		if dim == "env" {
+			if !strings.Contains(sqlText, "LEFT JOIN LATERAL") || !strings.Contains(sqlText, "cam.scope_id = ANY($1::text[])") {
+				t.Fatalf("CountRollupGroups(env) missing scoped lateral join:\n%s", sqlText)
+			}
+		} else if strings.Contains(sqlText, "cloud_account_metadata_current") {
+			t.Fatalf("CountRollupGroups(%s) without env filter must not join account metadata:\n%s", dim, sqlText)
+		}
+	}
+}

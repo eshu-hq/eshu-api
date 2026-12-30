@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sort"
 	"strings"
 
 	"github.com/eshu-hq/eshu-api/internal/query/codedivergence"
@@ -182,16 +181,7 @@ func (h *CodeHandler) handleDivergenceFindings(w http.ResponseWriter, r *http.Re
 		sourceBackend = "postgres_content_store+graph"
 	}
 	normLimit := req.normalizedLimit()
-	nextOffset := nextDivergenceOffset(req.Offset, data.consumed, data.truncated)
-	// offset counts consumed fingerprint groups, some fully suppressed, while
-	// findings are flattened post-suppression rows, so the offset must not be
-	// added to the finding count.
-	pageMeta := pagination.OffsetPageLowerBound(len(data.findings), normLimit, req.Offset, data.truncated, "")
-	if nextOffset == nil {
-		pageMeta.NextArgs = nil
-	} else if nextInt, ok := nextOffset.(int); ok {
-		pageMeta.NextArgs = map[string]any{"offset": nextInt}
-	}
+	nextOffset, pageMeta := buildDivergencePagination(req.Offset, normLimit, data)
 	WriteSuccess(
 		w,
 		r,
@@ -217,14 +207,17 @@ type divergenceFindingsData struct {
 	findings     []map[string]any
 	suppressions map[string]int
 	truncated    bool
-	// consumed is the cursor advance behind this page: the pre-suppression
-	// stat window length, plus the outlier slice length on tail pages where
-	// the stat stream is exhausted. Next_offset advances past consumed
-	// entries, not past all emitted findings, so a fully-suppressed window
-	// still moves the cursor and a partially-suppressed one never re-emits;
-	// the outlier track pages after the stat stream, so its slice is the
-	// only emission the window length does not already cover.
+	// hasMore reports whether another reachable page of findings exists past
+	// the current slice (distinct from truncated, which also stays true when
+	// wrapper coverage was capped on the final reachable page).
+	hasMore bool
+	// consumed is the post-suppression finding count emitted on this page so
+	// offset and next_offset advance cleanly in surviving-finding order.
 	consumed int
+	// totalFound is the total surviving findings assembled (exact when
+	// exactTotal is true).
+	totalFound int
+	exactTotal bool
 	// wrapperEmitted reports a wrapper_bypass finding on the page, so the
 	// response names the graph backend beside the content store.
 	wrapperEmitted bool
@@ -278,215 +271,37 @@ func (h *CodeHandler) divergenceFindingsData(
 	if err != nil {
 		return divergenceFindingsData{}, err
 	}
-	window := codedivergence.PageStats(req.RepoID, stats, req.Offset, displayLimit+1)
-	truncated := len(window) > displayLimit
-	if truncated {
-		window = window[:displayLimit]
-	}
-	// Phase two: hydrate exactly the window's members, one lookup per kind.
-	// Drifted hydrates fact rows by writer finding id instead of group
-	// members by fingerprint.
-	byKind := map[codedivergence.Kind][]string{}
-	for _, stat := range window {
-		byKind[stat.Kind] = append(byKind[stat.Kind], stat.Fingerprint)
-	}
-	memberLookup := make(map[codedivergence.Kind]map[string][]codedivergence.Member, len(byKind))
-	driftedRows := map[string]codedivergence.DriftedRow{}
-	for kind, fingerprints := range byKind {
-		if kind == codedivergence.KindWrapperBypass {
-			// Wrapper nominators hydrate through the exact column: the
-			// shape gate below decides which groups the graph qualifies.
-			members, err := reader.DivergenceMembers(ctx, req.RepoID, codedivergence.KindExact, fingerprints)
-			if err != nil {
-				return divergenceFindingsData{}, err
-			}
-			memberLookup[kind] = members
-			continue
-		}
-		if kind == codedivergence.KindDrifted {
-			rows, err := reader.DriftedFindingRows(ctx, req.RepoID, fingerprints)
-			if err != nil {
-				return divergenceFindingsData{}, err
-			}
-			for id, row := range rows {
-				driftedRows[id] = row
-			}
-			continue
-		}
-		members, err := reader.DivergenceMembers(ctx, req.RepoID, kind, fingerprints)
-		if err != nil {
-			return divergenceFindingsData{}, err
-		}
-		memberLookup[kind] = members
-	}
-	// Assemble per kind (the finding kind stamps from its stream) and merge
-	// suppression counts. Groups rebuild from the window stats, so the
-	// kind travels with its fingerprint: a fingerprint shared by both
-	// kinds assembles once per kind instead of colliding on the
-	// fingerprint alone. Emission follows final post-suppression score
-	// order, not stat-score window order: suppression changes scores
-	// unequally, so the window order goes stale under suppression while
-	// the emitted scores stay exact.
-	assembled := make([]codedivergence.Finding, 0, len(window))
-	suppressions := map[string]int{}
-	mergeCounts := func(counts map[string]int) {
-		for rule, count := range counts {
-			suppressions[rule] += count
-		}
-	}
-	byKindGroups := map[codedivergence.Kind][]codedivergence.Group{}
-	// wrapperNominations holds exact-group survivors by fingerprint for the
-	// graph track. A shaped group diverts here instead of assembling as
-	// exact, so it reports once as wrapper_bypass instead of suppressing
-	// under wrapper_family and surfacing nowhere. Iteration below sorts
-	// fingerprints so nomination order stays deterministic.
-	wrapperNominations := map[string][]codedivergence.Member{}
-	for _, stat := range window {
-		if stat.Kind == codedivergence.KindDrifted {
-			continue
-		}
-		members := memberLookup[stat.Kind][stat.Fingerprint]
-		if wrapperRequested && (stat.Kind == codedivergence.KindExact || stat.Kind == codedivergence.KindWrapperBypass) {
-			survivors, counts, shaped := codedivergence.WrapperFamilySurvivors(members, req.IncludeTests)
-			mergeCounts(counts)
-			if shaped {
-				wrapperNominations[stat.Fingerprint] = survivors
-				continue
-			}
-			if stat.Kind == codedivergence.KindWrapperBypass {
-				suppressions[codedivergence.RuleNotWrapperFamily] += len(members)
-				continue
-			}
-		}
-		byKindGroups[stat.Kind] = append(byKindGroups[stat.Kind], codedivergence.Group{
-			Fingerprint: stat.Fingerprint,
-			Members:     members,
-		})
-	}
-	for kind, kindGroups := range byKindGroups {
-		page, counts := codedivergence.AssemblePage(req.RepoID, kind, kindGroups, req.IncludeTests)
-		mergeCounts(counts)
-		assembled = append(assembled, page...)
-	}
-	// Wrapper families expand 1:N: one nominated group can qualify several
-	// targets, so the page may carry more findings than the requested
-	// limit. Limit bounds nominating groups; cursors advance by groups
-	// consumed, so nothing is lost or duplicated, only overshot.
-	wrapperEmitted := false
-	if len(wrapperNominations) > 0 {
-		nominated := make([]string, 0, len(wrapperNominations))
-		for fingerprint := range wrapperNominations {
-			nominated = append(nominated, fingerprint)
-		}
-		sort.Strings(nominated)
-		for _, fingerprint := range nominated {
-			track, counts, err := h.assembleWrapperTrack(ctx, req.RepoID, wrapperNominations[fingerprint], req.IncludeTests)
-			if err != nil {
-				if wrapperGraphUnavailable(err) {
-					suppressions[codedivergence.RuleWrapperGraphUnavailable] += len(wrapperNominations[fingerprint])
-					continue
-				}
-				return divergenceFindingsData{}, err
-			}
-			mergeCounts(counts)
-			if len(track) > 0 {
-				wrapperEmitted = true
-			}
-			assembled = append(assembled, track...)
-		}
-	}
-	// The outlier track pages on the stat window state: display limit,
-	// total stats, window length, and whether the stat stream truncates.
-	assembled, outlierEmitted, outlierConsumed, outlierTruncated, err := h.appendOutlierTrack(
-		ctx, req, kinds, assembled, suppressions, displayLimit, len(stats), len(window), truncated,
-	)
-	if err != nil {
-		return divergenceFindingsData{}, err
-	}
-	truncated = truncated || outlierTruncated
-	// Drifted rows assemble from their fact payloads (similarity, threshold,
-	// band evidence ride the row, not a fingerprint group). A windowed row
-	// missing from hydration drops out silently: the stat ranked it, but
-	// the fact went stale between the two reads.
-	for _, stat := range window {
-		if stat.Kind != codedivergence.KindDrifted {
-			continue
-		}
-		row, ok := driftedRows[stat.Fingerprint]
-		if !ok {
-			continue
-		}
-		finding, ok := codedivergence.AssembleDriftedFinding(req.RepoID, row, req.IncludeTests)
-		mergeCounts(finding.Suppressions)
-		if !ok {
-			continue
-		}
-		assembled = append(assembled, finding)
-	}
-	codedivergence.SortFindings(assembled)
-	findings := make([]map[string]any, 0, len(assembled))
-	for _, finding := range assembled {
-		findings = append(findings, codedivergence.ResultMap(finding))
-	}
-	return divergenceFindingsData{findings: findings, suppressions: suppressions, truncated: truncated, consumed: len(window) + outlierConsumed, wrapperEmitted: wrapperEmitted, outlierEmitted: outlierEmitted}, nil
+	ranked := codedivergence.PageStats(req.RepoID, stats, 0, len(stats))
+	return h.collectDivergenceFindings(ctx, reader, req, kinds, ranked, wrapperRequested, displayLimit)
 }
 
-// appendOutlierTrack runs the convention-outlier cohort sweep when the
-// requested kinds select it and appends one limit-bounded slice of the
-// qualified findings. The sweep is repo-wide with no stat-window
-// nominations, so emitting it whole would make pages unbounded and re-emit
-// the same set on every page. Instead the track pages after the stat stream
-// is exhausted: while statTruncated holds the sweep does not run at all,
-// and on tail pages the deterministically ordered track slices by the
-// outlier cursor (offset + window - totalStats) in displayLimit units. Each
-// finding emits exactly once, the slice counts toward the cursor so it keeps
-// advancing, and truncation holds while the track has remainder. A degraded
-// graph backend counts one outlier_unavailable suppression instead of
-// failing the page; any other error propagates.
-func (h *CodeHandler) appendOutlierTrack(
-	ctx context.Context,
-	req DivergenceFindingsRequest,
-	kinds []codedivergence.Kind,
-	assembled []codedivergence.Finding,
-	suppressions map[string]int,
-	displayLimit, totalStats, windowLen int,
-	statTruncated bool,
-) ([]codedivergence.Finding, bool, int, bool, error) {
-	if !kindsContainDivergenceKind(kinds, codedivergence.KindConventionOutlier) {
-		return assembled, false, 0, false, nil
+func buildDivergencePagination(offset, limit int, data divergenceFindingsData) (any, pagination.Metadata) {
+	nextOffset := nextDivergenceOffset(offset, data.consumed, data.hasMore)
+	var pageMeta pagination.Metadata
+	if data.exactTotal {
+		pageMeta = pagination.OffsetExact(len(data.findings), limit, offset, data.totalFound, data.hasMore, "")
+	} else {
+		pageMeta = pagination.OffsetLowerBound(len(data.findings), limit, offset, data.hasMore, "")
+		// When the outlier/wrapper track degraded or hydration hit a cap /
+		// stopped early, the true total is not proven exact even if this page
+		// has no continuation cursor.
+		pageMeta.TotalCountAccuracy = pagination.AccuracyLowerBound
 	}
-	if statTruncated {
-		return assembled, false, 0, false, nil
+	if nextOffset == nil {
+		pageMeta.NextArgs = nil
+	} else if nextInt, ok := nextOffset.(int); ok {
+		pageMeta.NextArgs = map[string]any{"offset": nextInt}
 	}
-	track, counts, err := h.assembleOutlierTrack(ctx, req.RepoID, req.IncludeTests)
-	if err != nil {
-		if errors.Is(err, querycontract.ErrGraphUnavailable) {
-			suppressions[codedivergence.RuleOutlierGraphUnavailable]++
-			return assembled, false, 0, false, nil
-		}
-		return assembled, false, 0, false, err
-	}
-	for rule, count := range counts {
-		suppressions[rule] += count
-	}
-	start := req.Offset + windowLen - totalStats
-	if start < 0 {
-		start = 0
-	}
-	if start >= len(track) {
-		return assembled, false, 0, false, nil
-	}
-	end := start + displayLimit
-	if end > len(track) {
-		end = len(track)
-	}
-	slice := track[start:end]
-	return append(assembled, slice...), len(slice) > 0, len(slice), end < len(track), nil
+	return nextOffset, pageMeta
 }
 
 func nextDivergenceOffset(offset, consumed int, truncated bool) any {
-	if !truncated {
+	if !truncated || consumed <= 0 {
 		return nil
 	}
-	return offset + consumed
+	next := offset + consumed
+	if next > divergenceFindingsMaxOffset {
+		return nil
+	}
+	return next
 }

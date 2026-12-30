@@ -34,14 +34,14 @@ const Operations = `
             "in": "query",
             "required": false,
             "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500},
-            "description": "Maximum live_activity rows to return (default 100, max 500)"
+            "description": "Maximum live_activity rows and collectors entries to return (default 100, max 500)"
           },
           {
             "name": "offset",
             "in": "query",
             "required": false,
             "schema": {"type": "integer", "default": 0, "minimum": 0},
-            "description": "Zero-based live_activity offset for paging"
+            "description": "Zero-based offset for paging live_activity only (does not offset collectors)"
           }
         ],
         "responses": {
@@ -60,7 +60,7 @@ const Operations = `
                     "health": ` + healthSchema + `,
                     "collectors": {
                       "type": "array",
-                      "description": "Collector runtime statuses. Scoped callers omit this section; see withheld_sections.",
+                      "description": "Collector runtime statuses, capped to limit (offset pages live_activity only; see collectors_total and collectors_truncated). Scoped callers omit this section; see withheld_sections.",
                       "items": {
                         "type": "object",
                         "description": "One collector runtime status. Owner: query collectorRuntimeStatusToMap over collector.RuntimeStatuses.",
@@ -104,6 +104,8 @@ const Operations = `
                         }
                       }
                     },
+                    "collectors_total": {"type": "integer", "description": "Total collector runtime statuses before applying limit. Scoped callers omit this section; see withheld_sections. Owner: query.StatusHandler operations board."},
+                    "collectors_truncated": {"type": "boolean", "description": "True when collectors was capped to limit. Scoped callers omit this section; see withheld_sections. Owner: query.StatusHandler operations board."},
                     "stage_summaries": {
                       "type": "array",
                       "description": "Per-stage queue depth. Scoped callers omit this section; see withheld_sections.",
@@ -144,8 +146,8 @@ const Operations = `
                       }
                     },
                     "truncated": {"type": "boolean", "description": "True when more in-flight rows exist past the limit. Owner: query.StatusHandler operations board."},
-                    "limit": {"type": "integer", "description": "Maximum live_activity rows returned (default 100, max 500). Owner: query.StatusHandler operations board."},
-                    "offset": {"type": "integer", "description": "Applied zero-based live_activity offset. Owner: query.StatusHandler operations board."},
+                    "limit": {"type": "integer", "description": "Maximum live_activity rows and collectors entries returned (default 100, max 500). Owner: query.StatusHandler operations board."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset for live_activity only (does not offset collectors). Owner: query.StatusHandler operations board."},
                     "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise. Owner: query.StatusHandler operations board."},
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.StatusHandler operations board via pagination.OffsetLowerBound."}
                   }

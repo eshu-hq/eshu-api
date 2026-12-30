@@ -257,7 +257,26 @@ func (h *Handler) summarizeComputePosture(w http.ResponseWriter, r *http.Request
 	if pq.GroupBy == "" {
 		pageMeta = pagination.OffsetExact(0, pq.Limit, pq.Offset, 0, false, "")
 	} else {
-		pageMeta = pagination.OffsetLowerBound(len(groups), pq.Limit, pq.Offset, truncated, "")
+		exactTotal, hasExactTotal := 0, false
+		if !truncated && (pq.Offset == 0 || len(groups) > 0) {
+			exactTotal = pq.Offset + len(groups)
+			hasExactTotal = true
+		} else if counter, ok := h.Posture.(postureRollupCounter); ok {
+			countFilter := filter
+			countFilter.Limit = 0
+			countFilter.Offset = 0
+			if totalGroups, cerr := counter.CountRollupGroups(r.Context(), countFilter, pq.GroupBy); cerr == nil {
+				exactTotal = totalGroups
+				hasExactTotal = true
+			} else if h.Logger != nil {
+				h.Logger.WarnContext(r.Context(), "compute posture rollup group count failed; degrading pagination to lower_bound", "error", cerr)
+			}
+		}
+		if hasExactTotal {
+			pageMeta = pagination.OffsetExact(len(groups), pq.Limit, pq.Offset, exactTotal, truncated, "")
+		} else {
+			pageMeta = pagination.OffsetLowerBound(len(groups), pq.Limit, pq.Offset, truncated, "")
+		}
 		if nextOff == nil {
 			pageMeta.NextArgs = nil
 		}

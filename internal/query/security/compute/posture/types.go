@@ -25,8 +25,10 @@ const (
 	MaxOffset = 100000
 	// MaxResponseBytes enforces the canonical 256 KiB response byte ceiling.
 	MaxResponseBytes = 256 * 1024
-	// MaxSummaryResponseBytes enforces the canonical 4 KiB summary byte ceiling.
-	MaxSummaryResponseBytes = 4096
+	// MaxSummaryResponseBytes enforces a bounded 64 KiB summary byte ceiling
+	// so requested pages like limit=20 return complete groups while staying
+	// well within the 256 KiB MCP envelope budget.
+	MaxSummaryResponseBytes = 64 * 1024
 	// SuggestedRollupTool names the paired MCP rollup tool on list pagination metadata.
 	SuggestedRollupTool = "count_compute_posture"
 
@@ -53,8 +55,15 @@ type ECRRuntimeReferenceReader interface {
 	ListECRRuntimeReferences(ctx context.Context, scopeIDs []string, imageDigests []string) (map[string][]exposure.ECRRuntimeReference, error)
 }
 
+// postureRollupCounter is an optional extension implemented by
+// *cloudposture.PostureStore to provide exact total rollup group counts.
+type postureRollupCounter interface {
+	CountRollupGroups(ctx context.Context, filter cloudposture.PostureFilter, groupBy string) (int, error)
+}
+
 var (
 	_ PostureStore         = (*cloudposture.PostureStore)(nil)
+	_ postureRollupCounter = (*cloudposture.PostureStore)(nil)
 	_ AccountMetadataStore = (*cloudposture.AccountMetadataStore)(nil)
 )
 

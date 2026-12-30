@@ -28,8 +28,8 @@ const Divergence = `
                 "properties": {
                   "repo_id": {"type": "string", "description": "Canonical repository identifier; required and resolved against the caller's grant"},
                   "kind": {"type": "string", "enum": ["", "exact", "renamed", "drifted", "wrapper_bypass", "convention_outlier", "parallel_implementation.exact", "parallel_implementation.renamed", "parallel_implementation.drifted", "parallel_implementation.wrapper_bypass", "parallel_implementation.convention_outlier"], "default": "", "description": "Family; blank reads all five. wrapper_bypass nominates from wrapper-family exact groups and qualifies one target at a time over one-hop graph rows; its fingerprint carries the target entity id. convention_outlier sweeps same-role cohorts (interface implementers, router handlers, package siblings) over cohort-bounded graph rows; its fingerprint carries the cohort address plus the majority callee. The qualified parallel_implementation.* spellings select the same families."},
-                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 100, "description": "Caps nominating groups per kind, not emitted findings: one wrapper family can qualify several targets, so a page may carry more findings than this limit"},
-                  "offset": {"type": "integer", "default": 0, "maximum": 10000},
+                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 100, "description": "Maximum surviving post-suppression findings returned on this page (default 25, max 100); limit and offset slice after suppression and assembly within bounded stat and wrapper-family hydration caps"},
+                  "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000, "description": "Zero-based offset in surviving post-suppression finding order (max 10000)"},
                   "include_tests": {"type": "boolean", "default": false, "description": "Opt test-file copies back into the member set (exact, renamed, and convention_outlier families; test files suppress by default). Drifted pairs touching test files are dropped at write, so include_tests has no effect on drifted findings"}
                 }
               }
@@ -48,8 +48,8 @@ const Divergence = `
                   "properties": {
                     "repo_id": {"type": "string", "description": "Repository selector echoed by handleDivergenceFindings."},
                     "kind": {"type": "string", "description": "Requested divergence family echoed by handleDivergenceFindings; empty reads all five."},
-                    "limit": {"type": "integer", "description": "Nominating-group cap echoed by handleDivergenceFindings."},
-                    "offset": {"type": "integer", "description": "Page offset echoed by handleDivergenceFindings."},
+                    "limit": {"type": "integer", "description": "Normalized post-suppression page size cap echoed by handleDivergenceFindings."},
+                    "offset": {"type": "integer", "description": "Zero-based surviving-finding page offset echoed by handleDivergenceFindings."},
                     "findings": {"type": "array", "description": "Assembled findings in final score order, per handleDivergenceFindings.", "items": {
                       "type": "object",
                       "description": "One divergence finding (codedivergence.ResultMap): member rows with token reasons, plus the outlier block on convention_outlier findings.",
@@ -106,8 +106,8 @@ const Divergence = `
                       "required": ["finding_id", "kind", "fingerprint", "score", "members", "reasons"]
                     }},
                     "count": {"type": "integer", "description": "Findings on this page counted by handleDivergenceFindings."},
-                    "truncated": {"type": "boolean", "description": "True when more findings exist past this page, per handleDivergenceFindings."},
-                    "next_offset": {"type": "integer", "description": "Cursor advance past the pre-suppression stat window, per nextDivergenceOffset."},
+                    "truncated": {"type": "boolean", "description": "True when more reachable findings exist past this page or when stat/wrapper-family hydration caps were hit, per handleDivergenceFindings."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset in surviving-finding order when pagination.has_more is true and offset+count <= 10000; null when no more reachable findings exist or past offset 10000, per nextDivergenceOffset."},
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata emitted by handleDivergenceFindings."},
                     "suppressions": {"type": "object", "description": "Suppression counts by rule, per handleDivergenceFindings; keys are suppression rule names.", "additionalProperties": {"type": "integer"}},
                     "source_backend": {"type": "string", "description": "Backend that served the findings (content store, plus graph for wrapper/outlier tracks), per handleDivergenceFindings."}
