@@ -96,6 +96,9 @@ func (s MultiCloudRuntimeDriftFindingStore) ListActiveFindingsAcrossProviders(
 	if filter.ScopeID == "" && filter.AccountID == "" {
 		return nil, fmt.Errorf("cloud runtime drift aggregate filter requires scope_id or account_id")
 	}
+	if filter.AccountID != "" && !ValidAWSCloudRuntimeDriftAccountID(filter.AccountID) {
+		return nil, fmt.Errorf("cloud runtime drift aggregate filter account_id must be a 12-digit AWS account ID")
+	}
 	query, args := buildCloudRuntimeDriftAggregateQuery(false, filter)
 	rows, err := s.database.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -130,6 +133,9 @@ func (s MultiCloudRuntimeDriftFindingStore) CountActiveFindingsAcrossProviders(
 	filter = normalizeCloudRuntimeDriftAggregateFilter(filter)
 	if filter.ScopeID == "" && filter.AccountID == "" {
 		return 0, fmt.Errorf("cloud runtime drift aggregate filter requires scope_id or account_id")
+	}
+	if filter.AccountID != "" && !ValidAWSCloudRuntimeDriftAccountID(filter.AccountID) {
+		return 0, fmt.Errorf("cloud runtime drift aggregate filter account_id must be a 12-digit AWS account ID")
 	}
 	query, args := buildCloudRuntimeDriftAggregateQuery(true, filter)
 	rows, err := s.database.QueryContext(ctx, query, args...)

@@ -187,3 +187,63 @@ func TestResourceInvestigationReverseProvenanceErrorPropagates(t *testing.T) {
 		t.Fatalf("status = %d, want %d when reverse provenance fails (body=%s)", got, want, w.Body.String())
 	}
 }
+
+// TestResourceInvestigationIgnoresConsumingWorkloadReversePaths proves a
+// consuming_workload reverse row (USES -> INSTANCE_OF -> DEFINES) is never
+// merged into provisioning_paths or misclassified as build_repo (review P1).
+func TestResourceInvestigationIgnoresConsumingWorkloadReversePaths(t *testing.T) {
+	t.Parallel()
+
+	consumerRow := map[string]any{
+		"role": "consuming_workload", "resolution_path": "uses_workload_defines",
+		"repo_id": "repo-consumer-app", "repo_name": "consumer-app",
+		"cloud_uid": rdsProvenanceTestARN, "state_uid": "",
+		"state_address": "", "tf_resource_name": "",
+		"tf_file_path": "", "backend_uid": "",
+		"image_uid": "", "image_digest": "", "image_ref": "",
+		"instance_id": "wi:consumer-prod", "instance_name": "consumer-prod", "instance_env": "prod",
+		"instance_repo_id": "repo-consumer-app", "workload_id": "w:consumer", "workload_name": "consumer",
+		"rel_type": "USES", "rel_reason": "runtime",
+	}
+	reader := &graph.FakeGraphReader{
+		RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "target_cloud_uid") {
+				return []map[string]any{consumerRow}, nil
+			}
+			if strings.Contains(cypher, "(n:CloudResource)") {
+				return []map[string]any{{
+					"id": rdsProvenanceTestARN, "uid": rdsProvenanceTestARN,
+					"name": "orders", "labels": []any{"CloudResource"},
+					"resource_type": "aws_db_instance", "provider": "aws",
+					"environment": "prod", "arn": rdsProvenanceTestARN,
+				}}, nil
+			}
+			return nil, nil
+		},
+	}
+	handler := &Handler{Neo4j: reader, Profile: querycontract.ProfileLocalAuthoritative}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v0/impact/resource-investigation",
+		bytes.NewBufferString(`{"resource_id":"`+rdsProvenanceTestARN+`","max_depth":3}`),
+	)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	if got, want := w.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d body=%s", got, want, w.Body.String())
+	}
+	data := testutil.DecodeImpactEnvelopeData(t, w)
+	if paths, _ := data["provisioning_paths"].([]any); len(paths) != 0 {
+		t.Fatalf("provisioning_paths = %#v, want empty when only consuming_workload exists", paths)
+	}
+	if buildRepo, ok := data["build_repo"].(map[string]any); ok {
+		if got := querycontract.StringVal(buildRepo, "status"); got == "exact" {
+			t.Fatalf("build_repo = %#v, must not fabricate exact build_repo from consuming_workload", buildRepo)
+		}
+	}
+}

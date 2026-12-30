@@ -42,7 +42,7 @@ func (h *Handler) appendCloudReversePaths(
 	if selected == nil || resourceInvestigationAnchorLabel(selected) != "CloudResource" {
 		return outgoing, truncated, nil
 	}
-	if len(incoming)+len(outgoing) > 0 {
+	if hasProvisioningProvenancePath(incoming) || hasProvisioningProvenancePath(outgoing) {
 		return outgoing, truncated, nil
 	}
 	uid := strings.TrimSpace(selected.UID)
@@ -60,10 +60,49 @@ func (h *Handler) appendCloudReversePaths(
 	return merged, truncated || prov.Truncated, nil
 }
 
-// reverseDerivedOutgoingPaths merges reverse derived paths into the section
-// outgoing set, deduplicated by repository, so the paged response and the
-// BuildProvenanceFromInvestigation synthesis downstream both see them as
-// ordinary outgoing repository paths.
+func hasProvisioningProvenancePath(paths []map[string]any) bool {
+	for _, path := range paths {
+		if isProvisioningProvenancePath(path) {
+			return true
+		}
+	}
+	return false
+}
+
+// isProvisioningProvenancePath reports whether a path carries at least one
+// provisioning hop (APPLIED_AS, MATCHES_STATE, TRACKS_STATE, OWNING_REPO).
+// Non-provisioning reverse paths (such as consuming_workload USES ->
+// INSTANCE_OF -> DEFINES) must never be merged into provisioning_paths, or
+// BuildProvenanceFromInvestigation would misclassify them as build_repo.
+func isProvisioningProvenancePath(path map[string]any) bool {
+	if hops, ok := path["hops"].([]map[string]any); ok {
+		for _, hop := range hops {
+			switch querycontract.StringVal(hop, "type") {
+			case "APPLIED_AS", "MATCHES_STATE", "TRACKS_STATE", "OWNING_REPO":
+				return true
+			}
+		}
+		return false
+	}
+	rawHops, ok := path["hops"].([]any)
+	if !ok {
+		return false
+	}
+	for _, item := range rawHops {
+		hop, _ := item.(map[string]any)
+		switch querycontract.StringVal(hop, "type") {
+		case "APPLIED_AS", "MATCHES_STATE", "TRACKS_STATE", "OWNING_REPO":
+			return true
+		}
+	}
+	return false
+}
+
+// reverseDerivedOutgoingPaths merges provisioning reverse derived paths into
+// the section outgoing set, deduplicated by repository, so the paged response
+// and the BuildProvenanceFromInvestigation synthesis downstream both see them
+// as ordinary outgoing provisioning paths without misclassifying consuming
+// workload or build paths.
 func reverseDerivedOutgoingPaths(
 	outgoing []map[string]any,
 	derived []map[string]any,
@@ -77,6 +116,9 @@ func reverseDerivedOutgoingPaths(
 		}
 	}
 	for _, path := range derived {
+		if !isProvisioningProvenancePath(path) {
+			continue
+		}
 		repoID := querycontract.StringVal(path, "repo_id")
 		if repoID == "" {
 			continue
