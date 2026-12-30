@@ -292,8 +292,11 @@ func TestCodeHandlerDivergenceFindingsCapsWrapperFamilyFanOut(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if got := wrapperFamilyQueries.Load(); got != int64(divergenceFindingsMaxWrapperFamilies) {
-		t.Fatalf("wrapper family graph fan-out = %d, want cap %d", got, divergenceFindingsMaxWrapperFamilies)
+	// Small page (limit=10, offset=0) stays within the page-aware wrapper budget (32),
+	// never firing all 200 wrapper family graph sequences for a 10-item page.
+	wantSmallCap := int64(divergenceWrapperFamilyBudget(11))
+	if got := wrapperFamilyQueries.Load(); got != wantSmallCap {
+		t.Fatalf("small-page wrapper family graph fan-out = %d, want page cap %d", got, wantSmallCap)
 	}
 	if len(env.Data.Findings) != 10 {
 		t.Fatalf("findings = %d, want 10", len(env.Data.Findings))
@@ -306,6 +309,23 @@ func TestCodeHandlerDivergenceFindingsCapsWrapperFamilyFanOut(t *testing.T) {
 	}
 	if env.Data.NextOffset == nil || *env.Data.NextOffset != 10 {
 		t.Fatalf("next_offset = %v, want 10", env.Data.NextOffset)
+	}
+
+	// Deep page (limit=100, offset=50) still obeys the hard ceiling (200).
+	wrapperFamilyQueries.Store(0)
+	deepReq := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v0/code/divergence/findings",
+		bytes.NewBufferString(`{"repo_id":"repo-x","kind":"","limit":100,"offset":50}`),
+	)
+	deepReq.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	deepRec := httptest.NewRecorder()
+	mux.ServeHTTP(deepRec, deepReq)
+	if deepRec.Code != http.StatusOK {
+		t.Fatalf("deep status = %d, want 200; body=%s", deepRec.Code, deepRec.Body.String())
+	}
+	if got := wrapperFamilyQueries.Load(); got != int64(divergenceFindingsMaxWrapperFamilies) {
+		t.Fatalf("deep-page wrapper family graph fan-out = %d, want hard cap %d", got, divergenceFindingsMaxWrapperFamilies)
 	}
 }
 

@@ -21,8 +21,9 @@ import (
 const AWSCloudRuntimeDriftFindingFactKind = "reducer_aws_cloud_runtime_drift_finding"
 
 const (
-	awsCloudRuntimeDriftFindingDefaultLimit = 100
-	awsCloudRuntimeDriftFindingMaxLimit     = 500
+	awsCloudRuntimeDriftFindingDefaultLimit     = 100
+	awsCloudRuntimeDriftFindingMaxLimit         = 500
+	awsCloudRuntimeDriftFindingMaxSnapshotLimit = 10001
 )
 
 // AWSCloudRuntimeDriftFindingFilter bounds active AWS drift finding reads. The
@@ -117,13 +118,41 @@ func (s AWSCloudRuntimeDriftFindingStore) ListActiveFindings(
 	ctx context.Context,
 	filter AWSCloudRuntimeDriftFindingFilter,
 ) ([]AWSCloudRuntimeDriftFindingRow, error) {
+	return s.listActiveFindings(ctx, normalizeAWSCloudRuntimeDriftFindingFilter(filter))
+}
+
+// ListActiveFindingsUpTo returns up to maxRows active AWS runtime drift
+// findings from offset 0 in a single MVCC statement snapshot, bounded by
+// awsCloudRuntimeDriftFindingMaxSnapshotLimit. Callers such as replatforming
+// rollups pass scanCap+1 so truncation is detected atomically in one query
+// without multi-page OFFSET scan amplification.
+func (s AWSCloudRuntimeDriftFindingStore) ListActiveFindingsUpTo(
+	ctx context.Context,
+	filter AWSCloudRuntimeDriftFindingFilter,
+	maxRows int,
+) ([]AWSCloudRuntimeDriftFindingRow, error) {
+	filter = normalizeAWSCloudRuntimeDriftFindingFilter(filter)
+	if maxRows <= 0 {
+		maxRows = awsCloudRuntimeDriftFindingDefaultLimit
+	}
+	if maxRows > awsCloudRuntimeDriftFindingMaxSnapshotLimit {
+		maxRows = awsCloudRuntimeDriftFindingMaxSnapshotLimit
+	}
+	filter.Limit = maxRows
+	filter.Offset = 0
+	return s.listActiveFindings(ctx, filter)
+}
+
+func (s AWSCloudRuntimeDriftFindingStore) listActiveFindings(
+	ctx context.Context,
+	filter AWSCloudRuntimeDriftFindingFilter,
+) ([]AWSCloudRuntimeDriftFindingRow, error) {
 	if s.database == nil {
 		return nil, fmt.Errorf("aws cloud runtime drift finding store database is required")
 	}
 	if filter.Scoped && len(filter.AllowedScopeIDs) == 0 {
 		return nil, nil
 	}
-	filter = normalizeAWSCloudRuntimeDriftFindingFilter(filter)
 	if err := validateAWSCloudRuntimeDriftFindingFilter(filter); err != nil {
 		return nil, err
 	}

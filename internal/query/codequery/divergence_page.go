@@ -27,6 +27,37 @@ type wrapperQualificationBudget struct {
 	capped    bool
 }
 
+type wrapperNomination struct {
+	fingerprint string
+	score       int
+	survivors   []codedivergence.Member
+}
+
+// divergenceWrapperFamilyBudget bounds per-request wrapper-family graph
+// qualification proportional to the requested page while respecting the hard
+// divergenceFindingsMaxWrapperFamilies ceiling.
+func divergenceWrapperFamilyBudget(targetCount int) int {
+	return min(divergenceFindingsMaxWrapperFamilies, max(targetCount*2, 32))
+}
+
+// divergenceSatisfiedStatCap bounds how many ranked stat groups a request
+// hydrates after assembling targetCount survivors when wrapper qualification
+// is active, so small pages never scan up to divergenceFindingsMaxStatGroups.
+func divergenceSatisfiedStatCap(targetCount int) int {
+	return min(divergenceFindingsMaxStatGroups, max(targetCount*4, 64))
+}
+
+// nextStatCannotBeatThreshold reports whether the next ranked non-wrapper stat
+// (and every subsequent stat in score-desc, id-asc order) cannot outrank
+// threshold even with zero suppression.
+func nextStatCannotBeatThreshold(repoID string, next codedivergence.GroupStat, threshold codedivergence.Finding) bool {
+	nextScore := codedivergence.StatScore(next)
+	if nextScore != threshold.Score {
+		return nextScore < threshold.Score
+	}
+	return codedivergence.StatID(repoID, next.Kind, next.Fingerprint) > threshold.ID
+}
+
 // collectDivergenceFindings hydrates ranked phase-one stats in bounded batches,
 // applies suppression and assembly before paging, and slices [offset:offset+limit]
 // over the surviving findings so pagination never returns short pages while
@@ -61,7 +92,8 @@ func (h *CodeHandler) collectDivergenceFindings(
 		}
 	}
 
-	wrapperBudget := &wrapperQualificationBudget{remaining: divergenceFindingsMaxWrapperFamilies}
+	wrapperBudget := &wrapperQualificationBudget{remaining: divergenceWrapperFamilyBudget(targetCount)}
+	satisfiedStatCap := divergenceSatisfiedStatCap(targetCount)
 	totalStatSurvivors := 0
 	cursor := 0
 	for cursor < statCap {
@@ -90,13 +122,22 @@ func (h *CodeHandler) collectDivergenceFindings(
 		}
 
 		// StatScore(stat) = members * tokens is an upper bound on the
-		// post-suppression score of any finding assembled from that stat.
-		// Once the (offset+limit+1)-th surviving finding strictly outscores
-		// the next unhydrated stat (and no further wrapper graph expansion
-		// can run), no later stat can enter the requested page.
-		wrapperCanExpand := wrapperRequested && !wrapperBudget.capped
-		if !wrapperCanExpand && len(assembled) >= targetCount && cursor < statCap {
-			if codedivergence.StatScore(ranked[cursor]) < assembled[targetCount-1].Score {
+		// post-suppression score of any non-wrapper finding assembled from
+		// that stat, whereas wrapper-bypass findings score on the target's
+		// direct callers (unbounded by the thin wrapper stat). Once
+		// targetCount survivors are assembled and satisfiedStatCap groups have
+		// been inspected, stop qualifying additional wrapper families and break
+		// as soon as no later non-wrapper stat can outrank assembled[targetCount-1].
+		if cursor < statCap && len(assembled) >= targetCount {
+			if wrapperOnly && cursor >= satisfiedStatCap {
+				break
+			}
+			if wrapperRequested && !wrapperBudget.capped && cursor >= satisfiedStatCap {
+				wrapperBudget.remaining = 0
+				wrapperBudget.capped = true
+			}
+			wrapperCanExpand := wrapperRequested && !wrapperBudget.capped
+			if !wrapperCanExpand && nextStatCannotBeatThreshold(req.RepoID, ranked[cursor], assembled[targetCount-1]) {
 				break
 			}
 		}
@@ -214,7 +255,7 @@ func (h *CodeHandler) hydrateDivergenceBatch(
 
 	assembled := make([]codedivergence.Finding, 0, len(window))
 	byKindGroups := map[codedivergence.Kind][]codedivergence.Group{}
-	wrapperNominations := map[string][]codedivergence.Member{}
+	wrapperNominations := map[string]wrapperNomination{}
 	for _, stat := range window {
 		if stat.Kind == codedivergence.KindDrifted {
 			continue
@@ -228,7 +269,14 @@ func (h *CodeHandler) hydrateDivergenceBatch(
 					wrapperBudget.capped = true
 					continue
 				}
-				wrapperNominations[stat.Fingerprint] = survivors
+				score := codedivergence.StatScore(stat)
+				if prev, exists := wrapperNominations[stat.Fingerprint]; !exists || score > prev.score {
+					wrapperNominations[stat.Fingerprint] = wrapperNomination{
+						fingerprint: stat.Fingerprint,
+						score:       score,
+						survivors:   survivors,
+					}
+				}
 				continue
 			}
 			if stat.Kind == codedivergence.KindWrapperBypass {
@@ -248,12 +296,17 @@ func (h *CodeHandler) hydrateDivergenceBatch(
 	}
 
 	if len(wrapperNominations) > 0 {
-		nominated := make([]string, 0, len(wrapperNominations))
-		for fingerprint := range wrapperNominations {
-			nominated = append(nominated, fingerprint)
+		nominated := make([]wrapperNomination, 0, len(wrapperNominations))
+		for _, nom := range wrapperNominations {
+			nominated = append(nominated, nom)
 		}
-		sort.Strings(nominated)
-		for _, fingerprint := range nominated {
+		sort.Slice(nominated, func(i, j int) bool {
+			if nominated[i].score != nominated[j].score {
+				return nominated[i].score > nominated[j].score
+			}
+			return nominated[i].fingerprint < nominated[j].fingerprint
+		})
+		for _, nom := range nominated {
 			if wrapperBudget != nil {
 				if wrapperBudget.remaining <= 0 {
 					wrapperBudget.capped = true
@@ -261,10 +314,10 @@ func (h *CodeHandler) hydrateDivergenceBatch(
 				}
 				wrapperBudget.remaining--
 			}
-			track, counts, err := h.assembleWrapperTrack(ctx, req.RepoID, wrapperNominations[fingerprint], req.IncludeTests)
+			track, counts, err := h.assembleWrapperTrack(ctx, req.RepoID, nom.survivors, req.IncludeTests)
 			if err != nil {
 				if wrapperGraphUnavailable(err) {
-					mergeCounts(map[string]int{codedivergence.RuleWrapperGraphUnavailable: len(wrapperNominations[fingerprint])})
+					mergeCounts(map[string]int{codedivergence.RuleWrapperGraphUnavailable: len(nom.survivors)})
 					continue
 				}
 				return nil, err
