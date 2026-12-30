@@ -38,6 +38,9 @@ type FileContent struct {
 	// the lexical content-index order was served, so the lexical truth basis
 	// stays authoritative.
 	SearchBackend string `json:"search_backend,omitempty"`
+	// IndexedAt records when content_files last indexed this row (#941).
+	// Excluded from row JSON; handlers use it to stamp truth.freshness.
+	IndexedAt time.Time `json:"-"`
 }
 
 // PagePositionKey is the wire key a re-ranked page row carries for its
@@ -135,6 +138,9 @@ type EntityContent struct {
 	// offset order, which keeps next_offset a position the offset parameter
 	// can resume from (#7725).
 	PagePosition *int `json:"page_position,omitempty"`
+	// IndexedAt records when content_entities last indexed this row (#941).
+	// Excluded from row JSON; handlers use it to stamp truth.freshness.
+	IndexedAt time.Time `json:"-"`
 }
 
 // EntityContentSearchRow shapes one entity content row into the wire map the

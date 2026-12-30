@@ -404,22 +404,27 @@ func (bootComparePGConn) Begin() (driver.Tx, error)                { return nil,
 func (bootComparePGConn) CheckNamedValue(*driver.NamedValue) error { return nil }
 
 func (bootComparePGConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
-	content := ""
 	if strings.Contains(query, "AND relative_path = $2") {
-		content = "environment: staging\nhost: orders.staging.example.com\n"
+		content := "environment: staging\nhost: orders.staging.example.com\n"
+		return &bootComparePGRows{
+			cols: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"},
+			row:  []driver.Value{"repo-1", "deploy/orders/staging.yaml", "sha-1", content, "hash-1", int64(2), "yaml", "config", nil},
+		}, nil
 	}
-	return &bootComparePGRows{row: []driver.Value{
-		"repo-1", "deploy/orders/staging.yaml", "sha-1", content, "hash-1", int64(2), "yaml", "config",
-	}}, nil
+	return &bootComparePGRows{
+		cols: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"},
+		row:  []driver.Value{"repo-1", "deploy/orders/staging.yaml", "sha-1", "", "hash-1", int64(2), "yaml", "config"},
+	}, nil
 }
 
 type bootComparePGRows struct {
+	cols []string
 	row  []driver.Value
 	done bool
 }
 
-func (*bootComparePGRows) Columns() []string {
-	return []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"}
+func (r *bootComparePGRows) Columns() []string {
+	return r.cols
 }
 func (*bootComparePGRows) Close() error { return nil }
 func (r *bootComparePGRows) Next(dest []driver.Value) error {

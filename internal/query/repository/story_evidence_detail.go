@@ -57,7 +57,7 @@ func (h *Handler) writeRepositoryStoryResponse(
 		querycontract.TruthBasisHybrid,
 		"resolved from bounded repository story, content coverage, and platform evidence",
 	)
-	applyCoverageFreshnessObservedAt(truth, coverage)
+	h.applyCoverageFreshness(truth, coverage)
 	truth.Omissions = append(truth.Omissions, omissions...)
 	evidence.AttachEvidenceBoundaries(response, "get_repo_story")
 

@@ -361,9 +361,9 @@ func TestContentReaderGetFileLinesRangeBoundaries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			sqlDB := openContentReaderTestDB(t, []contentReaderQueryResult{{
-				columns: getFileContentsColumns,
+				columns: append(append([]string(nil), getFileContentsColumns...), "indexed_at"),
 				rows: [][]driver.Value{
-					{"repository:r_1", "src/app.go", "abc123", body, "h-1", int64(5), "go", ""},
+					{"repository:r_1", "src/app.go", "abc123", body, "h-1", int64(5), "go", "", nil},
 				},
 			}})
 
@@ -386,9 +386,9 @@ func TestNewCoreServeMuxFileLinesInvertedRangeReturnsEmpty(t *testing.T) {
 	t.Parallel()
 
 	sqlDB := openContentReaderTestDB(t, []contentReaderQueryResult{{
-		columns: getFileContentsColumns,
+		columns: append(append([]string(nil), getFileContentsColumns...), "indexed_at"),
 		rows: [][]driver.Value{
-			{"repository:r_1", "src/app.go", "abc123", "l1\nl2\nl3\nl4\nl5", "h-1", int64(5), "go", ""},
+			{"repository:r_1", "src/app.go", "abc123", "l1\nl2\nl3\nl4\nl5", "h-1", int64(5), "go", "", nil},
 		},
 	}})
 	mux, err := NewCoreServeMux(CoreServeDeps{

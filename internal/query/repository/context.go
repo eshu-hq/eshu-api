@@ -370,5 +370,5 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 
 	result["partial_reasons"] = partialReasons
 
-	h.writeRepositoryContextResponse(w, r, repoID, result, evidenceDetail)
+	h.writeRepositoryContextResponse(w, r, repoID, result, evidenceDetail, contentCoverage)
 }

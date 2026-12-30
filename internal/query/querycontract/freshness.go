@@ -158,6 +158,75 @@ func WithFreshnessCause(truth *TruthEnvelope, cause FreshnessCause) {
 	}
 }
 
+// DefaultSnapshotStaleAfter is the maximum age of an observed read-model
+// snapshot before truth.freshness transitions from fresh to stale (#941).
+// Snapshots older than 24 hours (for example, an unselected or stalled
+// repository last indexed months ago) must not be presented as fresh.
+const DefaultSnapshotStaleAfter = 24 * time.Hour
+
+// ApplyObservedAtFreshness enforces the shared snapshot freshness policy (#941):
+// it stamps truth.Freshness.ObservedAt (RFC3339 UTC) whenever observedAt is
+// non-zero, and transitions state from fresh to stale when staleAfter > 0 and
+// now.Sub(observedAt) > staleAfter. When staleCause is a valid closed
+// FreshnessCause and the resulting state is non-fresh, it attaches that cause
+// and its bounded next check via WithFreshnessCause; it never invents a cause
+// when staleCause is empty.
+func ApplyObservedAtFreshness(
+	truth *TruthEnvelope,
+	observedAt time.Time,
+	now time.Time,
+	staleAfter time.Duration,
+	staleCause FreshnessCause,
+) {
+	if truth == nil || observedAt.IsZero() {
+		return
+	}
+	truth.Freshness.ObservedAt = observedAt.UTC().Format(time.RFC3339)
+	if staleAfter > 0 && !now.IsZero() && now.Sub(observedAt) > staleAfter && truth.Freshness.State == FreshnessFresh {
+		truth.Freshness.State = FreshnessStale
+		if staleCause != "" {
+			WithFreshnessCause(truth, staleCause)
+		}
+	}
+}
+
+// ApplyRepositoryFreshnessVerdict maps a proven repository freshness verdict
+// (from status.ComputeRepositoryFreshnessVerdict) onto truth.Freshness (#941),
+// using only closed FreshnessCause values when evidence proves lag, an active
+// build, unselected status, or retirement:
+//   - "building": state=building, cause=pending_repo_generation
+//   - "behind", "unobserved", "not_selected": state=stale, cause=missing_collector_completion
+//   - "retiring", "retired": state=stale, cause=retention_expired
+//   - "current": stays fresh within staleAfter; transitions to stale past staleAfter
+//   - "unknown" / empty: stamps observedAt if non-zero without inventing a cause
+func ApplyRepositoryFreshnessVerdict(
+	truth *TruthEnvelope,
+	verdict string,
+	observedAt time.Time,
+	now time.Time,
+	staleAfter time.Duration,
+) {
+	if truth == nil {
+		return
+	}
+	if !observedAt.IsZero() {
+		truth.Freshness.ObservedAt = observedAt.UTC().Format(time.RFC3339)
+	}
+	switch verdict {
+	case "building":
+		truth.Freshness.State = FreshnessBuilding
+		WithFreshnessCause(truth, FreshnessCausePendingRepoGeneration)
+	case "behind", "unobserved", "not_selected":
+		truth.Freshness.State = FreshnessStale
+		WithFreshnessCause(truth, FreshnessCauseMissingCollectorCompletion)
+	case "retiring", "retired":
+		truth.Freshness.State = FreshnessStale
+		WithFreshnessCause(truth, FreshnessCauseRetentionExpired)
+	case "current":
+		ApplyObservedAtFreshness(truth, observedAt, now, staleAfter, FreshnessCauseMissingCollectorCompletion)
+	}
+}
+
 // NullableRFC3339 formats value for status payloads, returning nil for the
 // zero time so absent timestamps read as missing rather than as the epoch.
 // It lives here (not in a handler family) so the repository freshness read

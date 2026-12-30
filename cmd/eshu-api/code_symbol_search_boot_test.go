@@ -101,7 +101,7 @@ func (c symbolSearchBootConn) QueryContext(_ context.Context, query string, _ []
 type symbolSearchBootRows struct{ done bool }
 
 func (r *symbolSearchBootRows) Columns() []string {
-	return []string{"entity_id", "repo_id", "relative_path", "entity_type", "entity_name", "start_line", "end_line", "language", "source_cache", "metadata"}
+	return []string{"entity_id", "repo_id", "relative_path", "entity_type", "entity_name", "start_line", "end_line", "language", "source_cache", "metadata", "indexed_at"}
 }
 func (r *symbolSearchBootRows) Close() error { return nil }
 func (r *symbolSearchBootRows) Next(dest []driver.Value) error {
@@ -109,7 +109,7 @@ func (r *symbolSearchBootRows) Next(dest []driver.Value) error {
 		return io.EOF
 	}
 	r.done = true
-	copy(dest, []driver.Value{"entity-render", "repository:r1", "ui/render.go", "function", "renderApp", int64(1), int64(5), "go", "func renderApp() { render the app }", nil})
+	copy(dest, []driver.Value{"entity-render", "repository:r1", "ui/render.go", "function", "renderApp", int64(1), int64(5), "go", "func renderApp() { render the app }", nil, nil})
 	return nil
 }
 

@@ -46,6 +46,8 @@ type CodeHandler struct {
 	// is refused with a 503 rather than silently returning empty
 	// relationship lists (#6060).
 	ContentRelationships querycontract.ContentRelationshipBuilder
+	Now                  func() time.Time
+	SnapshotStaleAfter   time.Duration
 }
 
 // Mount registers all /api/v0/code/* routes on the given mux.
