@@ -58,7 +58,7 @@ var specScopeAbsent = map[string]string{
 	"GET /health":       "mux-health probe with a dest-owned shape, never an OpenAPI path (contracts/leafb-native-now.md)",
 	"GET /healthz":      "standard spelling of the mux-health probe, an exact alias of GET /health, never an OpenAPI path (issue #943)",
 	"GET /readyz":       "liveness probe, public and unchanged (docs/skeleton.md)",
-	"GET /metrics":      "Prometheus exposition, public like the probes (docs/telemetry.md)",
+	"GET /metrics":      "Prometheus exposition, public like the probes (docs/reference/telemetry.md)",
 	"GET /api/v0/docs":  "compiled doc-UI shell, never an OpenAPI path (contracts/leafb-native-now.md)",
 	"GET /api/v0/redoc": "compiled doc-UI shell, never an OpenAPI path (contracts/leafb-native-now.md)",
 }

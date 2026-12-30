@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/packageidentity"
 	"github.com/eshu-hq/eshu-api/internal/query/auth"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+	"github.com/eshu-hq/eshu-sdk/factschema/packageidentity"
 )
 
 // fakeManifestDependencyStore is the hermetic ManifestDependencyStore: rows

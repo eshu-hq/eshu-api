@@ -36,7 +36,7 @@ Request flow through these parts is told in
   non-root base with no shell; published as `ghcr.io/eshu-hq/eshu-api`
   with SLSA provenance and an SPDX SBOM — see [Release](../release.md).
 - Observability: Prometheus text on `GET /metrics` plus one structured
-  JSON log line per dispatch — see [Telemetry](../telemetry.md).
+  JSON log line per dispatch — see [Telemetry](../reference/telemetry.md).
 
 Zero-relay standalone serving builds on P5 unified auth (`ESHU_API_UNIFIED_AUTH=1`)
 and P8 removal of the core HTTP proxy, superseding the transitional

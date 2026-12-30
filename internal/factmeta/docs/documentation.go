@@ -4,7 +4,7 @@
 package docs
 
 import (
-	"github.com/eshu-hq/eshu-api/internal/factmeta/encode"
+	factidentity "github.com/eshu-hq/eshu-sdk/factschema/identity"
 )
 
 const (
@@ -238,7 +238,7 @@ type ClaimCandidatePayload struct {
 
 // SourceStableID returns a stable ID for a documentation source.
 func SourceStableID(payload SourcePayload) string {
-	return encode.StableID(SourceFactKind, map[string]any{
+	return factidentity.StableID(SourceFactKind, map[string]any{
 		"source_id":     payload.SourceID,
 		"source_system": payload.SourceSystem,
 		"external_id":   payload.ExternalID,
@@ -247,7 +247,7 @@ func SourceStableID(payload SourcePayload) string {
 
 // DocumentStableID returns a stable ID for a documentation document revision.
 func DocumentStableID(payload DocumentPayload) string {
-	return encode.StableID(DocumentFactKind, map[string]any{
+	return factidentity.StableID(DocumentFactKind, map[string]any{
 		"source_id":   payload.SourceID,
 		"document_id": payload.DocumentID,
 		"external_id": payload.ExternalID,
@@ -257,7 +257,7 @@ func DocumentStableID(payload DocumentPayload) string {
 
 // SectionStableID returns a stable ID for a documentation section revision.
 func SectionStableID(payload SectionPayload) string {
-	return encode.StableID(SectionFactKind, map[string]any{
+	return factidentity.StableID(SectionFactKind, map[string]any{
 		"document_id":    payload.DocumentID,
 		"revision_id":    payload.RevisionID,
 		"section_id":     payload.SectionID,
@@ -270,7 +270,7 @@ func SectionStableID(payload SectionPayload) string {
 
 // LinkStableID returns a stable ID for one documentation link.
 func LinkStableID(payload LinkPayload) string {
-	return encode.StableID(LinkFactKind, map[string]any{
+	return factidentity.StableID(LinkFactKind, map[string]any{
 		"document_id": payload.DocumentID,
 		"revision_id": payload.RevisionID,
 		"section_id":  payload.SectionID,
@@ -281,7 +281,7 @@ func LinkStableID(payload LinkPayload) string {
 
 // EntityMentionStableID returns a stable ID for one entity mention.
 func EntityMentionStableID(payload EntityMentionPayload) string {
-	return encode.StableID(EntityMentionFactKind, map[string]any{
+	return factidentity.StableID(EntityMentionFactKind, map[string]any{
 		"document_id":  payload.DocumentID,
 		"revision_id":  payload.RevisionID,
 		"section_id":   payload.SectionID,
@@ -292,7 +292,7 @@ func EntityMentionStableID(payload EntityMentionPayload) string {
 
 // ClaimCandidateStableID returns a stable ID for one documentation claim candidate.
 func ClaimCandidateStableID(payload ClaimCandidatePayload) string {
-	return encode.StableID(ClaimCandidateFactKind, map[string]any{
+	return factidentity.StableID(ClaimCandidateFactKind, map[string]any{
 		"document_id":  payload.DocumentID,
 		"revision_id":  payload.RevisionID,
 		"section_id":   payload.SectionID,
@@ -304,7 +304,7 @@ func ClaimCandidateStableID(payload ClaimCandidatePayload) string {
 
 // FindingStableID returns a stable ID for one documentation finding.
 func FindingStableID(findingID, findingVersion string) string {
-	return encode.StableID(FindingFactKind, map[string]any{
+	return factidentity.StableID(FindingFactKind, map[string]any{
 		"finding_id":      findingID,
 		"finding_version": findingVersion,
 	})
@@ -312,7 +312,7 @@ func FindingStableID(findingID, findingVersion string) string {
 
 // EvidencePacketStableID returns a stable ID for one evidence packet.
 func EvidencePacketStableID(packetID, packetVersion string) string {
-	return encode.StableID(EvidencePacketFactKind, map[string]any{
+	return factidentity.StableID(EvidencePacketFactKind, map[string]any{
 		"packet_id":      packetID,
 		"packet_version": packetVersion,
 	})

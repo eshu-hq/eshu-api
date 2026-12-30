@@ -41,7 +41,7 @@ outbound HTTP relay to a core process.
   canonical `telemetrycontract` JSON logger, and the W3C
   TraceContext + Baggage global propagator. The operator entry point
   is [docs/reference/telemetry.md](docs/reference/telemetry.md); keep
-  it and the `docs/telemetry*.md` pages accurate when signals change.
+  it accurate when signals change.
 - Live proofs are fail-on-skip: a test that reads `ESHU_TEST_PG_DSN`
   or `ESHU_TEST_NEO4J_URI` must sit in a top-level `Test*Live`
   function in a package exactly one live CI job selects

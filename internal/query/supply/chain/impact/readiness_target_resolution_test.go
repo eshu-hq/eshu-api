@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/packageidentity"
+	"github.com/eshu-hq/eshu-sdk/factschema/packageidentity"
 )
 
 func TestIntersectReadinessTargetPackagesUnionsAliasesForSurvivingID(t *testing.T) {

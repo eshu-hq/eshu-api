@@ -33,5 +33,5 @@ unreachable core answers a local `503 backend_unavailable` with no
 - Auditing this repo means auditing routing, the gate, and dispatch —
   not a second data layer. See [Boundaries](../concepts/boundaries.md).
 - The cost is a hop: dispatch latency includes the core call.
-  [Telemetry](../telemetry.md) exists partly to keep that visible, and
+  [Telemetry](../reference/telemetry.md) exists partly to keep that visible, and
   the per-lane latency notes in `docs/` record the evidence.

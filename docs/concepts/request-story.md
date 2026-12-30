@@ -37,7 +37,7 @@ Three kinds of traffic arrive here:
   `GET /metrics`. No token, no store call unless `localReadyCheck` is
   wired under unified auth. `/health` reports `status`, `service`, and
   one version key per contract family. `/metrics` serves Prometheus text;
-  [Telemetry](../telemetry.md) lists every series.
+  [Telemetry](../reference/telemetry.md) lists every series.
 - **Gated API calls under `/api/*`:** need a valid Bearer token (or
   verified scoped token / OIDC bearer / browser session when
   `ESHU_API_UNIFIED_AUTH=1`) and execute on their local compute lane, or

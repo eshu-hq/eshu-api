@@ -14,10 +14,10 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/internal/query/auth"
-	"github.com/eshu-hq/eshu-api/internal/query/fields"
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/querycontract/fields"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )

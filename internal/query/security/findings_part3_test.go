@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/query/fields"
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/querycontract/fields"
 )
 
 func TestListCloudSecurityFindingsPaginationBoundaries(t *testing.T) {

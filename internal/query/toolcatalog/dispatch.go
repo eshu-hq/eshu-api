@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	queryfields "github.com/eshu-hq/eshu-api/internal/query/fields"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+	queryfields "github.com/eshu-hq/eshu-sdk/runtimecontract/querycontract/fields"
 )
 
 // ErrUnknownTool reports a tool name absent from the catalog.

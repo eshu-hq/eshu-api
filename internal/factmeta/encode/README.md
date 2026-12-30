@@ -2,12 +2,11 @@
 
 ## Purpose
 
-`encode` holds the payload-encoding substrate shared by the facts root and
-its nested fact families: `StableID`, the deterministic fact identifier
-function, and the `IntPtr`/`StringPtr`/`BoolPtr`/`StringValue`/
-`StringPtrFromMap`/`IntPtrFromMap`/`JSONShapeMap`
-helpers encoders use to build optional-field payloads and normalize them
-for storage comparison.
+`encode` holds the payload-encoding helpers shared by nested fact families:
+`IntPtr`/`StringPtr`/`BoolPtr`/`StringValue`/`StringPtrFromMap`/
+`IntPtrFromMap`/`JSONShapeMap` used to build optional-field payloads and
+normalize them for storage comparison. Deterministic stable-ID derivation
+lives in `github.com/eshu-hq/eshu-sdk/factschema/identity.StableID`.
 
 It is a new package (not a simple move) created specifically to break an
 import cycle: `go/internal/facts` imports its nested families (its `schemaVersionFamilies` table references `cloud` directly; its semantic and documentation encoders reference the `docs` package), so a
@@ -16,15 +15,13 @@ nested family cannot import the facts root back to reach a shared helper.
 
 ## Ownership boundary
 
-Owns the stable-ID algorithm and the payload pointer/decode helpers. Does
-not own fact-kind vocabulary, schema versions, or any encoder's field
-mapping — those stay in each owning family (`semantic/encode.go`, `docs/encode.go`).
+Owns the payload pointer and decode helpers. Does not own stable-ID
+derivation (`eshu-sdk/factschema/identity`), fact-kind vocabulary, schema
+versions, or any encoder's field mapping — those stay in `eshu-sdk` or each
+owning family (`docs/encode.go`).
 
 ## Exported surface
 
-- `StableID(factType, identity)` — deterministic SHA-256 hex id from a
-  fact type and a normalized identity map; moved verbatim from the facts
-  root's former `stableid.go`
 - `IntPtr`, `StringPtr`, `BoolPtr` — zero-value-to-nil pointer helpers for
   optional payload fields
 - `StringValue`, `StringPtrFromMap`, `IntPtrFromMap` — permissive decode
@@ -46,23 +43,14 @@ See `doc.go` for the full godoc contract.
 
 ## Dependencies
 
-Go standard library only (`crypto/sha256`, `encoding/hex`, `encoding/json`, `fmt`, `reflect`, `time`). No internal package imports —
+Go standard library only (`reflect`). No internal package imports —
 this is deliberate; see Purpose above.
 
 ## Depended on by
 
-Four files, and no others (`rg -l '"github.com/eshu-hq/eshu/go/internal/facts/encode"'`):
-
-- `go/internal/facts/stableid.go` — `facts.StableID` forwards to
-  `encode.StableID`.
-- `go/internal/facts/docs/documentation.go` — each `*StableID` derivation
-  calls `encode.StableID`.
-- `go/internal/facts/docs/encode.go` — calls `encode.StringPtr`,
+- `internal/factmeta/docs/encode.go` — calls `encode.StringPtr`,
   `encode.BoolPtr`, `encode.StringValue`, `encode.StringPtrFromMap`,
-  `encode.IntPtrFromMap` and `encode.JSONShapeMap` to build its payloads.
-- `go/internal/facts/semantic/encode.go` — calls `encode.StringPtr`,
-  `encode.IntPtr` and `encode.JSONShapeMap` in place of the unexported
-  `stringPtr`/`intPtr` helpers it used before the move.
+  `encode.IntPtrFromMap`, and `encode.JSONShapeMap` to build its payloads.
 
 ## Telemetry
 
@@ -71,13 +59,6 @@ no instrumentation of their own.
 
 ## Gotchas / invariants
 
-- `StableID` panics if `json.Marshal` fails on the identity map. Callers
-  must not pass identity maps containing non-serializable values — this
-  behavior is unchanged from the pre-move `facts.StableID`.
-- `StableID`'s normalization (UTC RFC3339Nano for `time.Time`, sorted map keys via `json.Marshal`) is a deduplication contract. Changing it
-  changes which facts are considered "same as before" across every caller
-  that reaches it through `facts.StableID`, not just direct callers of
-  this package.
 - `IntPtr`/`StringPtr`/`BoolPtr` treat the zero value as absence. A real
   zero, empty string, or false claim an encoder needs to represent as
   "observed and false/zero" (not "unobserved") must not go through these

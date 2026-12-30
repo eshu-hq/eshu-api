@@ -9,9 +9,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/eshu-hq/eshu-api/internal/packageidentity"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	"github.com/eshu-hq/eshu-sdk/factschema/packageidentity"
 )
 
 const readinessOSPackageAnalysisAuthMarker = "WHERE fact.fact_kind = 'scanner_worker.analysis'\n      AND fact.is_tombstone = FALSE\n      AND generation.status IN ('active', 'superseded')"

@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/packageidentity"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
 	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/read"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
+	"github.com/eshu-hq/eshu-sdk/factschema/packageidentity"
 )
 
 // ManifestDependencyRow is one query-facing declared manifest dependency:

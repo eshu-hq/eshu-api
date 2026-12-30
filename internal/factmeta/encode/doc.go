@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package encode holds the payload-encoding substrate shared by the facts
-// root and its nested fact families: the deterministic stable-ID function
-// and the pointer/decode helpers encoders use to build fact payloads.
+// Package encode holds the payload-encoding substrate shared by nested fact
+// families: the pointer and decode helpers encoders use to build fact
+// payloads and normalize them for storage comparison.
+//
+// Deterministic stable-ID derivation lives in
+// github.com/eshu-hq/eshu-sdk/factschema/identity.StableID.
 //
 // It exists to break an import cycle created by the facts-package nesting
 // (issue #6776): go/internal/facts imports its nested families (its
@@ -12,15 +15,6 @@
 // package), so a nested family cannot import the facts root back to
 // reach a shared helper. This package depends on neither facts nor any
 // nested family, so both sides can import it.
-//
-// StableID(factType, identity) moved verbatim from the facts root's
-// former stableid.go. go/internal/facts.StableID is now a thin forwarder
-// to [StableID], so every existing caller keeps compiling unchanged and
-// computes the byte-identical id it did before the move: the same
-// SHA-256 hash over the same
-// {"fact_type": factType, "identity": normalize(identity)} encoding, the
-// same UTC RFC3339Nano time normalization, and the same recursive
-// map/slice normalization.
 //
 // IntPtr, StringPtr, BoolPtr, StringValue, StringPtrFromMap, IntPtrFromMap,
 // and JSONShapeMap moved from unexported helpers at the bottom of the facts
@@ -41,7 +35,6 @@
 // this package would make every encoder return an error from an external
 // package with no context to add, which wrapcheck correctly rejects.
 //
-// This package holds no I/O and no fact-kind vocabulary; every StableID
-// caller supplies its own identity map, and every JSONShapeMap/Ptr caller
-// supplies its own payload.
+// This package holds no I/O and no fact-kind vocabulary; every
+// JSONShapeMap/Ptr caller supplies its own payload.
 package encode

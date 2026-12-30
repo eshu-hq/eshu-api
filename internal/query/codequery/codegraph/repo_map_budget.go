@@ -8,8 +8,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/eshu-hq/eshu-api/internal/query/fields"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/querycontract/fields"
 	"github.com/eshu-hq/eshu-sdk/wirecontract"
 	sdkcg "github.com/eshu-hq/eshu-sdk/wirecontract/codegraph"
 )

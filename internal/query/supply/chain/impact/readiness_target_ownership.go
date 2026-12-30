@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu-api/internal/packageidentity"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	"github.com/eshu-hq/eshu-sdk/factschema/packageidentity"
 )
 
 const readinessTargetKeyOwnersQuery = `

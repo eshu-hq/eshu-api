@@ -8,8 +8,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/packageidentity"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	"github.com/eshu-hq/eshu-sdk/factschema/packageidentity"
 )
 
 type cov7TargetQueryer struct {
