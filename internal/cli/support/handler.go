@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/eshu-hq/eshu-api/internal/answerquality"
 	packetrender "github.com/eshu-hq/eshu-api/internal/cli/support/packet/render"
@@ -144,18 +145,18 @@ func (h *Handlers) composeReport(w http.ResponseWriter, r *http.Request) {
 
 // unwrapComposeEnvelope accepts a live GET /services/{name}/story
 // response pasted whole as the dossier (#13596): when the dossier is a
-// {data, truth} envelope (no identity at its top level), it returns the
-// data payload and, when the request carried no truth of its own, the
-// envelope's truth decoded back into a TruthEnvelope. Without this the
-// adapter read an empty identity plus nil truth and every live story
-// composed to supported:false / truth_class:"unsupported". A bare
-// dossier, or an envelope whose truth does not decode, passes through
-// unchanged.
+// {data, truth} envelope (no non-empty service_identity or id at its top
+// level), it returns the data payload and, when the request carried no truth
+// of its own, the envelope's truth decoded back into a TruthEnvelope. Without
+// this the adapter read an empty identity plus nil truth and every live story
+// composed to supported:false / truth_class:"unsupported". A bare dossier, or
+// an envelope whose embedded truth cannot decode into a TruthEnvelope with a
+// non-empty level, passes through unchanged.
 func unwrapComposeEnvelope(dossier map[string]any, truth *querycontract.TruthEnvelope) (map[string]any, *querycontract.TruthEnvelope) {
-	if _, hasIdentity := dossier["service_identity"]; hasIdentity {
+	if identity, ok := dossier["service_identity"].(map[string]any); ok && len(identity) > 0 {
 		return dossier, truth
 	}
-	if _, hasID := dossier["id"]; hasID {
+	if strings.TrimSpace(querycontract.StringVal(dossier, "id")) != "" {
 		return dossier, truth
 	}
 	data, ok := dossier["data"].(map[string]any)
@@ -165,12 +166,14 @@ func unwrapComposeEnvelope(dossier map[string]any, truth *querycontract.TruthEnv
 	if truth == nil {
 		if raw, present := dossier["truth"]; present && raw != nil {
 			encoded, err := json.Marshal(raw)
-			if err == nil {
-				var decoded querycontract.TruthEnvelope
-				if json.Unmarshal(encoded, &decoded) == nil && decoded.Level != "" {
-					truth = &decoded
-				}
+			if err != nil {
+				return dossier, truth
 			}
+			var decoded querycontract.TruthEnvelope
+			if json.Unmarshal(encoded, &decoded) != nil || decoded.Level == "" {
+				return dossier, truth
+			}
+			truth = &decoded
 		}
 	}
 	return data, truth

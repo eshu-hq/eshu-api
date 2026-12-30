@@ -116,3 +116,66 @@ func TestComposeEndpointAcceptsWorkloadContextDossier(t *testing.T) {
 		t.Fatalf("subject.service_name = %v, want checkout; report=%v", got, report)
 	}
 }
+
+// TestUnwrapComposeEnvelopeEdgeCases verifies that empty/nil service_identity
+// or id fields do not block unwrapping a {data, truth} envelope, and that an
+// envelope whose embedded truth cannot decode passes through unchanged.
+func TestUnwrapComposeEnvelopeEdgeCases(t *testing.T) {
+	t.Parallel()
+
+	truthRaw, err := json.Marshal(liveTruthEnvelope())
+	if err != nil {
+		t.Fatalf("marshal truth: %v", err)
+	}
+	var truthMap map[string]any
+	if err := json.Unmarshal(truthRaw, &truthMap); err != nil {
+		t.Fatalf("decode truth map: %v", err)
+	}
+
+	t.Run("nil_identity_and_empty_id_still_unwrap", func(t *testing.T) {
+		t.Parallel()
+		enveloped := map[string]any{
+			"service_identity": nil,
+			"id":               "   ",
+			"data":             liveStoryData(),
+			"truth":            truthMap,
+		}
+		gotDossier, gotTruth := unwrapComposeEnvelope(enveloped, nil)
+		if gotDossier["service_name"] != "checkout" {
+			t.Fatalf("gotDossier = %#v, want unwrapped liveStoryData", gotDossier)
+		}
+		if gotTruth == nil || gotTruth.Level != querycontract.TruthLevelExact {
+			t.Fatalf("gotTruth = %#v, want decoded exact TruthEnvelope", gotTruth)
+		}
+	})
+
+	t.Run("undecodable_embedded_truth_passes_through_unchanged", func(t *testing.T) {
+		t.Parallel()
+		enveloped := map[string]any{
+			"data":  liveStoryData(),
+			"truth": "not-a-truth-object",
+		}
+		gotDossier, gotTruth := unwrapComposeEnvelope(enveloped, nil)
+		if _, hasData := gotDossier["data"]; !hasData {
+			t.Fatalf("gotDossier = %#v, want original envelope unchanged when truth fails to decode", gotDossier)
+		}
+		if gotTruth != nil {
+			t.Fatalf("gotTruth = %#v, want nil when embedded truth fails to decode", gotTruth)
+		}
+	})
+
+	t.Run("truth_missing_level_passes_through_unchanged", func(t *testing.T) {
+		t.Parallel()
+		enveloped := map[string]any{
+			"data":  liveStoryData(),
+			"truth": map[string]any{"basis": "authoritative_graph"},
+		}
+		gotDossier, gotTruth := unwrapComposeEnvelope(enveloped, nil)
+		if _, hasData := gotDossier["data"]; !hasData {
+			t.Fatalf("gotDossier = %#v, want original envelope unchanged when truth lacks level", gotDossier)
+		}
+		if gotTruth != nil {
+			t.Fatalf("gotTruth = %#v, want nil when embedded truth lacks level", gotTruth)
+		}
+	})
+}

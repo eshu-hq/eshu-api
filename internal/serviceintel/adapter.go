@@ -319,16 +319,16 @@ func deploymentSummary(subject ReportSubject, lanes, instances int) string {
 // {data, truth} response envelope (#13596): callers paste the whole
 // GET /services/{name}/story response as the dossier, so a map whose
 // only story-shaped content sits under "data" unwraps to that payload.
-// A bare dossier (identity or id already at the top level) is returned
-// unchanged.
+// A bare dossier (non-empty service_identity or id already at the top
+// level) is returned unchanged.
 func unwrapStoryEnvelope(dossier map[string]any) map[string]any {
-	if _, hasIdentity := dossier["service_identity"]; hasIdentity {
+	if identity := subMap(dossier, "service_identity"); len(identity) > 0 {
 		return dossier
 	}
-	if _, hasID := dossier["id"]; hasID {
+	if strings.TrimSpace(querycontract.StringVal(dossier, "id")) != "" {
 		return dossier
 	}
-	if data := subMap(dossier, "data"); data != nil {
+	if data := subMap(dossier, "data"); len(data) > 0 {
 		return data
 	}
 	return dossier
