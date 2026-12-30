@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package impact
+
+import (
+	"context"
+	"strings"
+
+	"github.com/eshu-hq/eshu-api/internal/query/impact/deployment"
+	"github.com/eshu-hq/eshu-api/internal/query/impact/reverse"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+)
+
+// appendCloudReversePaths is the CloudResource failover behind
+// loadResourceInvestigationSectionsWithCloud (#13595). The bounded
+// variable-depth repository traversals
+// (ResourceInvestigationRepoPathsCypher, *1..maxDepth in one direction per
+// read) cannot express the exact multi-leg provenance shapes the reverse
+// reads use -- for example the CloudResource <-APPLIED_AS-
+// TerraformStateResource <-TRACKS_STATE- TerraformBackend <-CONTAINS- File
+// <-CONTAINS- Repository chain, which needs four directed hops and edges
+// the generic traversal never names. When both section reads come back
+// empty for a CloudResource anchor with a canonical uid (matching
+// ReverseProvenanceByCloudUIDsCypher's CloudResource {uid:} lookup and
+// resourceInvestigationCanUseCloudUIDAnchor), this runs the same
+// reverse.LoadReverseProvenance read trace-resource-to-code uses for
+// provisioning attribution and merges its derived paths into the outgoing
+// set, so both surfaces resolve the identical repository from identical
+// graph truth. When the generic traversal already found paths, the anchor
+// is not a CloudResource, or the candidate carries no uid, the sections
+// pass through untouched without issuing an extra graph read.
+func (h *Handler) appendCloudReversePaths(
+	ctx context.Context,
+	req ResourceInvestigationRequest,
+	selected *ResourceInvestigationCandidate,
+	access querycontract.RepositoryAccessFilter,
+	incoming []map[string]any,
+	outgoing []map[string]any,
+	truncated bool,
+) ([]map[string]any, bool, error) {
+	if selected == nil || resourceInvestigationAnchorLabel(selected) != "CloudResource" {
+		return outgoing, truncated, nil
+	}
+	if len(incoming)+len(outgoing) > 0 {
+		return outgoing, truncated, nil
+	}
+	uid := strings.TrimSpace(selected.UID)
+	if uid == "" || h == nil || h.Neo4j == nil {
+		return outgoing, truncated, nil
+	}
+	prov, err := reverse.LoadReverseProvenance(ctx, h.Neo4j, access, []string{uid}, nil, "", nil, req.Limit)
+	if err != nil {
+		return outgoing, truncated, err
+	}
+	if len(prov.DerivedPaths) == 0 {
+		return outgoing, truncated, nil
+	}
+	merged := deployment.FilterRowsByRepoIDForAccess(reverseDerivedOutgoingPaths(outgoing, prov.DerivedPaths), access)
+	return merged, truncated || prov.Truncated, nil
+}
+
+// reverseDerivedOutgoingPaths merges reverse derived paths into the section
+// outgoing set, deduplicated by repository, so the paged response and the
+// BuildProvenanceFromInvestigation synthesis downstream both see them as
+// ordinary outgoing repository paths.
+func reverseDerivedOutgoingPaths(
+	outgoing []map[string]any,
+	derived []map[string]any,
+) []map[string]any {
+	merged := make([]map[string]any, 0, len(outgoing)+len(derived))
+	seen := make(map[string]struct{}, len(outgoing)+len(derived))
+	for _, path := range outgoing {
+		merged = append(merged, path)
+		if repoID := querycontract.StringVal(path, "repo_id"); repoID != "" {
+			seen[repoID] = struct{}{}
+		}
+	}
+	for _, path := range derived {
+		repoID := querycontract.StringVal(path, "repo_id")
+		if repoID == "" {
+			continue
+		}
+		if _, ok := seen[repoID]; ok {
+			continue
+		}
+		seen[repoID] = struct{}{}
+		merged = append(merged, map[string]any{
+			"repo_id":   repoID,
+			"repo_name": querycontract.StringVal(path, "repo_name"),
+			"direction": "outgoing",
+			"depth":     querycontract.IntVal(path, "depth"),
+			"hops":      path["hops"],
+		})
+	}
+	return merged
+}

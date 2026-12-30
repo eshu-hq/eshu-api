@@ -123,7 +123,7 @@ func (h *CloudRuntimeDriftHandler) getDriftPacket(w http.ResponseWriter, r *http
 	// (getImpactPacket, getDeployableUnitPacket), without reading the drift
 	// finding store.
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
-	if access.Scoped() && !access.AllowsDirectScopeID(filter.ScopeID) {
+	if access.Scoped() && (filter.ScopeID == "" || !access.AllowsDirectScopeID(filter.ScopeID)) {
 		pkt, err := refusalPacketForAPI(packet.InvestigationFamilyDrift, packet.PacketRefusalScopeNotFound)
 		if err != nil {
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, driftRefusalPacketFailedMessage)
@@ -161,7 +161,9 @@ func (h *CloudRuntimeDriftHandler) getDriftPacket(w http.ResponseWriter, r *http
 		TruthBasisSemanticFacts,
 		"resolved from active reducer-materialized provider-neutral runtime drift findings (reducer_multi_cloud_runtime_drift_finding)",
 	)
-	subject := map[string]string{"scope_id": filter.ScopeID}
+	subject := map[string]string{}
+	packet.AddSubjectKey(subject, "scope_id", filter.ScopeID)
+	packet.AddSubjectKey(subject, "account_id", filter.AccountID)
 	packet.AddSubjectKey(subject, "provider", filter.Provider)
 	packet.AddSubjectKey(subject, "cloud_resource_uid", filter.CloudResourceUID)
 	hasMore := len(rows) > filter.Limit

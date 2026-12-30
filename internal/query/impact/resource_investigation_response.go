@@ -380,6 +380,9 @@ func (h *Handler) loadResourceInvestigationSectionsWithCloud(
 	if err == nil {
 		err = cloudErr
 	}
+	if err == nil {
+		outgoingPaths, outgoingTruncated, err = h.appendCloudReversePaths(ctx, req, selected, access, incomingPaths, outgoingPaths, outgoingTruncated)
+	}
 	return workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, cloudEvidence, err
 }
 

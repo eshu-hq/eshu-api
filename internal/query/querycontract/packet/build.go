@@ -219,7 +219,10 @@ func buildPacketIdentity(in InvestigationPacketInput, basis PacketBasis) PacketI
 
 // buildPacketAnswer derives the user-facing answer plan, mirroring the
 // AnswerPacket invariant: a confident summary survives only for a supported
-// answer that is either complete or still backed by resolved evidence.
+// answer that is either complete or still backed by resolved evidence. An
+// answer with no supporting evidence (no source facts, graph answers, or
+// citations) is never supported, even when a truth envelope is present:
+// the envelope proves the read ran, not that it resolved anything (#13595).
 func buildPacketAnswer(in InvestigationPacketInput, packet *InvestigationEvidencePacket) PacketAnswer {
 	plan := PacketAnswer{
 		TruthClass:  answer.ClassifyAnswerTruth(in.Truth),
@@ -257,6 +260,7 @@ func buildPacketAnswer(in InvestigationPacketInput, packet *InvestigationEvidenc
 	hasEvidence := len(packet.SourceFacts) > 0 || len(packet.GraphAnswers) > 0 || len(packet.Citations) > 0
 	if !hasEvidence {
 		plan.Partial = true
+		plan.Supported = false
 		plan.UnsupportedReasons = querycontract.AppendReason(plan.UnsupportedReasons,
 			"no supporting evidence resolved for this investigation")
 	}

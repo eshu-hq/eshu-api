@@ -80,6 +80,9 @@ func cloudRuntimeDriftStory(
 	total int,
 ) string {
 	scope := filter.ScopeID
+	if scope == "" {
+		scope = filter.AccountID
+	}
 	if filter.Provider != "" {
 		scope = filter.Provider + " resources in " + scope
 	}

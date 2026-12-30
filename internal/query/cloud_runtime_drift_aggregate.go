@@ -114,6 +114,7 @@ func cloudRuntimeDriftAggregateFilterToStore(
 ) postgres.CloudRuntimeDriftAggregateFilter {
 	return postgres.CloudRuntimeDriftAggregateFilter{
 		ScopeID:          filter.ScopeID,
+		AccountID:        filter.AccountID,
 		Provider:         strings.ToLower(strings.TrimSpace(filter.Provider)),
 		CloudResourceUID: filter.CloudResourceUID,
 		FindingKinds:     filter.FindingKinds,

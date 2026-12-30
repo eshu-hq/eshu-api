@@ -53,6 +53,9 @@ func driftQuestion(scope map[string]string) string {
 	if v := strings.TrimSpace(scope["scope_id"]); v != "" {
 		return fmt.Sprintf("What runtime drift exists in scope %s?", v)
 	}
+	if v := strings.TrimSpace(scope["account_id"]); v != "" {
+		return fmt.Sprintf("What runtime drift exists in AWS account %s?", v)
+	}
 	return "What runtime drift exists for this scope?"
 }
 

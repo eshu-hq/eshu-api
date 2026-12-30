@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/drift"
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/tracing"
@@ -49,12 +50,22 @@ var cloudRuntimeDriftProviders = map[string]struct{}{
 }
 
 // MultiCloudRuntimeDriftFilter bounds a provider-neutral runtime drift readback.
-// ScopeID is required; the store and handler both reject an empty scope so an
-// unbounded provider scan can never reach the read surface.
+// Either ScopeID or AccountID is required; the store and handler both reject a
+// filter with neither so an unbounded provider scan can never reach the read
+// surface.
 type MultiCloudRuntimeDriftFilter struct {
-	// ScopeID is the required canonical ingestion scope. account_id, project_id,
-	// and subscription_id are accepted request aliases that target this field.
+	// ScopeID is the canonical ingestion scope. scope_id, project_id, and
+	// subscription_id are accepted request aliases that target this field.
+	// When set, the store matches it exactly.
 	ScopeID string
+	// AccountID is a 12-digit AWS account ID. It is kept separate from ScopeID
+	// because AWS ingestion scopes are shaped aws:<account>:<region>[:<service>]:
+	// collapsing an account into the exact-match scope could never hit an AWS
+	// row, which is how provider=aws plus an account ID once read back zero
+	// findings while the AWS surface read back thousands (#13595). When set
+	// (and ScopeID is empty), the store fans out with the same
+	// aws:<account>:% prefix scan the AWS surface uses.
+	AccountID string
 	// Provider optionally restricts the read to one of aws, gcp, or azure.
 	Provider string
 	// CloudResourceUID optionally pins the read to one canonical resource.
@@ -249,15 +260,16 @@ func (h *CloudRuntimeDriftHandler) listFindings(w http.ResponseWriter, r *http.R
 
 	// Access scoping (#5167 Group B): MultiCloudRuntimeDriftStore is shared
 	// with GET /api/v0/investigations/drift/packet (investigation_packet_api_drift.go),
-	// which this workstream does not own, so the fix is a caller-side grant
-	// precheck against the caller-supplied filter.ScopeID rather than a
-	// store/filter-level change. filter.ScopeID is always non-empty here
-	// (normalizeCloudRuntimeDriftRequest requires it). A scoped caller with no
-	// grants, or whose requested scope is outside its granted repositories/
-	// ingestion scopes, gets the same zero-finding page a real empty result
-	// would produce -- no existence disclosure, no store read.
+	// so the fix is a caller-side grant precheck against the caller-supplied
+	// filter.ScopeID. An account_id-only filter fans out via a LIKE prefix scan
+	// across every region/service scope under that account and has an empty
+	// filter.ScopeID, so a scoped caller must supply an explicit granted
+	// scope_id (matching handleAWSRuntimeDriftFindings). A scoped caller with
+	// no grants, no scope_id, or a scope outside its grants gets the same
+	// zero-finding page a real empty result would produce -- no existence
+	// disclosure, no store read.
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
-	if access.Empty() || (access.Scoped() && !access.AllowsRepositoryID(filter.ScopeID)) {
+	if access.Empty() || (access.Scoped() && (filter.ScopeID == "" || !access.AllowsRepositoryID(filter.ScopeID))) {
 		h.writeCloudRuntimeDriftFindings(w, r, filter, nil, 0)
 		return
 	}
@@ -362,22 +374,38 @@ func (h *CloudRuntimeDriftHandler) writeContractError(
 }
 
 // normalizeCloudRuntimeDriftRequest validates and bounds the readback request.
-// It requires a canonical scope (scope_id or a provider-flavored alias), rejects
-// unknown providers and finding kinds as invalid input, and caps the page size.
+// It requires a canonical scope (scope_id or a provider-flavored alias) or an
+// AWS account ID, rejects unknown providers and finding kinds as invalid input,
+// and caps the page size.
 func normalizeCloudRuntimeDriftRequest(req cloudRuntimeDriftRequest) (MultiCloudRuntimeDriftFilter, error) {
-	scope := cloudRuntimeDriftScope(req)
-	if scope == "" {
-		return MultiCloudRuntimeDriftFilter{}, fmt.Errorf("scope_id, account_id, project_id, or subscription_id is required")
-	}
 	provider := strings.ToLower(strings.TrimSpace(req.Provider))
 	if provider != "" {
 		if _, known := cloudRuntimeDriftProviders[provider]; !known {
 			return MultiCloudRuntimeDriftFilter{}, fmt.Errorf("provider must be one of aws, gcp, or azure")
 		}
 	}
+	scope, accountID := cloudRuntimeDriftScopeAndAccount(req, provider)
+	if scope == "" && accountID == "" {
+		return MultiCloudRuntimeDriftFilter{}, fmt.Errorf("scope_id, account_id, project_id, or subscription_id is required")
+	}
 	kinds, err := normalizeIaCManagementFindingKinds(req.FindingKinds)
 	if err != nil {
 		return MultiCloudRuntimeDriftFilter{}, err
+	}
+	if len(kinds) == 0 && cloudRuntimeDriftCallerNamedNoKind(req.FindingKinds) &&
+		(provider == "aws" || (provider == "" && accountID != "")) {
+		// Mirror the AWS surface default (normalizeAWSRuntimeDriftFindingsRequest):
+		// the existence kinds plus image_version_drift and
+		// value_comparison_inconclusive, so provider=aws aggregates the same
+		// six kinds the AWS findings page reports by default (#13595).
+		kinds = []string{
+			findingKindAmbiguousCloudResource,
+			findingKindImageVersionDrift,
+			findingKindOrphanedCloudResource,
+			findingKindUnknownCloudResource,
+			findingKindUnmanagedCloudResource,
+			findingKindValueComparisonInconclusive,
+		}
 	}
 	limit := req.Limit
 	if limit < 0 {
@@ -395,6 +423,7 @@ func normalizeCloudRuntimeDriftRequest(req cloudRuntimeDriftRequest) (MultiCloud
 	}
 	return MultiCloudRuntimeDriftFilter{
 		ScopeID:          scope,
+		AccountID:        accountID,
 		Provider:         provider,
 		CloudResourceUID: strings.TrimSpace(req.CloudResourceUID),
 		FindingKinds:     kinds,
@@ -403,15 +432,37 @@ func normalizeCloudRuntimeDriftRequest(req cloudRuntimeDriftRequest) (MultiCloud
 	}, nil
 }
 
-// cloudRuntimeDriftScope resolves the canonical scope from the request, accepting
-// scope_id and the provider-flavored aliases account_id, project_id, and
-// subscription_id. They all target the same canonical scope_id because a finding
-// belongs to exactly one ingestion scope; the first non-empty alias wins.
-func cloudRuntimeDriftScope(req cloudRuntimeDriftRequest) string {
-	for _, value := range []string{req.ScopeID, req.AccountID, req.ProjectID, req.SubscriptionID} {
+// cloudRuntimeDriftScopeAndAccount resolves the canonical scope and the AWS
+// account from the request. scope_id, project_id, and subscription_id target
+// the exact-match ScopeID; the first non-empty alias wins. A 12-digit
+// account_id on an AWS-targeted read (provider aws, or no provider filter)
+// targets AccountID instead, so the store fans out across every regional and
+// service scope under that account exactly like the AWS surface (#13595). A
+// non-account account_id value keeps its historical meaning as a scope alias
+// so pre-existing callers that passed a scope-shaped value there keep working.
+func cloudRuntimeDriftScopeAndAccount(req cloudRuntimeDriftRequest, provider string) (string, string) {
+	for _, value := range []string{req.ScopeID, req.ProjectID, req.SubscriptionID} {
 		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			return trimmed
+			return trimmed, ""
 		}
 	}
-	return ""
+	accountID := strings.TrimSpace(req.AccountID)
+	if accountID != "" && (provider == "aws" || provider == "") &&
+		postgres.ValidAWSCloudRuntimeDriftAccountID(accountID) {
+		return "", accountID
+	}
+	return accountID, ""
+}
+
+// cloudRuntimeDriftCallerNamedNoKind reports whether the caller named no
+// non-blank finding kind, mirroring the AWS surface guard that widens the
+// shared existence-kind default to the drift page (see
+// normalizeAWSRuntimeDriftFindingsRequest).
+func cloudRuntimeDriftCallerNamedNoKind(kinds []string) bool {
+	for _, kind := range kinds {
+		if strings.TrimSpace(kind) != "" {
+			return false
+		}
+	}
+	return true
 }
