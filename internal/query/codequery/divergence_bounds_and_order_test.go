@@ -207,9 +207,10 @@ func (manyWrapperFamiliesStore) DriftedFindingRows(context.Context, string, []st
 }
 
 // TestCodeHandlerDivergenceFindingsCapsWrapperFamilyFanOut proves default
-// kind="" enforces divergenceFindingsMaxWrapperFamilies so wrapper graph
-// queries stay strictly bounded, setting truncated=true and lower_bound
-// total_count_accuracy when capped.
+// kind="" enforces the fixed divergenceFindingsWrapperFamilyCap across both
+// small and deep pages so wrapper graph queries stay strictly bounded and
+// cross-page wrapper selection stays deterministic, setting truncated=true
+// and lower_bound total_count_accuracy when capped.
 func TestCodeHandlerDivergenceFindingsCapsWrapperFamilyFanOut(t *testing.T) {
 	t.Parallel()
 
@@ -261,7 +262,7 @@ func TestCodeHandlerDivergenceFindingsCapsWrapperFamilyFanOut(t *testing.T) {
 	}
 
 	handler := &CodeHandler{
-		Content:      manyWrapperFamiliesStore{familyCount: divergenceFindingsMaxWrapperFamilies + 15},
+		Content:      manyWrapperFamiliesStore{familyCount: divergenceFindingsWrapperStatCap + 15},
 		Neo4j:        fakeGraphReader{run: graphFn},
 		GraphBackend: querycontract.GraphBackendNeo4j,
 		Profile:      ProfileLocalAuthoritative,
@@ -292,11 +293,10 @@ func TestCodeHandlerDivergenceFindingsCapsWrapperFamilyFanOut(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	// Small page (limit=10, offset=0) stays within the page-aware wrapper budget (32),
-	// never firing all 200 wrapper family graph sequences for a 10-item page.
-	wantSmallCap := int64(divergenceWrapperFamilyBudget(11))
-	if got := wrapperFamilyQueries.Load(); got != wantSmallCap {
-		t.Fatalf("small-page wrapper family graph fan-out = %d, want page cap %d", got, wantSmallCap)
+	// Small page (limit=10, offset=0) obeys the fixed wrapper family cap (32).
+	wantCap := int64(divergenceFindingsWrapperFamilyCap)
+	if got := wrapperFamilyQueries.Load(); got != wantCap {
+		t.Fatalf("small-page wrapper family graph fan-out = %d, want fixed cap %d", got, wantCap)
 	}
 	if len(env.Data.Findings) != 10 {
 		t.Fatalf("findings = %d, want 10", len(env.Data.Findings))
@@ -311,7 +311,8 @@ func TestCodeHandlerDivergenceFindingsCapsWrapperFamilyFanOut(t *testing.T) {
 		t.Fatalf("next_offset = %v, want 10", env.Data.NextOffset)
 	}
 
-	// Deep page (limit=100, offset=50) still obeys the hard ceiling (200).
+	// Deep page (limit=100, offset=50) obeys the exact same fixed cap (32) so
+	// pagination never widens the wrapper set across offsets or limits.
 	wrapperFamilyQueries.Store(0)
 	deepReq := httptest.NewRequest(
 		http.MethodPost,
@@ -324,8 +325,8 @@ func TestCodeHandlerDivergenceFindingsCapsWrapperFamilyFanOut(t *testing.T) {
 	if deepRec.Code != http.StatusOK {
 		t.Fatalf("deep status = %d, want 200; body=%s", deepRec.Code, deepRec.Body.String())
 	}
-	if got := wrapperFamilyQueries.Load(); got != int64(divergenceFindingsMaxWrapperFamilies) {
-		t.Fatalf("deep-page wrapper family graph fan-out = %d, want hard cap %d", got, divergenceFindingsMaxWrapperFamilies)
+	if got := wrapperFamilyQueries.Load(); got != wantCap {
+		t.Fatalf("deep-page wrapper family graph fan-out = %d, want fixed cap %d", got, wantCap)
 	}
 }
 

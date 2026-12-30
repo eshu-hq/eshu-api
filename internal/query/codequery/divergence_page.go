@@ -16,10 +16,17 @@ const (
 	// divergenceFindingsMaxStatGroups bounds how many ranked phase-one stat
 	// groups a single findings request hydrates across batches.
 	divergenceFindingsMaxStatGroups = divergenceReportMaxGroupsPerKind * 4
-	// divergenceFindingsMaxWrapperFamilies bounds how many nominated wrapper
-	// families a single findings request qualifies via graph queries,
-	// matching divergenceReportMaxWrapperFamilies.
-	divergenceFindingsMaxWrapperFamilies = divergenceReportMaxWrapperFamilies
+	// divergenceFindingsWrapperStatCap bounds the fixed ranked stat prefix
+	// eligible for wrapper-family qualification. Keeping this constant
+	// independent of req.Offset and displayLimit guarantees every page
+	// evaluates the exact same wrapper candidates, preventing newly qualified
+	// wrappers from inserting before the offset and duplicating/skipping items.
+	divergenceFindingsWrapperStatCap = 64
+	// divergenceFindingsWrapperFamilyCap bounds how many nominated wrapper
+	// families within divergenceFindingsWrapperStatCap are qualified via graph
+	// queries, independent of req.Offset and displayLimit for deterministic
+	// cross-page pagination.
+	divergenceFindingsWrapperFamilyCap = 32
 )
 
 type wrapperQualificationBudget struct {
@@ -31,20 +38,6 @@ type wrapperNomination struct {
 	fingerprint string
 	score       int
 	survivors   []codedivergence.Member
-}
-
-// divergenceWrapperFamilyBudget bounds per-request wrapper-family graph
-// qualification proportional to the requested page while respecting the hard
-// divergenceFindingsMaxWrapperFamilies ceiling.
-func divergenceWrapperFamilyBudget(targetCount int) int {
-	return min(divergenceFindingsMaxWrapperFamilies, max(targetCount*2, 32))
-}
-
-// divergenceSatisfiedStatCap bounds how many ranked stat groups a request
-// hydrates after assembling targetCount survivors when wrapper qualification
-// is active, so small pages never scan up to divergenceFindingsMaxStatGroups.
-func divergenceSatisfiedStatCap(targetCount int) int {
-	return min(divergenceFindingsMaxStatGroups, max(targetCount*4, 64))
 }
 
 // nextStatCannotBeatThreshold reports whether the next ranked non-wrapper stat
@@ -92,12 +85,17 @@ func (h *CodeHandler) collectDivergenceFindings(
 		}
 	}
 
-	wrapperBudget := &wrapperQualificationBudget{remaining: divergenceWrapperFamilyBudget(targetCount)}
-	satisfiedStatCap := divergenceSatisfiedStatCap(targetCount)
+	wrapperBudget := &wrapperQualificationBudget{remaining: divergenceFindingsWrapperFamilyCap}
 	totalStatSurvivors := 0
 	cursor := 0
 	for cursor < statCap {
 		end := cursor + batchSize
+		if wrapperRequested && cursor < divergenceFindingsWrapperStatCap {
+			// Hydrate the entire fixed wrapper-eligible prefix in one window so
+			// wrapper nomination ranking and family capping are identical for
+			// every (offset, limit) page request.
+			end = divergenceFindingsWrapperStatCap
+		}
 		if end > statCap {
 			end = statCap
 		}
@@ -117,6 +115,13 @@ func (h *CodeHandler) collectDivergenceFindings(
 			assembled = assembled[:targetCount]
 		}
 
+		if wrapperRequested && cursor >= divergenceFindingsWrapperStatCap {
+			wrapperBudget.remaining = 0
+			if cursor < len(ranked) {
+				wrapperBudget.capped = true
+			}
+		}
+
 		if wrapperOnly && wrapperBudget.capped {
 			break
 		}
@@ -124,19 +129,16 @@ func (h *CodeHandler) collectDivergenceFindings(
 		// StatScore(stat) = members * tokens is an upper bound on the
 		// post-suppression score of any non-wrapper finding assembled from
 		// that stat, whereas wrapper-bypass findings score on the target's
-		// direct callers (unbounded by the thin wrapper stat). Once
-		// targetCount survivors are assembled and satisfiedStatCap groups have
-		// been inspected, stop qualifying additional wrapper families and break
-		// as soon as no later non-wrapper stat can outrank assembled[targetCount-1].
+		// direct callers (unbounded by the thin wrapper stat). Wrapper
+		// qualification is restricted to the fixed prefix
+		// [0, divergenceFindingsWrapperStatCap) and fixed family cap
+		// divergenceFindingsWrapperFamilyCap independent of offset and limit,
+		// so once cursor passes that prefix (or wrapper qualification is
+		// disabled/capped) and no later non-wrapper stat can outrank
+		// assembled[targetCount-1], early-stop fires cleanly with deterministic
+		// cross-page ordering.
 		if cursor < statCap && len(assembled) >= targetCount {
-			if wrapperOnly && cursor >= satisfiedStatCap {
-				break
-			}
-			if wrapperRequested && !wrapperBudget.capped && cursor >= satisfiedStatCap {
-				wrapperBudget.remaining = 0
-				wrapperBudget.capped = true
-			}
-			wrapperCanExpand := wrapperRequested && !wrapperBudget.capped
+			wrapperCanExpand := wrapperRequested && cursor < divergenceFindingsWrapperStatCap && wrapperBudget.remaining > 0 && !wrapperBudget.capped
 			if !wrapperCanExpand && nextStatCannotBeatThreshold(req.RepoID, ranked[cursor], assembled[targetCount-1]) {
 				break
 			}

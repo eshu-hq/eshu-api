@@ -21,110 +21,6 @@ import (
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
 
-// largeMixedRepoDivergenceStore models a 1,000-group repository with high-score
-// exact groups plus a modest number of wrapper families (< 200) so tests and
-// benchmarks measure default kind="" limit=10 hydration and graph fan-out.
-type largeMixedRepoDivergenceStore struct {
-	content.FakePortContentStore
-	totalGroups    int
-	wrapperGroups  int
-	hydratedGroups *atomic.Int64
-	memberBatches  *atomic.Int64
-}
-
-func (s largeMixedRepoDivergenceStore) DivergenceGroupStats(
-	_ context.Context, _ string, kind codedivergence.Kind, _ int,
-) ([]codedivergence.GroupStat, error) {
-	if kind != codedivergence.KindExact {
-		return nil, nil
-	}
-	stats := make([]codedivergence.GroupStat, 0, s.totalGroups)
-	exactCount := s.totalGroups - s.wrapperGroups
-	for i := range exactCount {
-		stats = append(stats, codedivergence.GroupStat{
-			Kind:        codedivergence.KindExact,
-			Fingerprint: fmt.Sprintf("fp-exact-%04d", i),
-			Members:     2,
-			Tokens:      500 - (i % 400),
-		})
-	}
-	for i := range s.wrapperGroups {
-		stats = append(stats, codedivergence.GroupStat{
-			Kind:        codedivergence.KindExact,
-			Fingerprint: fmt.Sprintf("fp-wrap-%04d", i),
-			Members:     5,
-			Tokens:      12,
-		})
-	}
-	return stats, nil
-}
-
-func (s largeMixedRepoDivergenceStore) DivergenceMembers(
-	_ context.Context, _ string, _ codedivergence.Kind, fingerprints []string,
-) (map[string][]codedivergence.Member, error) {
-	if s.hydratedGroups != nil {
-		s.hydratedGroups.Add(int64(len(fingerprints)))
-	}
-	if s.memberBatches != nil {
-		s.memberBatches.Add(1)
-	}
-	out := make(map[string][]codedivergence.Member, len(fingerprints))
-	for _, fp := range fingerprints {
-		if strings.HasPrefix(fp, "fp-wrap-") {
-			members := make([]codedivergence.Member, 0, 5)
-			for _, pkg := range []string{"a", "b", "c", "d", "e"} {
-				members = append(members, codedivergence.Member{
-					EntityID:     fp + "-w-" + pkg,
-					EntityName:   "recordAPICall",
-					EntityType:   "Function",
-					RelativePath: "svc-" + pkg + "/telemetry.go",
-					Language:     "go",
-					StartLine:    10,
-					EndLine:      16,
-					TokenCount:   12,
-				})
-			}
-			out[fp] = members
-			continue
-		}
-		var idx int
-		_, _ = fmt.Sscanf(fp, "fp-exact-%04d", &idx)
-		tokens := 500 - (idx % 400)
-		out[fp] = []codedivergence.Member{
-			{EntityID: fp + "-a", EntityName: fmt.Sprintf("dupFn%04d", idx), EntityType: "Function", RelativePath: fmt.Sprintf("pkg/a_%04d.go", idx), Language: "go", StartLine: 1, EndLine: 40, TokenCount: tokens},
-			{EntityID: fp + "-b", EntityName: fmt.Sprintf("dupFn%04d", idx), EntityType: "Function", RelativePath: fmt.Sprintf("pkg/b_%04d.go", idx), Language: "go", StartLine: 1, EndLine: 40, TokenCount: tokens},
-		}
-	}
-	return out, nil
-}
-
-func (largeMixedRepoDivergenceStore) DivergenceMembersByEntityID(
-	_ context.Context, _ string, entityIDs []string,
-) (map[string]codedivergence.Member, error) {
-	out := make(map[string]codedivergence.Member, len(entityIDs))
-	for _, id := range entityIDs {
-		out[id] = codedivergence.Member{
-			EntityID:     id,
-			EntityName:   "fn_" + id,
-			EntityType:   "Function",
-			RelativePath: "pkg/" + id + ".go",
-			Language:     "go",
-			StartLine:    1,
-			EndLine:      20,
-			TokenCount:   80,
-		}
-	}
-	return out, nil
-}
-
-func (largeMixedRepoDivergenceStore) DriftedFindingStats(context.Context, string) ([]codedivergence.GroupStat, error) {
-	return nil, nil
-}
-
-func (largeMixedRepoDivergenceStore) DriftedFindingRows(context.Context, string, []string) (map[string]codedivergence.DriftedRow, error) {
-	return map[string]codedivergence.DriftedRow{}, nil
-}
-
 func syntheticWrapperGraphFn(graphQueries *atomic.Int64, qualifiedFingerprints *[]string) func(context.Context, string, map[string]any) ([]map[string]any, error) {
 	return func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 		if graphQueries != nil {
@@ -245,11 +141,14 @@ func TestCodeHandlerDivergenceFindingsDefaultPageBoundsHydration(t *testing.T) {
 	}
 }
 
-// scoredWrapperNominationStore yields wrapper families whose lexicographically
-// later fingerprints have strictly higher GroupStat scores than earlier ones.
+// scoredWrapperNominationStore serves configurable exact and wrapper-family
+// stats with optional per-prefix entity token overrides so tests can craft
+// thin wrapper families whose assembled wrapper_bypass score exceeds earlier
+// exact groups or earlier wrapper families.
 type scoredWrapperNominationStore struct {
 	content.FakePortContentStore
-	stats []codedivergence.GroupStat
+	stats        []codedivergence.GroupStat
+	entityTokens map[string]int
 }
 
 func (s scoredWrapperNominationStore) DivergenceGroupStats(
@@ -261,11 +160,23 @@ func (s scoredWrapperNominationStore) DivergenceGroupStats(
 	return append([]codedivergence.GroupStat(nil), s.stats...), nil
 }
 
-func (scoredWrapperNominationStore) DivergenceMembers(
+func (s scoredWrapperNominationStore) DivergenceMembers(
 	_ context.Context, _ string, _ codedivergence.Kind, fingerprints []string,
 ) (map[string][]codedivergence.Member, error) {
+	statByFP := make(map[string]codedivergence.GroupStat, len(s.stats))
+	for _, st := range s.stats {
+		statByFP[st.Fingerprint] = st
+	}
 	out := make(map[string][]codedivergence.Member, len(fingerprints))
 	for _, fp := range fingerprints {
+		if strings.HasPrefix(fp, "fp-exact-") {
+			tokens := statByFP[fp].Tokens
+			out[fp] = []codedivergence.Member{
+				{EntityID: fp + "-a", EntityName: "dup_" + fp, EntityType: "Function", RelativePath: "pkg/a_" + fp + ".go", Language: "go", StartLine: 1, EndLine: 40, TokenCount: tokens},
+				{EntityID: fp + "-b", EntityName: "dup_" + fp, EntityType: "Function", RelativePath: "pkg/b_" + fp + ".go", Language: "go", StartLine: 1, EndLine: 40, TokenCount: tokens},
+			}
+			continue
+		}
 		members := make([]codedivergence.Member, 0, 5)
 		for _, pkg := range []string{"a", "b", "c", "d", "e"} {
 			members = append(members, codedivergence.Member{
@@ -284,11 +195,18 @@ func (scoredWrapperNominationStore) DivergenceMembers(
 	return out, nil
 }
 
-func (scoredWrapperNominationStore) DivergenceMembersByEntityID(
+func (s scoredWrapperNominationStore) DivergenceMembersByEntityID(
 	_ context.Context, _ string, entityIDs []string,
 ) (map[string]codedivergence.Member, error) {
 	out := make(map[string]codedivergence.Member, len(entityIDs))
 	for _, id := range entityIDs {
+		tokens := 80
+		for prefix, override := range s.entityTokens {
+			if strings.HasPrefix(id, prefix) {
+				tokens = override
+				break
+			}
+		}
 		out[id] = codedivergence.Member{
 			EntityID:     id,
 			EntityName:   "fn_" + id,
@@ -297,7 +215,7 @@ func (scoredWrapperNominationStore) DivergenceMembersByEntityID(
 			Language:     "go",
 			StartLine:    1,
 			EndLine:      20,
-			TokenCount:   80,
+			TokenCount:   tokens,
 		}
 	}
 	return out, nil
@@ -353,33 +271,141 @@ func TestHydrateDivergenceBatchOrdersWrapperNominationsByStatScore(t *testing.T)
 	}
 }
 
-// BenchmarkCodeHandlerDivergenceFindingsDefaultPage measures default kind=""
-// limit=10 over a 1,000-group synthetic repository with 50 wrapper families.
-func BenchmarkCodeHandlerDivergenceFindingsDefaultPage(b *testing.B) {
-	var hydrated, batches, graphQueries atomic.Int64
-	handler := &CodeHandler{
-		Content: largeMixedRepoDivergenceStore{
-			totalGroups:    1000,
-			wrapperGroups:  50,
-			hydratedGroups: &hydrated,
-			memberBatches:  &batches,
-		},
-		Neo4j:        fakeGraphReader{run: syntheticWrapperGraphFn(&graphQueries, nil)},
-		GraphBackend: querycontract.GraphBackendNeo4j,
-		Profile:      ProfileLocalAuthoritative,
-	}
-	req := DivergenceFindingsRequest{RepoID: "repo-x", Kind: "", Limit: 10, Offset: 0}
-	ctx := context.Background()
+// TestCodeHandlerDivergenceFindingsMultiPageNoDuplicatesOrSkips proves that
+// walking consecutive pages with fixed wrapper stat-prefix and family caps
+// never inserts newly qualified high-score wrappers ahead of the current
+// offset (which would skip the wrapper and duplicate prior-page findings).
+func TestCodeHandlerDivergenceFindingsMultiPageNoDuplicatesOrSkips(t *testing.T) {
+	t.Parallel()
 
-	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
-		if _, err := handler.divergenceFindingsData(ctx, req); err != nil {
-			b.Fatalf("divergenceFindingsData: %v", err)
+	postPage := func(t *testing.T, handler *CodeHandler, kind string, limit, offset int) ([]string, bool, *int, pagination.Metadata) {
+		t.Helper()
+		mux := http.NewServeMux()
+		handler.Mount(mux)
+		body := fmt.Sprintf(`{"repo_id":"repo-x","kind":%q,"limit":%d,"offset":%d}`, kind, limit, offset)
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/code/divergence/findings", bytes.NewBufferString(body))
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 		}
+		var env struct {
+			Data struct {
+				Findings []struct {
+					FindingID string `json:"finding_id"`
+				} `json:"findings"`
+				Truncated  bool                `json:"truncated"`
+				NextOffset *int                `json:"next_offset"`
+				Pagination pagination.Metadata `json:"pagination"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		ids := make([]string, 0, len(env.Data.Findings))
+		for _, f := range env.Data.Findings {
+			ids = append(ids, f.FindingID)
+		}
+		return ids, env.Data.Truncated, env.Data.NextOffset, env.Data.Pagination
 	}
-	b.StopTimer()
-	b.ReportMetric(float64(hydrated.Load())/float64(b.N), "hydrated_groups/op")
-	b.ReportMetric(float64(batches.Load())/float64(b.N), "member_batches/op")
-	b.ReportMetric(float64(graphQueries.Load())/float64(b.N), "graph_queries/op")
+
+	t.Run("exact_prefix_followed_by_high_score_wrapper_at_index_64", func(t *testing.T) {
+		t.Parallel()
+		stats := make([]codedivergence.GroupStat, 0, 65)
+		for i := range 64 {
+			stats = append(stats, codedivergence.GroupStat{
+				Kind:        codedivergence.KindExact,
+				Fingerprint: fmt.Sprintf("fp-exact-%04d", i),
+				Members:     2,
+				Tokens:      250 - i, // scores 500 down to 374
+			})
+		}
+		// Index 64: thin wrapper family (StatScore=60) whose assembled wrapper_bypass
+		// score is 1000 (2 members * 500 tokens), outranking every exact finding.
+		stats = append(stats, codedivergence.GroupStat{
+			Kind:        codedivergence.KindExact,
+			Fingerprint: "fp-wrap-0064",
+			Members:     5,
+			Tokens:      12,
+		})
+		handler := &CodeHandler{
+			Content:      scoredWrapperNominationStore{stats: stats, entityTokens: map[string]int{"fp-wrap-0064": 500}},
+			Neo4j:        fakeGraphReader{run: syntheticWrapperGraphFn(nil, nil)},
+			GraphBackend: querycontract.GraphBackendNeo4j,
+			Profile:      ProfileLocalAuthoritative,
+		}
+		page1, trunc1, next1, meta1 := postPage(t, handler, "", 10, 0)
+		if len(page1) != 10 || !trunc1 || next1 == nil || *next1 != 10 {
+			t.Fatalf("page1 len=%d trunc=%v next=%v, want 10/true/10", len(page1), trunc1, next1)
+		}
+		if meta1.TotalCountAccuracy != pagination.AccuracyLowerBound {
+			t.Fatalf("page1 accuracy = %q, want lower_bound", meta1.TotalCountAccuracy)
+		}
+		page2, trunc2, next2, meta2 := postPage(t, handler, "", 10, *next1)
+		if len(page2) != 10 || !trunc2 || next2 == nil || *next2 != 20 {
+			t.Fatalf("page2 len=%d trunc=%v next=%v, want 10/true/20", len(page2), trunc2, next2)
+		}
+		if meta2.TotalCountAccuracy != pagination.AccuracyLowerBound {
+			t.Fatalf("page2 accuracy = %q, want lower_bound", meta2.TotalCountAccuracy)
+		}
+		seen := make(map[string]int, 20)
+		for idx, id := range append(append([]string(nil), page1...), page2...) {
+			if prev, dup := seen[id]; dup {
+				t.Fatalf("duplicate finding %q at combined positions %d and %d", id, prev, idx)
+			}
+			seen[id] = idx
+			wantID := codedivergence.StatID("repo-x", codedivergence.KindExact, fmt.Sprintf("fp-exact-%04d", idx))
+			if id != wantID {
+				t.Fatalf("combined[%d] = %q, want %q (skipped or shifted finding)", idx, id, wantID)
+			}
+		}
+	})
+
+	t.Run("wrapper_only_with_high_score_families_past_cap_32", func(t *testing.T) {
+		t.Parallel()
+		stats := make([]codedivergence.GroupStat, 0, 42)
+		entityTokens := make(map[string]int, 10)
+		for i := range 42 {
+			fp := fmt.Sprintf("fp-wrap-%04d", i)
+			tokens := 20
+			if i >= 32 {
+				tokens = 12 // lower StatScore so families 32..41 sort after 0..31
+				entityTokens[fp] = 500
+			}
+			stats = append(stats, codedivergence.GroupStat{
+				Kind:        codedivergence.KindExact,
+				Fingerprint: fp,
+				Members:     5,
+				Tokens:      tokens,
+			})
+		}
+		handler := &CodeHandler{
+			Content:      scoredWrapperNominationStore{stats: stats, entityTokens: entityTokens},
+			Neo4j:        fakeGraphReader{run: syntheticWrapperGraphFn(nil, nil)},
+			GraphBackend: querycontract.GraphBackendNeo4j,
+			Profile:      ProfileLocalAuthoritative,
+		}
+		seen := map[string]int{}
+		offset := 0
+		for pageNum := range 6 {
+			ids, trunc, next, meta := postPage(t, handler, "wrapper_bypass", 10, offset)
+			if !trunc || meta.TotalCountAccuracy != pagination.AccuracyLowerBound {
+				t.Fatalf("page %d trunc=%v accuracy=%q, want true/lower_bound", pageNum, trunc, meta.TotalCountAccuracy)
+			}
+			for _, id := range ids {
+				if prev, dup := seen[id]; dup {
+					t.Fatalf("duplicate wrapper finding %q on page %d (first seen on page %d)", id, pageNum, prev)
+				}
+				seen[id] = pageNum
+			}
+			if next == nil {
+				break
+			}
+			offset = *next
+		}
+		if len(seen) != 32 {
+			t.Fatalf("unique wrapper findings across pages = %d, want 32", len(seen))
+		}
+	})
 }

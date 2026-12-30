@@ -313,9 +313,12 @@ func TestReplatformingRollupsSnapshotExactAtOrBelowCeiling(t *testing.T) {
 	}
 }
 
-// BenchmarkReplatformingRollupsLoad compares the single-snapshot LIMIT 10001
-// reader (1 list query) against the multi-page OFFSET fallback (21 list
-// queries including ceiling probe) over 10,025 findings.
+// BenchmarkReplatformingRollupsLoad is a synthetic in-memory fake-store
+// benchmark measuring handler aggregation, slice-growth, and query-count
+// overhead between the single-snapshot LIMIT 10001 reader (1 list call) and
+// the multi-page OFFSET fallback (21 list calls including ceiling probe) over
+// 10,025 findings. Live PostgreSQL SQL execution and index plans are measured
+// separately via EXPLAIN (ANALYZE, BUFFERS) against Postgres 18.
 func BenchmarkReplatformingRollupsLoad(b *testing.B) {
 	rows := makeRollupFindingRows(replatformingRollupsMaxScan + 25)
 	filter := ManagementFilter{
