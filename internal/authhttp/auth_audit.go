@@ -22,9 +22,10 @@ const governanceAuditAppendTimeout = 500 * time.Millisecond
 // read_authorization, so an operator filtering the audit trail for denied
 // writes does not miss unauthenticated POST/PUT/PATCH/DELETE attempts filed as
 // reads. Reads (GET/HEAD and other non-mutating methods) keep
-// read_authorization. Post-authentication 403 refusals (scoped route-policy
-// denials and browser-session CSRF denials) do not call this helper and stay
-// read_authorization.
+// read_authorization. Scoped route-policy 403 refusals (post-authentication)
+// and browser-session CSRF 403 denials (which may fast-fail before querying
+// browser_sessions when X-Eshu-CSRF is missing) do not call this helper and
+// stay read_authorization for compatibility.
 func authorizationDenialEventType(r *http.Request) governanceaudit.EventType {
 	switch r.Method {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
