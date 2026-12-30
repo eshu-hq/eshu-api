@@ -285,7 +285,7 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() || (filter.OwningRepoID != "" && access.Scoped() && !access.AllowsRepositoryID(filter.OwningRepoID)) {
 		recordCloudResourceList(r.Context(), start, 0, 0, false, "ok")
-		writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, offset, CloudResourceSummary{HasTotalGroups: true}, cloudResourceSummaryPostgresReason)
+		writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, offset, CloudResourceSummary{HasTotalGroups: true}, cloudResourceSummaryEmptyGrantReason)
 		return
 	}
 	if includeCatalog && catalogAppliesToSummaryGroupBy(groupBy) {

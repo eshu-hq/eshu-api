@@ -161,29 +161,38 @@ func TestPackageRegistryListCorrelationsUsesBoundedPostgresStore(t *testing.T) {
 func TestPackageRegistryCorrelationQueryExcludesTombstones(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(listPackageRegistryCorrelationsQuery, "fact.is_tombstone = FALSE") {
-		t.Fatalf("listPackageRegistryCorrelationsQuery must exclude tombstone facts:\n%s", listPackageRegistryCorrelationsQuery)
+	query, _ := buildListPackageRegistryCorrelationsQuery(CorrelationFilter{PackageID: "pkg:npm/a"}, 11)
+	if !strings.Contains(query, "fact.is_tombstone = FALSE") {
+		t.Fatalf("buildListPackageRegistryCorrelationsQuery must exclude tombstone facts:\n%s", query)
 	}
 }
 
 func TestPackageRegistryCorrelationQuerySupportsBatchedPackageIDs(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(listPackageRegistryCorrelationsQuery, "fact.payload->>'package_id' = ANY($9::text[])") {
-		t.Fatalf("listPackageRegistryCorrelationsQuery must batch on package_id = ANY for the dependency-chain publisher read:\n%s", listPackageRegistryCorrelationsQuery)
+	query, _ := buildListPackageRegistryCorrelationsQuery(CorrelationFilter{PackageIDs: []string{"pkg:npm/a"}}, 11)
+	if !strings.Contains(query, "fact.payload->>'package_id' = ANY($1::text[])") {
+		t.Fatalf("buildListPackageRegistryCorrelationsQuery must batch on package_id = ANY for the dependency-chain publisher read:\n%s", query)
 	}
 }
 
 func TestPackageRegistryCorrelationQuerySupportsRelationshipKindsFilter(t *testing.T) {
 	t.Parallel()
 
-	// The $10 relationship_kind filter must appear BEFORE the LIMIT clause so
+	// The relationship_kind filter must appear BEFORE the LIMIT clause so
 	// that the bounded page for the dependency-chain phase-2 publisher read
 	// contains only publisher-kind rows (publication/ownership). Without this
 	// WHERE predicate, a popular package with many consumer rows could fill the
 	// page before any publisher rows appear, silently dropping them.
-	if !strings.Contains(listPackageRegistryCorrelationsQuery, "fact.payload->>'relationship_kind' = ANY($10::text[])") {
-		t.Fatalf("listPackageRegistryCorrelationsQuery must filter on relationship_kind = ANY($10) before LIMIT:\n%s", listPackageRegistryCorrelationsQuery)
+	query, _ := buildListPackageRegistryCorrelationsQuery(CorrelationFilter{
+		PackageIDs:        []string{"pkg:npm/a"},
+		RelationshipKinds: []string{"publication", "ownership"},
+	}, 11)
+	if !strings.Contains(query, "fact.payload->>'relationship_kind' = ANY($2::text[])") {
+		t.Fatalf("buildListPackageRegistryCorrelationsQuery must filter on relationship_kind = ANY before LIMIT:\n%s", query)
+	}
+	if strings.Index(query, "fact.payload->>'relationship_kind' = ANY($2::text[])") > strings.Index(query, "LIMIT") {
+		t.Fatalf("relationship_kind filter appears after LIMIT:\n%s", query)
 	}
 }
 
@@ -204,11 +213,12 @@ func TestPackageRegistryCorrelationQueryIncludesPublicationFacts(t *testing.T) {
 func TestPackageRegistryCorrelationQuerySelectsFactKindAndSchemaVersion(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(listPackageRegistryCorrelationsQuery, "fact.fact_kind") {
-		t.Fatalf("listPackageRegistryCorrelationsQuery must select fact.fact_kind for the typed decode dispatch:\n%s", listPackageRegistryCorrelationsQuery)
+	query, _ := buildListPackageRegistryCorrelationsQuery(CorrelationFilter{PackageID: "pkg:npm/a"}, 11)
+	if !strings.Contains(query, "fact.fact_kind") {
+		t.Fatalf("buildListPackageRegistryCorrelationsQuery must select fact.fact_kind for the typed decode dispatch:\n%s", query)
 	}
-	if !strings.Contains(listPackageRegistryCorrelationsQuery, "fact.schema_version") {
-		t.Fatalf("listPackageRegistryCorrelationsQuery must select fact.schema_version for the typed decode seam:\n%s", listPackageRegistryCorrelationsQuery)
+	if !strings.Contains(query, "fact.schema_version") {
+		t.Fatalf("buildListPackageRegistryCorrelationsQuery must select fact.schema_version for the typed decode seam:\n%s", query)
 	}
 }
 

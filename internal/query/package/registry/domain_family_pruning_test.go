@@ -20,6 +20,7 @@ var registryFactRecordsScanRE = regexp.MustCompile(`(?i)\b(?:FROM|JOIN)\s+fact_r
 func TestPackageRegistryDomainFamilyPruningMatchesFactKind(t *testing.T) {
 	t.Parallel()
 
+	correlationsQuery, _ := buildListPackageRegistryCorrelationsQuery(CorrelationFilter{PackageID: "pkg:npm/example"}, 11)
 	cases := []struct {
 		name      string
 		query     string
@@ -28,8 +29,8 @@ func TestPackageRegistryDomainFamilyPruningMatchesFactKind(t *testing.T) {
 		wantFam   facts.DomainFamily
 	}{
 		{
-			name:      "listPackageRegistryCorrelationsQuery",
-			query:     listPackageRegistryCorrelationsQuery,
+			name:      "buildListPackageRegistryCorrelationsQuery",
+			query:     correlationsQuery,
 			qualifier: "fact",
 			kinds:     packageRegistryCorrelationFactKinds(),
 			wantFam:   facts.DomainFamilyReducerDerived,

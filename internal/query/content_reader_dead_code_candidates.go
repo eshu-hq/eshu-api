@@ -78,7 +78,7 @@ func (cr *ContentReader) DeadCodeCandidateRows(
 		       coalesce(language, ''), start_line, end_line, metadata
 		FROM content_entities
 		WHERE %s
-		ORDER BY repo_id, relative_path, entity_name, entity_id
+		ORDER BY repo_id, relative_path, start_line, entity_id
 		LIMIT $%d OFFSET $%d
 	`, strings.Join(clauses, "\n\t\t  AND "), len(args)-1, len(args))
 	rows, err := cr.db.QueryContext(ctx, statement, args...)

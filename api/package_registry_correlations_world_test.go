@@ -108,12 +108,16 @@ func (w *packageRegistryCorrelationsWorld) serve(query string, args []driver.Nam
 	defer w.mu.Unlock()
 	switch {
 	case strings.Contains(query, packageRegistryCorrelationsFactsFragment):
-		filter := [4]string{corrArgString(args, 1), corrArgString(args, 2), corrArgString(args, 3), corrArgString(args, 4)}
+		read, err := chainsReadFrom(query, args)
+		if err != nil {
+			return nil, nil, true, err
+		}
+		filter := [4]string{read.packageID, read.repositoryID, read.relationshipKind, read.after}
 		w.factFilters = append(w.factFilters, filter)
 		if w.factsErr != nil {
 			return nil, nil, true, w.factsErr
 		}
-		return []string{"fact_id", "fact_kind", "schema_version", "payload"}, w.factRows(filter, corrArgInt(args, 5)), true, nil
+		return []string{"fact_id", "fact_kind", "schema_version", "payload"}, w.factRows(filter, read.limit), true, nil
 	case strings.Contains(query, packageRegistryCorrelationsCatalogFragment):
 		selector := corrArgString(args, 0)
 		w.catalogSelectors = append(w.catalogSelectors, selector)

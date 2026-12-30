@@ -63,13 +63,14 @@ JOIN scope_generations AS g
 WHERE fr.fact_kind = 'reducer_aws_cloud_runtime_drift_finding'
   AND fr.domain_family = 'reducer_derived'
   AND fr.is_tombstone = FALSE
+  AND s.collector_kind IN ('aws', 'aws_cloud')
   AND fr.payload->>'finding_kind' = $1`)
 	args := []any{
 		"launch_template_ami_regression",
 	}
 	if len(filter.ScopeIDs) > 0 {
 		args = append(args, array.StringArray(filter.ScopeIDs))
-		fmt.Fprintf(&b, " AND fr.scope_id = ANY($%d::text[])", len(args))
+		fmt.Fprintf(&b, " AND s.scope_id = ANY($%d::text[]) AND fr.scope_id = ANY($%d::text[])", len(args), len(args))
 	}
 	acct := strings.TrimSpace(filter.AccountID)
 	region := strings.ToLower(strings.TrimSpace(filter.Region))
@@ -78,14 +79,14 @@ WHERE fr.fact_kind = 'reducer_aws_cloud_runtime_drift_finding'
 		exact := fmt.Sprintf("aws:%s:%s", acct, region)
 		prefix := fmt.Sprintf("aws:%s:%s:%%", escapeLike(acct), escapeLike(region))
 		args = append(args, exact, prefix)
-		fmt.Fprintf(&b, " AND (fr.scope_id = $%d OR fr.scope_id LIKE $%d ESCAPE '\\')", len(args)-1, len(args))
+		fmt.Fprintf(&b, " AND (s.scope_id = $%d OR s.scope_id LIKE $%d ESCAPE '\\') AND (fr.scope_id = $%d OR fr.scope_id LIKE $%d ESCAPE '\\')", len(args)-1, len(args), len(args)-1, len(args))
 	case acct != "":
 		args = append(args, fmt.Sprintf("aws:%s:%%", escapeLike(acct)))
-		fmt.Fprintf(&b, " AND fr.scope_id LIKE $%d ESCAPE '\\'", len(args))
+		fmt.Fprintf(&b, " AND s.scope_id LIKE $%d ESCAPE '\\' AND fr.scope_id LIKE $%d ESCAPE '\\'", len(args), len(args))
 	case region != "":
 		escapedRegion := escapeLike(region)
 		args = append(args, fmt.Sprintf("aws:%%:%s", escapedRegion), fmt.Sprintf("aws:%%:%s:%%", escapedRegion))
-		fmt.Fprintf(&b, " AND (fr.scope_id LIKE $%d ESCAPE '\\' OR fr.scope_id LIKE $%d ESCAPE '\\')", len(args)-1, len(args))
+		fmt.Fprintf(&b, " AND (s.scope_id LIKE $%d ESCAPE '\\' OR s.scope_id LIKE $%d ESCAPE '\\') AND (fr.scope_id LIKE $%d ESCAPE '\\' OR fr.scope_id LIKE $%d ESCAPE '\\')", len(args)-1, len(args), len(args)-1, len(args))
 	}
 	b.WriteString(" ORDER BY fr.scope_id ASC, fr.fact_id ASC")
 	args = append(args, limit)

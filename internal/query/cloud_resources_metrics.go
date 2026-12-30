@@ -170,8 +170,9 @@ func canUseNeo4jCloudResourceSummary(
 }
 
 const (
-	cloudResourceSummaryNeo4jReason    = "grouped directly from projected CloudResource graph nodes (agrees with the owner ledger once projection converges; scoped, management_origin, owning_repo_id, and q reads stay on the Postgres owner ledger)"
-	cloudResourceSummaryPostgresReason = "authorized and grouped from the current graph owner ledger, with each winning row's stamped scope generation re-checked active and in grant at query time"
+	cloudResourceSummaryNeo4jReason      = "grouped directly from projected CloudResource graph nodes (agrees with the owner ledger once projection converges; scoped, management_origin, owning_repo_id, and q reads stay on the Postgres owner ledger)"
+	cloudResourceSummaryPostgresReason   = "authorized and grouped from the current graph owner ledger, with each winning row's stamped scope generation re-checked active and in grant at query time (excludes unstamped or superseded owner rows that may still appear in unscoped Neo4j graph summaries until retraction converges)"
+	cloudResourceSummaryEmptyGrantReason = "no granted cloud resource scopes or repositories match the requested scope; returned an empty summary without querying the owner ledger"
 )
 
 func (h *InfraHandler) summarizeCloudResourcesFromNeo4j(

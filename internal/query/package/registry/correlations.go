@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
@@ -166,20 +167,8 @@ func (s PostgresCorrelationStore) ListPackageRegistryCorrelations(
 	}
 	fetchLimit := filter.Limit + 1
 
-	rows, err := s.queryer().QueryContext(
-		ctx,
-		listPackageRegistryCorrelationsQuery,
-		packageRegistryCorrelationFactKinds(),
-		filter.PackageID,
-		filter.RepositoryID,
-		filter.RelationshipKind,
-		filter.AfterCorrelationID,
-		fetchLimit,
-		array.Of(filter.AllowedRepositoryIDs),
-		array.Of(filter.AllowedScopeIDs),
-		array.Of(filter.PackageIDs),
-		array.Of(filter.RelationshipKinds),
-	)
+	query, args := buildListPackageRegistryCorrelationsQuery(filter, fetchLimit)
+	rows, err := s.queryer().QueryContext(ctx, query, args...)
 	if err != nil {
 		return CorrelationPage{}, fmt.Errorf("list package registry correlations: %w", err)
 	}
@@ -211,7 +200,70 @@ func (s PostgresCorrelationStore) ListPackageRegistryCorrelations(
 	return page, nil
 }
 
-const listPackageRegistryCorrelationsQuery = `
+func quoteSQLStringLiterals(values []string) string {
+	quoted := make([]string, len(values))
+	for i, v := range values {
+		quoted[i] = "'" + strings.ReplaceAll(v, "'", "''") + "'"
+	}
+	return strings.Join(quoted, ", ")
+}
+
+// buildListPackageRegistryCorrelationsQuery constructs the bounded correlation
+// SQL dynamically with literal closed-set fact kinds derived directly from
+// packageRegistryCorrelationFactKinds(), package_registry/reducer scope
+// narrowing, and only the active caller filters so PostgreSQL stays on the
+// selective (scope_id, generation_id, fact_kind) index instead of collapsing
+// onto a generic plan across all active ingestion scopes (#13599).
+func buildListPackageRegistryCorrelationsQuery(filter CorrelationFilter, fetchLimit int) (string, []any) {
+	clauses := []string{
+		"fact.fact_kind IN (" + quoteSQLStringLiterals(packageRegistryCorrelationFactKinds()) + ")",
+		"fact.domain_family = 'reducer_derived'",
+		"fact.is_tombstone = FALSE",
+		"scope.collector_kind IN ('package_registry', 'reducer')",
+		"generation.status = 'active'",
+	}
+	args := make([]any, 0, 8)
+	addArg := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	if filter.PackageID != "" {
+		clauses = append(clauses, "fact.payload->>'package_id' = "+addArg(filter.PackageID))
+	}
+	if filter.RepositoryID != "" {
+		clauses = append(clauses, "fact.payload->>'repository_id' = "+addArg(filter.RepositoryID))
+	}
+	if filter.RelationshipKind != "" {
+		clauses = append(clauses, "fact.payload->>'relationship_kind' = "+addArg(filter.RelationshipKind))
+	}
+	if filter.AfterCorrelationID != "" {
+		clauses = append(clauses, "fact.fact_id > "+addArg(filter.AfterCorrelationID))
+	}
+	if len(filter.PackageIDs) > 0 {
+		clauses = append(clauses, "fact.payload->>'package_id' = ANY("+addArg(array.Of(filter.PackageIDs))+"::text[])")
+	}
+	if len(filter.RelationshipKinds) > 0 {
+		clauses = append(clauses, "fact.payload->>'relationship_kind' = ANY("+addArg(array.Of(filter.RelationshipKinds))+"::text[])")
+	}
+	if len(filter.AllowedRepositoryIDs) > 0 || len(filter.AllowedScopeIDs) > 0 {
+		authArms := make([]string, 0, 3)
+		if len(filter.AllowedRepositoryIDs) > 0 {
+			repoArg := addArg(array.Of(filter.AllowedRepositoryIDs))
+			authArms = append(authArms,
+				"fact.payload->>'repository_id' = ANY("+repoArg+"::text[])",
+				"fact.payload->'candidate_repository_ids' ?| "+repoArg+"::text[]",
+			)
+		}
+		if len(filter.AllowedScopeIDs) > 0 {
+			scopeArg := addArg(array.Of(filter.AllowedScopeIDs))
+			authArms = append(authArms, "fact.scope_id = ANY("+scopeArg+"::text[])")
+		}
+		clauses = append(clauses, "("+strings.Join(authArms, " OR ")+")")
+	}
+	limitArg := addArg(fetchLimit)
+	// #nosec G201 -- interpolates only fixed column predicate fragments and
+	// integer placeholder indices; all caller values are bound as parameters.
+	query := fmt.Sprintf(`
 SELECT fact.fact_id, fact.fact_kind, fact.schema_version, fact.payload
 FROM fact_records AS fact
 JOIN ingestion_scopes AS scope
@@ -220,31 +272,12 @@ JOIN ingestion_scopes AS scope
 JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
-WHERE fact.fact_kind = ANY($1::text[])
-  AND fact.domain_family = 'reducer_derived'
-  AND fact.is_tombstone = FALSE
-  AND generation.status = 'active'
-  AND ($2 = '' OR fact.payload->>'package_id' = $2)
-  AND ($3 = '' OR fact.payload->>'repository_id' = $3)
-  AND ($4 = '' OR fact.payload->>'relationship_kind' = $4)
-  AND ($5 = '' OR fact.fact_id > $5)
-  AND (
-    COALESCE(cardinality($9::text[]), 0) = 0
-    OR fact.payload->>'package_id' = ANY($9::text[])
-  )
-  AND (
-    COALESCE(cardinality($10::text[]), 0) = 0
-    OR fact.payload->>'relationship_kind' = ANY($10::text[])
-  )
-  AND (
-    (COALESCE(cardinality($7::text[]), 0) = 0 AND COALESCE(cardinality($8::text[]), 0) = 0)
-    OR fact.payload->>'repository_id' = ANY($7::text[])
-    OR fact.payload->'candidate_repository_ids' ?| $7::text[]
-    OR fact.scope_id = ANY($8::text[])
-  )
+WHERE %s
 ORDER BY fact.fact_id ASC
-LIMIT $6
-`
+LIMIT %s
+`, strings.Join(clauses, "\n  AND "), limitArg)
+	return query, args
+}
 
 // packageRegistryCorrelationFactKinds lists every reducer fact kind the
 // correlation read binds: package ownership, consumption, and publication.

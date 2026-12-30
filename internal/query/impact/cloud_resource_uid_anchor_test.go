@@ -60,7 +60,7 @@ func TestTraceResourceToCodeAnchorsCloudResourceOnUID(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 	}
-	if !strings.HasPrefix(gotCypher, "MATCH path = (start:CloudResource {uid: $start_id})-[*1..4]->(repo:Repository)") {
+	if !strings.HasPrefix(gotCypher, "MATCH path = (start:CloudResource {uid: $start_id})-[:!CAN_REACH_LATERALLY]->{1,4}(repo:Repository)") {
 		t.Fatalf("trace traversal must anchor on the CloudResource uid unique index:\n%s", gotCypher)
 	}
 	if got := gotParams["start_id"]; got != uidAnchorTestUID {
@@ -112,7 +112,7 @@ func TestScopedTraceResourceToCodeAnchorsCloudResourceOnUID(t *testing.T) {
 		t.Fatalf("traversal statements = %d, want 1; body = %s", len(capture.cyphers), rec.Body.String())
 	}
 	cypher, params := capture.cyphers[0], capture.params[0]
-	wantHead := "MATCH path = (start:CloudResource {uid: $start_id})-[*1..3]->(repo:Repository)\nWHERE (repo.id IN $allowed_repository_ids OR repo.id IN $allowed_scope_ids)"
+	wantHead := "MATCH path = (start:CloudResource {uid: $start_id})-[:!CAN_REACH_LATERALLY]->{1,3}(repo:Repository)\nWHERE (repo.id IN $allowed_repository_ids OR repo.id IN $allowed_scope_ids)"
 	if !strings.HasPrefix(cypher, wantHead) {
 		t.Fatalf("scoped traversal must anchor on the CloudResource uid with the grant on the terminal:\n%s", cypher)
 	}
@@ -303,7 +303,7 @@ func TestTraceResourceToCodeAnchorsContainerImageOnUIDAndFiltersScopedGrants(t *
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (ungranted image filtered before ambiguity); body = %s", rec.Code, rec.Body.String())
 	}
-	if !strings.HasPrefix(gotCypher, "MATCH path = (start:ContainerImage {uid: $start_id})-[*1..4]->(repo:Repository)") {
+	if !strings.HasPrefix(gotCypher, "MATCH path = (start:ContainerImage {uid: $start_id})-[:!CAN_REACH_LATERALLY]->{1,4}(repo:Repository)") {
 		t.Fatalf("traversal must anchor ContainerImage on uid unique index:\n%s", gotCypher)
 	}
 	if got := gotParams["start_id"]; got != "oci:manifest:sha256:granted" {

@@ -154,11 +154,15 @@ func TestPackageRegistryHandlerPassesScopedGrants(t *testing.T) {
 func TestPackageRegistryCorrelationSQLAppliesScopedAuthorizationBeforeOrder(t *testing.T) {
 	t.Parallel()
 
-	query := listPackageRegistryCorrelationsQuery
+	query, _ := buildListPackageRegistryCorrelationsQuery(CorrelationFilter{
+		RepositoryID:         "repo://example/api",
+		AllowedRepositoryIDs: []string{"repo://example/api"},
+		AllowedScopeIDs:      []string{"git-repository-scope:example/api"},
+	}, 11)
 	for _, want := range []string{
-		"fact.scope_id = ANY($8::text[])",
-		"fact.payload->>'repository_id' = ANY($7::text[])",
-		"fact.payload->'candidate_repository_ids' ?| $7::text[]",
+		"fact.scope_id = ANY($3::text[])",
+		"fact.payload->>'repository_id' = ANY($2::text[])",
+		"fact.payload->'candidate_repository_ids' ?| $2::text[]",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("query missing %q:\n%s", want, query)

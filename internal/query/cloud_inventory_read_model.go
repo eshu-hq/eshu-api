@@ -90,6 +90,7 @@ func buildCloudInventoryIdentitiesSQL(filter cloudInventoryFilter) (string, []an
 		"fact_records.fact_kind = '" + cloudInventoryFactKind + "'",
 		"fact_records.domain_family = 'reducer_derived'",
 		"fact_records.is_tombstone = FALSE",
+		cloudInventoryScopeCollectorKindClause(filter.Provider),
 		"fact_records.payload->>'resource_type' IS DISTINCT FROM 'aws_appsync_api_key' AND fact_records.payload->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'",
 	}
 	addPayloadFilter := func(field string, value string) {

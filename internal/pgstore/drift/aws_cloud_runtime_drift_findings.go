@@ -263,14 +263,17 @@ func buildAWSCloudRuntimeDriftFindingQuery(
 	args := []any{AWSCloudRuntimeDriftFindingFactKind}
 	conditions := []string{
 		"fact.fact_kind = $1",
+		"fact.domain_family = 'reducer_derived'",
 		"fact.is_tombstone = false",
+		"scope.collector_kind IN ('aws', 'aws_cloud')",
 	}
 	addArg := func(value any) string {
 		args = append(args, value)
 		return fmt.Sprintf("$%d", len(args))
 	}
 	if filter.ScopeID != "" {
-		conditions = append(conditions, "fact.scope_id = "+addArg(filter.ScopeID))
+		scopeArg := addArg(filter.ScopeID)
+		conditions = append(conditions, "scope.scope_id = "+scopeArg, "fact.scope_id = "+scopeArg)
 	} else if filter.AccountID != "" {
 		if filter.Region != "" {
 			// Match both 3-part regional scopes (aws:<account>:<region>) and
@@ -281,9 +284,13 @@ func buildAWSCloudRuntimeDriftFindingQuery(
 			// bind across the full disjunction.
 			exact := addArg(awsRegionalScopeID(filter.AccountID, filter.Region))
 			prefix := addArg(awsScopePrefix(filter.AccountID, filter.Region))
-			conditions = append(conditions, fmt.Sprintf("(fact.scope_id = %s OR fact.scope_id LIKE %s)", exact, prefix))
+			conditions = append(conditions,
+				fmt.Sprintf("(scope.scope_id = %s OR scope.scope_id LIKE %s)", exact, prefix),
+				fmt.Sprintf("(fact.scope_id = %s OR fact.scope_id LIKE %s)", exact, prefix),
+			)
 		} else {
-			conditions = append(conditions, "fact.scope_id LIKE "+addArg(awsScopePrefix(filter.AccountID, "")))
+			prefix := addArg(awsScopePrefix(filter.AccountID, ""))
+			conditions = append(conditions, "scope.scope_id LIKE "+prefix, "fact.scope_id LIKE "+prefix)
 		}
 	}
 	if filter.ARN != "" {
