@@ -25,6 +25,10 @@ const ReplatformingRollupsCapability = "replatforming.rollups.readiness"
 const (
 	replatformingRollupsCountFailedMessage = "count replatforming rollup findings failed"
 	replatformingRollupsListFailedMessage  = "list replatforming rollup findings failed"
+	// replatformingRollupsMaxScan bounds the total findings scanned across
+	// pages when assembling account/environment/service rollups so a single
+	// request aggregates all matching rows without unbounded memory growth.
+	replatformingRollupsMaxScan = 10000
 )
 
 func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Request) {
@@ -71,15 +75,46 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 		writeIaCReadFailure(w, r, err, ReplatformingRollupsCapability, replatformingRollupsCountFailedMessage)
 		return
 	}
-	findings, err := h.Management.ListUnmanagedCloudResources(r.Context(), filter)
-	if err != nil {
-		writeIaCReadFailure(w, r, err, ReplatformingRollupsCapability, replatformingRollupsListFailedMessage)
-		return
+	scanCap := totalFindings
+	if scanCap > replatformingRollupsMaxScan {
+		scanCap = replatformingRollupsMaxScan
+	}
+	findings := make([]ManagementFindingRow, 0, max(scanCap, 0))
+	pageFilter := filter
+	pageFilter.Limit = managementMaxLimit
+	pageFilter.Offset = 0
+	for {
+		page, listErr := h.Management.ListUnmanagedCloudResources(r.Context(), pageFilter)
+		if listErr != nil {
+			writeIaCReadFailure(w, r, listErr, ReplatformingRollupsCapability, replatformingRollupsListFailedMessage)
+			return
+		}
+		if len(page) == 0 {
+			break
+		}
+		if scanCap > 0 {
+			remaining := scanCap - len(findings)
+			if remaining <= 0 {
+				break
+			}
+			if len(page) > remaining {
+				page = page[:remaining]
+			}
+		}
+		findings = append(findings, page...)
+		if len(page) < pageFilter.Limit || (scanCap > 0 && len(findings) >= scanCap) {
+			break
+		}
+		pageFilter.Offset += len(page)
 	}
 	findings = normalizeIaCManagementFindingsSafety(findings)
 	rollups := buildReplatformingRollups(findings, filter)
 
-	truncated := ManagementTruncated(filter.Offset, len(findings), totalFindings)
+	truncated := len(findings) < totalFindings
+	effectiveLimit := filter.Limit
+	if len(findings) > effectiveLimit {
+		effectiveLimit = len(findings)
+	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"scope_id":      filter.ScopeID,
 		"account_id":    filter.AccountID,
@@ -98,8 +133,8 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 		"limit":                 filter.Limit,
 		"offset":                filter.Offset,
 		"truncated":             truncated,
-		"next_offset":           ManagementNextOffset(filter.Offset, len(findings), totalFindings),
-		"pagination":            pagination.OffsetExact(len(findings), filter.Limit, filter.Offset, totalFindings, truncated, ""),
+		"next_offset":           ManagementNextOffset(0, len(findings), totalFindings),
+		"pagination":            pagination.OffsetExact(len(findings), effectiveLimit, 0, totalFindings, truncated, ""),
 		"truth_basis":           "materialized_reducer_rows",
 		"analysis_status":       "replatforming_rollups",
 		"recommended_next_checks": []string{
@@ -108,10 +143,10 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 			"review the refused readiness count; refused items must not drive Terraform import automation",
 		},
 		"limitations": []string{
-			"bounded to the active AWS runtime drift reducer facts within the requested limit",
+			"aggregates active AWS runtime drift reducer facts matching the requested scope up to the scan ceiling",
 			"source states are preserved per item; unsupported, stale, and unavailable are never folded into clean",
 			"ambiguous or missing service and environment attribution is counted under explicit buckets, never guessed",
-			"counts reflect the bounded page; when truncated is true, re-run with offset or a tighter scope for a full rollup",
+			"when truncated is true, narrow the scope or region to aggregate all matching findings",
 		},
 	}, querycontract.BuildTruthEnvelope(
 		h.profile(),

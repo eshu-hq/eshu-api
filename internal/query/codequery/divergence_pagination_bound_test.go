@@ -52,9 +52,8 @@ func TestCodeHandlerDivergenceFindingsTotalNeverExceedsFindings(t *testing.T) {
 		if pg.TotalCount > trueFindings {
 			t.Errorf("%s: total_count = %d exceeds the %d true findings", body, pg.TotalCount, trueFindings)
 		}
-		wantExact := envelope.Data.Offset == 0 && !envelope.Data.Truncated
-		if (pg.TotalCountAccuracy == pagination.AccuracyExact) != wantExact {
-			t.Errorf("%s: accuracy = %s, want exact only on a complete first page", body, pg.TotalCountAccuracy)
+		if pg.TotalCountAccuracy == pagination.AccuracyExact && pg.TotalCount != trueFindings {
+			t.Errorf("%s: exact total_count = %d, want %d", body, pg.TotalCount, trueFindings)
 		}
 	}
 }

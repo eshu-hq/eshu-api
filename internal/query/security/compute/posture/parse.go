@@ -249,6 +249,16 @@ func fitSummaryBudget(resp SummaryResponse, truth *querycontract.TruthEnvelope) 
 	}
 	origGroups := resp.Groups
 	origCount := len(origGroups)
+	wasExact := resp.Pagination.TotalCountAccuracy == pagination.AccuracyExact
+	wasTruncated := resp.Truncated
+	knownTotal := resp.Pagination.TotalCount
+	minTotal := resp.Offset + origCount
+	if wasTruncated {
+		minTotal = resp.Offset + origCount + 1
+	}
+	if knownTotal > minTotal {
+		minTotal = knownTotal
+	}
 	var trimmedTruth *querycontract.TruthEnvelope
 	if truth != nil {
 		cp := *truth
@@ -265,7 +275,14 @@ func fitSummaryBudget(resp SummaryResponse, truth *querycontract.TruthEnvelope) 
 		c.Groups = origGroups[:n]
 		c.Truncated = true
 		c.NextOffset = nextPostureOffset(c.Offset, n, true)
-		c.Pagination = pagination.OffsetLowerBound(n, c.Limit, c.Offset, true, "").WithMinTotalCount(c.Offset + origCount)
+		if wasExact {
+			c.Pagination = pagination.OffsetExact(n, c.Limit, c.Offset, knownTotal, true, "")
+		} else {
+			c.Pagination = pagination.OffsetLowerBound(n, c.Limit, c.Offset, true, "").WithMinTotalCount(minTotal)
+		}
+		if c.Pagination.HasMore && c.Pagination.TotalPages <= c.Pagination.CurrentPage {
+			c.Pagination.TotalPages = c.Pagination.CurrentPage + 1
+		}
 		if c.NextOffset == nil {
 			c.Pagination.NextArgs = nil
 		}

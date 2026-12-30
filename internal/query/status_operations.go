@@ -254,7 +254,16 @@ func operationsToMapWithOffset(ops status.OperationsReport, offset int, scoped b
 	}
 
 	result["health"] = healthToMap(ops.Health)
-	result["collectors"] = collectorRuntimeStatusesToSlice(ops.Collectors)
+	allCollectors := collectorRuntimeStatusesToSlice(ops.Collectors)
+	collectors := allCollectors
+	collectorsTruncated := false
+	if ops.Limit > 0 && len(collectors) > ops.Limit {
+		collectors = collectors[:ops.Limit]
+		collectorsTruncated = true
+	}
+	result["collectors"] = collectors
+	result["collectors_total"] = len(allCollectors)
+	result["collectors_truncated"] = collectorsTruncated
 	result["stage_summaries"] = stageSummariesToSlice(ops.StageSummaries)
 	result["domain_backlogs"] = domainBacklogsToSlice(ops.DomainBacklogs, nil)
 	result["queue"] = queueToMapWithDomainTotals(ops.Queue, allDomains)

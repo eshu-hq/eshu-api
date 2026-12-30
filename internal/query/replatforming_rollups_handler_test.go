@@ -294,16 +294,16 @@ func TestReplatformingRollupsTruncationFlag(t *testing.T) {
 	}
 	store := fakeIaCManagementStore{rows: rows}
 	handler := &IaCHandler{Profile: ProfileLocalAuthoritative, Management: store}
-	// limit 2 of 3 -> truncated true, rollup covers only the bounded page.
+	// Rollups aggregate all matching findings regardless of page limit (eshu#13597).
 	w, resp := postRollups(t, handler, `{"account_id":"123456789012","limit":2}`)
 	if got, want := w.Code, http.StatusOK; got != want {
 		t.Fatalf("status = %d, want %d body=%s", got, want, w.Body.String())
 	}
 	data := resp.Data.(map[string]any)
-	if got, want := data["truncated"].(bool), true; got != want {
+	if got, want := data["truncated"].(bool), false; got != want {
 		t.Fatalf("truncated = %v, want %v", got, want)
 	}
-	if got, want := data["rollup_findings_count"].(float64), float64(2); got != want {
+	if got, want := data["rollup_findings_count"].(float64), float64(3); got != want {
 		t.Fatalf("rollup_findings_count = %v, want %v", got, want)
 	}
 	if got, want := data["total_findings_count"].(float64), float64(3); got != want {
