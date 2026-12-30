@@ -4,11 +4,17 @@
 package codequery
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/internal/query/codedivergence"
+	"github.com/eshu-hq/eshu-api/internal/query/pagination"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/testutil/content"
 )
 
@@ -127,5 +133,45 @@ func TestCodeHandlerDivergenceFindingsPostFilterPagination(t *testing.T) {
 	}
 	if len(seen) != 10 {
 		t.Fatalf("walked %d unique findings, want 10", len(seen))
+	}
+}
+
+// TestCodeHandlerDivergenceFindingsDegradedOutlierStaysLowerBound proves an
+// unavailable outlier graph keeps total_count_accuracy at lower_bound rather
+// than falsely asserting exact totals (review P2-blocking).
+func TestCodeHandlerDivergenceFindingsDegradedOutlierStaysLowerBound(t *testing.T) {
+	t.Parallel()
+
+	handler := &CodeHandler{
+		Content: fakeDivergenceStore{},
+		Profile: ProfileLocalAuthoritative,
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v0/code/divergence/findings",
+		bytes.NewBufferString(`{"repo_id":"repo-x","kind":"","limit":10,"offset":0}`),
+	)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var env struct {
+		Data struct {
+			Suppressions map[string]int      `json:"suppressions"`
+			Pagination   pagination.Metadata `json:"pagination"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if env.Data.Suppressions[codedivergence.RuleOutlierGraphUnavailable] == 0 {
+		t.Fatalf("expected outlier_graph_unavailable suppression, got %+v", env.Data.Suppressions)
+	}
+	if env.Data.Pagination.TotalCountAccuracy != pagination.AccuracyLowerBound {
+		t.Fatalf("total_count_accuracy = %q, want lower_bound when outlier graph is unavailable", env.Data.Pagination.TotalCountAccuracy)
 	}
 }

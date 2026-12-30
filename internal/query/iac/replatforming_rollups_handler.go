@@ -115,6 +115,11 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 	if len(findings) > effectiveLimit {
 		effectiveLimit = len(findings)
 	}
+	// Rollups always aggregate from offset 0 up to the scan ceiling, so
+	// truncated responses withhold next_offset/next_args rather than
+	// advertising a continuation that would restart from 0.
+	pageMeta := pagination.OffsetExact(len(findings), effectiveLimit, 0, totalFindings, truncated, "")
+	pageMeta.NextArgs = nil
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"scope_id":      filter.ScopeID,
 		"account_id":    filter.AccountID,
@@ -131,10 +136,10 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 		"rollup_findings_count": len(findings),
 		"total_findings_count":  totalFindings,
 		"limit":                 filter.Limit,
-		"offset":                filter.Offset,
+		"offset":                0,
 		"truncated":             truncated,
-		"next_offset":           ManagementNextOffset(0, len(findings), totalFindings),
-		"pagination":            pagination.OffsetExact(len(findings), effectiveLimit, 0, totalFindings, truncated, ""),
+		"next_offset":           nil,
+		"pagination":            pageMeta,
 		"truth_basis":           "materialized_reducer_rows",
 		"analysis_status":       "replatforming_rollups",
 		"recommended_next_checks": []string{

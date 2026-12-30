@@ -110,3 +110,67 @@ func TestReplatformingRollupsAggregatesAllMatchingFindings(t *testing.T) {
 		t.Fatalf("unexpected pagination/truncated: pagination=%+v truncated=%v", env.Data.Pagination, env.Data.Truncated)
 	}
 }
+
+// TestReplatformingRollupsAboveCeilingWithholdsLoopingNextOffset proves that
+// when total findings exceed replatformingRollupsMaxScan, the handler reports
+// truncated=true without emitting a looping next_offset/next_args.
+func TestReplatformingRollupsAboveCeilingWithholdsLoopingNextOffset(t *testing.T) {
+	t.Parallel()
+
+	const total = replatformingRollupsMaxScan + 25
+	rows := make([]ManagementFindingRow, total)
+	for i := range rows {
+		rows[i] = ManagementFindingRow{
+			ID:               fmt.Sprintf("finding-%05d", i),
+			Provider:         "aws",
+			AccountID:        "123456789012",
+			Region:           "us-east-1",
+			ResourceType:     "aws_s3_bucket",
+			ResourceID:       fmt.Sprintf("bucket-%05d", i),
+			ARN:              fmt.Sprintf("arn:aws:s3:::bucket-%05d", i),
+			FindingKind:      FindingKindUnmanagedCloudResource,
+			ManagementStatus: ManagementStatusCloudOnly,
+			ScopeID:          "aws:123456789012:us-east-1:s3",
+		}
+	}
+	handler := &Handler{
+		Profile:    querycontract.ProfileProduction,
+		Management: pagedReplatformingRollupStore{rows: rows},
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v0/replatforming/rollups",
+		bytes.NewBufferString(`{"account_id":"123456789012","limit":10,"offset":50}`),
+	)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var env struct {
+		Data struct {
+			Offset              int  `json:"offset"`
+			NextOffset          *int `json:"next_offset"`
+			Truncated           bool `json:"truncated"`
+			RollupFindingsCount int  `json:"rollup_findings_count"`
+			TotalFindingsCount  int  `json:"total_findings_count"`
+			Pagination          struct {
+				NextArgs map[string]any `json:"next_args"`
+			} `json:"pagination"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if !env.Data.Truncated || env.Data.RollupFindingsCount != replatformingRollupsMaxScan || env.Data.TotalFindingsCount != total {
+		t.Fatalf("unexpected ceiling response: %+v", env.Data)
+	}
+	if env.Data.Offset != 0 || env.Data.NextOffset != nil || env.Data.Pagination.NextArgs != nil {
+		t.Fatalf("expected offset=0 and nil next_offset/next_args above ceiling, got %+v", env.Data)
+	}
+}

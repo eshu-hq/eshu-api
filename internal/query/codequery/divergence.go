@@ -187,6 +187,10 @@ func (h *CodeHandler) handleDivergenceFindings(w http.ResponseWriter, r *http.Re
 		pageMeta = pagination.OffsetExact(len(data.findings), normLimit, req.Offset, data.totalFound, data.truncated, "")
 	} else {
 		pageMeta = pagination.OffsetLowerBound(len(data.findings), normLimit, req.Offset, data.truncated, "")
+		// When the outlier track degraded (graph unavailable) or hydration
+		// stopped early, the true total is not proven exact even if this page
+		// has no continuation cursor.
+		pageMeta.TotalCountAccuracy = pagination.AccuracyLowerBound
 	}
 	if nextOffset == nil {
 		pageMeta.NextArgs = nil

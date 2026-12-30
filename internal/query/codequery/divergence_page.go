@@ -12,11 +12,6 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
 
-// divergenceMaxHydrateStats caps how many ranked fingerprint groups a single
-// POST /api/v0/code/divergence/findings request hydrates while filling a
-// post-suppression page, bounding worst-case latency on huge repositories.
-const divergenceMaxHydrateStats = 2000
-
 // collectDivergenceFindings hydrates ranked phase-one stats in bounded batches,
 // applies suppression and assembly before paging, and slices [offset:offset+limit]
 // over the surviving findings so pagination never returns short pages while
@@ -37,7 +32,7 @@ func (h *CodeHandler) collectDivergenceFindings(
 		batchSize = 32
 	}
 
-	assembled := make([]codedivergence.Finding, 0, targetCount)
+	assembled := make([]codedivergence.Finding, 0, min(targetCount, len(ranked)))
 	suppressions := map[string]int{}
 	mergeCounts := func(counts map[string]int) {
 		for rule, count := range counts {
@@ -45,30 +40,28 @@ func (h *CodeHandler) collectDivergenceFindings(
 		}
 	}
 
-	wrapperEmitted := false
+	totalStatSurvivors := 0
 	cursor := 0
-	for cursor < len(ranked) && cursor < divergenceMaxHydrateStats {
+	for cursor < len(ranked) {
 		end := cursor + batchSize
 		if end > len(ranked) {
 			end = len(ranked)
 		}
-		if end > divergenceMaxHydrateStats {
-			end = divergenceMaxHydrateStats
-		}
 		batch := ranked[cursor:end]
 		cursor = end
 
-		batchFindings, batchWrapper, err := h.hydrateDivergenceBatch(
+		batchFindings, err := h.hydrateDivergenceBatch(
 			ctx, reader, req, batch, wrapperRequested, mergeCounts,
 		)
 		if err != nil {
 			return divergenceFindingsData{}, err
 		}
-		if batchWrapper {
-			wrapperEmitted = true
-		}
+		totalStatSurvivors += len(batchFindings)
 		assembled = append(assembled, batchFindings...)
 		codedivergence.SortFindings(assembled)
+		if len(assembled) > targetCount {
+			assembled = assembled[:targetCount]
+		}
 
 		// StatScore(stat) = members * tokens is an upper bound on the
 		// post-suppression score of any finding assembled from that stat.
@@ -82,11 +75,10 @@ func (h *CodeHandler) collectDivergenceFindings(
 		}
 	}
 
-	statTruncated := len(assembled) > req.Offset+displayLimit || cursor < len(ranked)
-	outlierEmitted := false
+	statTruncated := totalStatSurvivors > req.Offset+displayLimit || cursor < len(ranked)
 	outlierEvaluated := !outlierRequested
+	totalFound := totalStatSurvivors
 	if outlierRequested && !statTruncated {
-		outlierEvaluated = true
 		track, counts, err := h.assembleOutlierTrack(ctx, req.RepoID, req.IncludeTests)
 		if err != nil {
 			if errors.Is(err, querycontract.ErrGraphUnavailable) {
@@ -95,29 +87,38 @@ func (h *CodeHandler) collectDivergenceFindings(
 				return divergenceFindingsData{}, err
 			}
 		} else {
+			outlierEvaluated = true
 			mergeCounts(counts)
 			if len(track) > 0 {
-				outlierEmitted = true
+				codedivergence.SortFindings(track)
+				totalFound += len(track)
 				assembled = append(assembled, track...)
 			}
 		}
 	}
 
-	totalFound := len(assembled)
 	exhausted := cursor == len(ranked) && outlierEvaluated
 	start := req.Offset
-	if start > totalFound {
-		start = totalFound
+	if start > len(assembled) {
+		start = len(assembled)
 	}
 	end := start + displayLimit
-	if end > totalFound {
-		end = totalFound
+	if end > len(assembled) {
+		end = len(assembled)
 	}
 	page := assembled[start:end]
-	truncated := end < totalFound || !exhausted
+	truncated := req.Offset+len(page) < totalFound || cursor < len(ranked)
 
+	wrapperEmitted := false
+	outlierEmitted := false
 	findings := make([]map[string]any, 0, len(page))
 	for _, finding := range page {
+		if finding.Kind == codedivergence.KindWrapperBypass {
+			wrapperEmitted = true
+		}
+		if finding.Kind == codedivergence.KindConventionOutlier {
+			outlierEmitted = true
+		}
 		findings = append(findings, codedivergence.ResultMap(finding))
 	}
 	return divergenceFindingsData{
@@ -139,7 +140,7 @@ func (h *CodeHandler) hydrateDivergenceBatch(
 	window []codedivergence.GroupStat,
 	wrapperRequested bool,
 	mergeCounts func(map[string]int),
-) ([]codedivergence.Finding, bool, error) {
+) ([]codedivergence.Finding, error) {
 	byKind := map[codedivergence.Kind][]string{}
 	for _, stat := range window {
 		byKind[stat.Kind] = append(byKind[stat.Kind], stat.Fingerprint)
@@ -150,7 +151,7 @@ func (h *CodeHandler) hydrateDivergenceBatch(
 		if kind == codedivergence.KindWrapperBypass {
 			members, err := reader.DivergenceMembers(ctx, req.RepoID, codedivergence.KindExact, fingerprints)
 			if err != nil {
-				return nil, false, err
+				return nil, err
 			}
 			memberLookup[kind] = members
 			continue
@@ -158,7 +159,7 @@ func (h *CodeHandler) hydrateDivergenceBatch(
 		if kind == codedivergence.KindDrifted {
 			rows, err := reader.DriftedFindingRows(ctx, req.RepoID, fingerprints)
 			if err != nil {
-				return nil, false, err
+				return nil, err
 			}
 			for id, row := range rows {
 				driftedRows[id] = row
@@ -167,7 +168,7 @@ func (h *CodeHandler) hydrateDivergenceBatch(
 		}
 		members, err := reader.DivergenceMembers(ctx, req.RepoID, kind, fingerprints)
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		memberLookup[kind] = members
 	}
@@ -203,7 +204,6 @@ func (h *CodeHandler) hydrateDivergenceBatch(
 		assembled = append(assembled, page...)
 	}
 
-	wrapperEmitted := false
 	if len(wrapperNominations) > 0 {
 		nominated := make([]string, 0, len(wrapperNominations))
 		for fingerprint := range wrapperNominations {
@@ -217,12 +217,9 @@ func (h *CodeHandler) hydrateDivergenceBatch(
 					mergeCounts(map[string]int{codedivergence.RuleWrapperGraphUnavailable: len(wrapperNominations[fingerprint])})
 					continue
 				}
-				return nil, false, err
+				return nil, err
 			}
 			mergeCounts(counts)
-			if len(track) > 0 {
-				wrapperEmitted = true
-			}
 			assembled = append(assembled, track...)
 		}
 	}
@@ -242,5 +239,5 @@ func (h *CodeHandler) hydrateDivergenceBatch(
 		}
 		assembled = append(assembled, finding)
 	}
-	return assembled, wrapperEmitted, nil
+	return assembled, nil
 }
