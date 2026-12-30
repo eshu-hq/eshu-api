@@ -70,17 +70,22 @@ func (cr *ContentReader) DeadCodeCandidateRows(
 		args = append(args, array.Of(query.AllowedRepositoryIDs))
 		clauses = append(clauses, fmt.Sprintf("repo_id = ANY($%d)", len(args)))
 	}
+	orderBy := "language, entity_type, relative_path, start_line, entity_name, entity_id"
+	if repoID != "" {
+		orderBy = "repo_id, language, entity_type, relative_path, start_line, entity_name, entity_id"
+	}
 	args = append(args, limit, offset)
-	// #nosec G201 -- interpolates only fixed column predicate fragments and
-	// integer placeholder indices; no caller-supplied text is concatenated.
+	// #nosec G201 -- interpolates only fixed column predicate fragments,
+	// compile-time ORDER BY strings, and integer placeholder indices; no
+	// caller-supplied text is concatenated.
 	statement := fmt.Sprintf(`
 		SELECT entity_id, entity_name, entity_type, repo_id, relative_path,
 		       coalesce(language, ''), start_line, end_line, metadata
 		FROM content_entities
 		WHERE %s
-		ORDER BY repo_id, relative_path, start_line, entity_id
+		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, strings.Join(clauses, "\n\t\t  AND "), len(args)-1, len(args))
+	`, strings.Join(clauses, "\n\t\t  AND "), orderBy, len(args)-1, len(args))
 	rows, err := cr.db.QueryContext(ctx, statement, args...)
 	if err != nil {
 		span.RecordError(err)

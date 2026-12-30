@@ -61,6 +61,31 @@ WHERE scope.scope_id = $1
 // (#10109): a refused base fails with ManifestDeltaBaseRefusedError and
 // refused true, never a silent delta-only page. A failed retention-probe
 // statement fails with refused false so the caller retries.
+const canonicalGitRepositoryScopePrefix = "git-repository-scope:repository:"
+
+func repositoryManifestDependencyQuery(scopeID string) string {
+	if strings.HasPrefix(scopeID, canonicalGitRepositoryScopePrefix) {
+		return listActiveRepositoryManifestDependencyFactsByRepoIDQuery
+	}
+	return listActiveRepositoryManifestDependencyFactsQuery
+}
+
+func (s FactStore) prepareRepositoryManifestQueries(rawQuery string) (string, string, error) {
+	baseQuery, err := deriveDeltaOverlayBaseQuery(rawQuery, repositoryManifestDeltaOverlayScopeParam)
+	if err != nil {
+		return "", "", err
+	}
+	activeQuery, err := s.protectedImpactStaticFactSQL(rawQuery)
+	if err != nil {
+		return "", "", err
+	}
+	baseQuery, err = s.protectedImpactStaticFactSQL(baseQuery)
+	if err != nil {
+		return "", "", err
+	}
+	return activeQuery, baseQuery, nil
+}
+
 func (s FactStore) ListActiveRepositoryManifestDependencyFacts(
 	ctx context.Context,
 	scopeID string,
@@ -80,15 +105,9 @@ func (s FactStore) ListActiveRepositoryManifestDependencyFacts(
 		return nil, freshness, false, fmt.Errorf("repository manifest dependency fetch limit is required")
 	}
 
-	rawQuery := listActiveRepositoryManifestDependencyFactsQuery
-	baseQuery, err := deriveDeltaOverlayBaseQuery(rawQuery, repositoryManifestDeltaOverlayScopeParam)
+	rawQuery := repositoryManifestDependencyQuery(scopeID)
+	activeQuery, baseQuery, err := s.prepareRepositoryManifestQueries(rawQuery)
 	if err != nil {
-		return nil, freshness, false, err
-	}
-	if rawQuery, err = s.protectedImpactStaticFactSQL(rawQuery); err != nil {
-		return nil, freshness, false, err
-	}
-	if baseQuery, err = s.protectedImpactStaticFactSQL(baseQuery); err != nil {
 		return nil, freshness, false, err
 	}
 	// One read-only repeatable-read snapshot keeps the active page, the
@@ -102,7 +121,7 @@ func (s FactStore) ListActiveRepositoryManifestDependencyFacts(
 	err = s.withDeltaOverlaySnapshot(ctx, func(snapshot *deltaOverlaySnapshot) error {
 		reader := snapshot.store
 		active, err := reader.listActiveRepositoryManifestDependencyFactsPage(
-			ctx, rawQuery, scopeID, cursorObservedAt, cursorFactID, fetchLimit, includeDev)
+			ctx, activeQuery, scopeID, cursorObservedAt, cursorFactID, fetchLimit, includeDev)
 		if err != nil {
 			return err
 		}
@@ -174,16 +193,19 @@ func (s FactStore) ListActivePackageManifestDependencyFactsByScopes(
 	}
 
 	rawQuery := listActiveRepositoryManifestDependencyFactsQuery
-	baseQuery, err := deriveDeltaOverlayBaseQuery(rawQuery, repositoryManifestDeltaOverlayScopeParam)
+	activeQuery, baseQuery, err := s.prepareRepositoryManifestQueries(rawQuery)
 	if err != nil {
 		return nil, err
 	}
-	activeQuery, err := s.protectedImpactStaticFactSQL(rawQuery)
+	activeByRepoQuery, baseByRepoQuery, err := s.prepareRepositoryManifestQueries(listActiveRepositoryManifestDependencyFactsByRepoIDQuery)
 	if err != nil {
 		return nil, err
 	}
-	if baseQuery, err = s.protectedImpactStaticFactSQL(baseQuery); err != nil {
-		return nil, err
+	queryPairForScope := func(scopeID string) (string, string) {
+		if strings.HasPrefix(scopeID, canonicalGitRepositoryScopePrefix) {
+			return activeByRepoQuery, baseByRepoQuery
+		}
+		return activeQuery, baseQuery
 	}
 
 	scopeSet := make(map[string]struct{}, len(uniqueScopes))
@@ -199,7 +221,8 @@ func (s FactStore) ListActivePackageManifestDependencyFactsByScopes(
 		reader := snapshot.store
 		var active []factmeta.Envelope
 		for _, scopeID := range uniqueScopes {
-			scopeActive, err := reader.listActiveRepositoryManifestDependencyFactPages(ctx, activeQuery, scopeID)
+			scopeActiveQuery, _ := queryPairForScope(scopeID)
+			scopeActive, err := reader.listActiveRepositoryManifestDependencyFactPages(ctx, scopeActiveQuery, scopeID)
 			if err != nil {
 				return err
 			}
@@ -228,7 +251,8 @@ func (s FactStore) ListActivePackageManifestDependencyFactsByScopes(
 			slices.Sort(deltaScopes)
 			deltaScopes = slices.Compact(deltaScopes)
 			for _, scopeID := range deltaScopes {
-				scopeBase, err := reader.listActiveRepositoryManifestDependencyFactPages(ctx, baseQuery, scopeID, baseGenerations)
+				_, scopeBaseQuery := queryPairForScope(scopeID)
+				scopeBase, err := reader.listActiveRepositoryManifestDependencyFactPages(ctx, scopeBaseQuery, scopeID, baseGenerations)
 				if err != nil {
 					reader.recordDeltaOverlayFailure(ctx, sink)
 					return err

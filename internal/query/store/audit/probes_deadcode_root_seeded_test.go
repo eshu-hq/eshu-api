@@ -20,7 +20,7 @@ import (
 // DeadCodeIncomingEntityIDs: the active-run bound statement, then the
 // all-generations fallback it falls through to on its NULL sentinel row).
 const (
-	deadCodeCandidateMarker = "ORDER BY repo_id, relative_path, start_line, entity_id"
+	deadCodeCandidateMarker = "ORDER BY repo_id, language, entity_type, relative_path, start_line, entity_name, entity_id"
 	deadCodeVerdictMarker   = "FROM code_root_verdicts AS verdict"
 	deadCodeBoundMarker     = "WITH active_run AS MATERIALIZED"
 	deadCodeIntentsMarker   = "FROM shared_projection_intents"
