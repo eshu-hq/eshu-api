@@ -13316,7 +13316,8 @@
         "read_table:supply_chain_impact_finding_supports",
         "read_table:supply_chain_impact_canonical_winners",
         "read_table:container_image_identity_supports",
-        "read_table:kubernetes_live_objects_current"
+        "read_table:kubernetes_live_objects_current",
+        "read_table:security_alert_reconciliations_current"
       ],
       "display_name": "Security Cve Correlation",
       "maturity": "general_availability",
@@ -13793,7 +13794,8 @@
         "read_table:supply_chain_impact_finding_supports",
         "read_table:supply_chain_impact_canonical_winners",
         "read_table:container_image_identity_supports",
-        "read_table:kubernetes_live_objects_current"
+        "read_table:kubernetes_live_objects_current",
+        "read_table:security_alert_reconciliations_current"
       ],
       "display_name": "Security Posture Summary",
       "maturity": "general_availability",
@@ -15850,6 +15852,7 @@
         "graph",
         "read_table:collector_instances",
         "read_table:fact_work_items",
+        "read_table:security_alert_reconciliations_current",
         "read_table:security_alert_target_read_states",
         "read_table:security_alert_unread_repositories",
         "read_table:workflow_work_items"
@@ -15937,6 +15940,7 @@
         "graph",
         "read_table:collector_instances",
         "read_table:fact_work_items",
+        "read_table:security_alert_reconciliations_current",
         "read_table:security_alert_target_read_states",
         "read_table:security_alert_unread_repositories",
         "read_table:workflow_work_items"
