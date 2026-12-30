@@ -212,7 +212,7 @@ func requireReindexLaneRepoParity(t *testing.T, db *retireLiveDB, writer, replay
 			!strings.Contains(a.raw, "Idempotency-Key was already used with a different request") {
 			t.Fatalf("reused key = %d %s, want the fingerprint 409", a.code, a.raw)
 		}
-		req := httptest.NewRequest(http.MethodPost, reindexPath, strings.NewReader(`{}`))
+		req := httptest.NewRequest(http.MethodPost, reindexPath, strings.NewReader(`{"scope":"repository","repositories":["pk-rid-a"]}`))
 		req.Header.Set("Authorization", "Bearer key")
 		req.Header.Set("Idempotency-Key", "not ascii \xff")
 		rec := httptest.NewRecorder()
