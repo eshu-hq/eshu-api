@@ -149,6 +149,11 @@ func TestBuildProvenanceFromInvestigationClassifiesProvisioningHops(t *testing.T
 			hops:     []map[string]any{{"type": "TRACKS_STATE", "reason": "terraform_backend"}, {"type": "CONTAINS", "reason": "repository_iac"}},
 			wantPath: "tracks_state",
 		},
+		{
+			name:     "standalone_applied_as",
+			hops:     []map[string]any{{"type": "APPLIED_AS", "reason": "terraform_state_resource"}},
+			wantPath: "applied_as",
+		},
 	}
 
 	for _, tc := range cases {
@@ -173,6 +178,12 @@ func TestBuildProvenanceFromInvestigationClassifiesProvisioningHops(t *testing.T
 			}
 			if got := querycontract.StringVal(prov.BuildRepo, "status"); got != "unresolved" {
 				t.Fatalf("build_repo.status = %q, want unresolved (build=%#v)", got, prov.BuildRepo)
+			}
+			if tc.wantPath == "applied_as" {
+				synthesized := hopsForProvisioningPath(tc.wantPath, nil)
+				if len(synthesized) != 1 || querycontract.StringVal(synthesized[0], "type") != "APPLIED_AS" {
+					t.Fatalf("hopsForProvisioningPath(%q) = %#v, want single APPLIED_AS hop", tc.wantPath, synthesized)
+				}
 			}
 		})
 	}

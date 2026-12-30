@@ -332,3 +332,47 @@ func TestResourceInvestigationReverseFallbackWithholdsContinuationAtCeiling(t *t
 		t.Fatalf("next_offset = %#v, want nil at reverse.ProvenanceFetchCeiling", nextOffset)
 	}
 }
+
+func TestResourceInvestigationUncappedReverseFallbackPreservesContinuationPast200(t *testing.T) {
+	t.Parallel()
+
+	workloadRows := make([]map[string]any, 0, reverse.ProvenanceFetchCeiling+1)
+	for i := 0; i <= reverse.ProvenanceFetchCeiling; i++ {
+		workloadRows = append(workloadRows, map[string]any{
+			"instance_id":     fmt.Sprintf("wi:%03d", i),
+			"instance_name":   fmt.Sprintf("svc-%03d", i),
+			"environment":     "prod",
+			"workload_id_raw": fmt.Sprintf("wl:%03d", i),
+			"rel_type":        "USES",
+			"rel_reason":      "runtime",
+		})
+	}
+	reader := &graph.FakeGraphReader{
+		RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "target_cloud_uid") {
+				return nil, nil
+			}
+			if strings.Contains(cypher, "(n:CloudResource)") {
+				return []map[string]any{{
+					"id": rdsProvenanceTestARN, "uid": rdsProvenanceTestARN,
+					"name": "orders", "labels": []any{"CloudResource"},
+					"resource_type": "aws_db_instance", "provider": "aws",
+					"environment": "prod", "arn": rdsProvenanceTestARN,
+				}}, nil
+			}
+			if strings.Contains(cypher, "[rel:USES]->") {
+				return workloadRows, nil
+			}
+			return nil, nil
+		},
+	}
+
+	w := postRDSResourceInvestigation(t, reader, `{"resource_id":"`+rdsProvenanceTestARN+`","max_depth":3,"limit":10,"offset":190}`)
+	if got, want := w.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d body=%s", got, want, w.Body.String())
+	}
+	data := testutil.DecodeImpactEnvelopeData(t, w)
+	if nextOffset, _ := data["next_offset"].(float64); int(nextOffset) != 200 {
+		t.Fatalf("next_offset = %#v, want 200 when reverse provenance did not truncate (body=%s)", data["next_offset"], w.Body.String())
+	}
+}

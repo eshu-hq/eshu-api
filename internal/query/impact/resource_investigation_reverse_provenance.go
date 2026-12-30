@@ -90,10 +90,10 @@ func (h *Handler) appendCloudReversePaths(
 	}
 	candidates := querycontract.MapSliceValue(prov.ProvisioningRepo, "candidates")
 	if len(candidates) == 0 {
-		return outgoing, truncated || prov.ProvisioningTruncated, true, nil
+		return outgoing, truncated || prov.ProvisioningTruncated, prov.ProvisioningTruncated, nil
 	}
 	merged := deployment.FilterRowsByRepoIDForAccess(reverseDerivedOutgoingPaths(outgoing, candidates), access)
-	return merged, truncated || prov.ProvisioningTruncated, true, nil
+	return merged, truncated || prov.ProvisioningTruncated, prov.ProvisioningTruncated, nil
 }
 
 func hasProvisioningProvenancePath(paths []map[string]any) bool {

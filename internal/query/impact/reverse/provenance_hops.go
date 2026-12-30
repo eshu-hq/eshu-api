@@ -70,6 +70,10 @@ func hopsForProvisioningPath(resPath string, prefix []map[string]any) []map[stri
 			map[string]any{"type": "TRACKS_STATE", "reason": "terraform_backend"},
 			map[string]any{"type": "CONTAINS", "reason": "repository_iac"},
 		)
+	case "applied_as":
+		hops = append(hops,
+			map[string]any{"type": "APPLIED_AS", "reason": "terraform_state_resource"},
+		)
 	default:
 		hops = append(hops, map[string]any{"type": "OWNING_REPO", "reason": resPath})
 	}
