@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
@@ -15,7 +16,11 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-const serviceChangedSinceRoute = "GET /api/v0/freshness/services/changed-since"
+const (
+	serviceChangedSinceRoute             = "GET /api/v0/freshness/services/changed-since"
+	serviceLineageMissingReason          = "service_materialization_lineage_missing"
+	serviceActiveGenerationMissingReason = "service_active_generation_missing"
+)
 
 // ServiceChangedSinceReader computes one bounded service-scope changed-since
 // delta summary (#1943) that diffs a prior service materialization generation's
@@ -153,6 +158,14 @@ func (h *Handler) listServiceChangedSince(w http.ResponseWriter, r *http.Request
 		body["current_observed_at"] = summary.CurrentObservedAt
 	}
 
+	if summary.Unavailable {
+		body["reason"] = serviceActiveGenerationMissingReason
+		body["omissions"] = []map[string]any{{
+			"code":   serviceActiveGenerationMissingReason,
+			"detail": "the service has no current active materialization generation in service_materialization_generations, so a changed-since diff cannot be computed yet",
+		}}
+	}
+
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, h.serviceChangedSinceTruthEnvelope(summary))
 }
 
@@ -281,22 +294,91 @@ func (h *Handler) writeServiceChangedSinceNotFound(
 	r *http.Request,
 	serviceID string,
 ) {
-	querycontract.WriteContractError(
-		w,
-		r,
-		http.StatusNotFound,
-		fmt.Sprintf("no service materialization lineage found for service_id %q", serviceID),
-		querycontract.ErrorCodeServiceNotFound,
-		ServiceChangedSinceCapability,
-		h.profile(),
-		querycontract.RequiredProfile(ServiceChangedSinceCapability),
+	message := fmt.Sprintf(
+		"no service materialization lineage found for service_id %q: a lineage exists only after a Backstage service_catalog entity (entity_type=service) for this service is ingested and materialized",
+		serviceID,
 	)
+	omissions := []map[string]any{{
+		"code":   serviceLineageMissingReason,
+		"detail": "service_materialization_generations has no admitted lineage for this service; ingest and materialize a Backstage service_catalog entity (entity_type=service) to populate service changed-since lineage",
+	}}
+	if querycontract.AcceptsEnvelope(r) {
+		querycontract.WriteJSON(w, http.StatusNotFound, querycontract.ResponseEnvelope{
+			Error: &querycontract.ErrorEnvelope{
+				Code:       querycontract.ErrorCodeServiceNotFound,
+				Message:    message,
+				Capability: ServiceChangedSinceCapability,
+				Profiles: &querycontract.ErrorProfiles{
+					Current:  h.profile(),
+					Required: querycontract.RequiredProfile(ServiceChangedSinceCapability),
+				},
+				Details: map[string]any{
+					"reason":    serviceLineageMissingReason,
+					"omissions": omissions,
+				},
+			},
+		})
+		return
+	}
+	querycontract.WriteJSON(w, http.StatusNotFound, map[string]any{
+		"error":     http.StatusText(http.StatusNotFound),
+		"detail":    message,
+		"reason":    serviceLineageMissingReason,
+		"omissions": omissions,
+	})
+}
+
+// normalizeServiceChangedSinceServiceID resolves graph-form service
+// ids to the bare catalog service name the lineage table is keyed by.
+// Callers routinely hold the graph forms — service:<name>,
+// workload:<name>, or the repo-scoped workload:repository:<repo>:<name>
+// handle — while service_materialization_generations.service_id stores
+// the bare service_catalog entity name, so the exact-match lineage read
+// missed every graph-form request (#13600). Any other form passes
+// through untouched.
+func normalizeServiceChangedSinceServiceID(serviceID string) string {
+	id := strings.TrimSpace(serviceID)
+	switch {
+	case strings.HasPrefix(id, "workload:repository:"):
+		if idx := strings.LastIndex(id, ":"); idx >= 0 && idx+1 < len(id) {
+			return id[idx+1:]
+		}
+		return id
+	case strings.HasPrefix(id, "service:"):
+		if name := strings.TrimSpace(strings.TrimPrefix(id, "service:")); name != "" {
+			return name
+		}
+		return id
+	case strings.HasPrefix(id, "workload:"):
+		if name := strings.TrimSpace(strings.TrimPrefix(id, "workload:")); name != "" {
+			return name
+		}
+		return id
+	default:
+		return id
+	}
+}
+
+// normalizeServiceChangedSinceScopeID expands repository-shaped scope_id
+// selectors (repository:r_... or bare r_...) to the canonical git repository
+// ingestion scope id that service_materialization_generations.scope_id stores
+// (#13600). Already-prefixed scope ids and legacy scope names pass through.
+func normalizeServiceChangedSinceScopeID(scopeID string) string {
+	id := strings.TrimSpace(scopeID)
+	switch {
+	case strings.HasPrefix(id, "repository:"):
+		return querycontract.GitRepositoryScopePrefix + id
+	case strings.HasPrefix(id, "r_") && !strings.Contains(id, ":"):
+		return querycontract.GitRepositoryScopePrefix + "repository:" + id
+	default:
+		return id
+	}
 }
 
 func (h *Handler) parseServiceChangedSinceFilter(w http.ResponseWriter, r *http.Request) (changedsince.ServiceFilter, bool) {
 	filter := changedsince.ServiceFilter{
-		ServiceID:         querycontract.QueryParam(r, "service_id"),
-		ScopeID:           querycontract.QueryParam(r, "scope_id"),
+		ServiceID:         normalizeServiceChangedSinceServiceID(querycontract.QueryParam(r, "service_id")),
+		ScopeID:           normalizeServiceChangedSinceScopeID(querycontract.QueryParam(r, "scope_id")),
 		SinceGenerationID: querycontract.QueryParam(r, "since_generation_id"),
 	}
 

@@ -95,9 +95,14 @@ func (h *Handler) listManifestDependencies(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	canonicalRepositoryID, scopeID := manifestRepositoryScope(repositoryID)
+
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
-	if access.Empty() || (access.Scoped() && !access.AllowsRepositoryID(repositoryID)) {
-		h.writeEmptyManifestDependenciesPage(w, r, repositoryID, limit)
+	if access.Empty() || (access.Scoped() &&
+		!access.AllowsRepositoryID(repositoryID) &&
+		!access.AllowsRepositoryID(canonicalRepositoryID) &&
+		!access.AllowsRepositoryID(scopeID)) {
+		h.writeEmptyManifestDependenciesPage(w, r, canonicalRepositoryID, limit)
 		return
 	}
 
@@ -120,7 +125,7 @@ func (h *Handler) listManifestDependencies(w http.ResponseWriter, r *http.Reques
 
 	startedAt := time.Now()
 	page, refused, err := h.Store.ListRepositoryManifestDependencyFacts(
-		queryCtx, repositoryID, afterObservedAt, afterFactID, limit+1, includeDev)
+		queryCtx, scopeID, afterObservedAt, afterFactID, limit+1, includeDev)
 	h.recordDuration(queryCtx, startedAt)
 	if err != nil {
 		h.recordError(queryCtx)
@@ -148,13 +153,13 @@ func (h *Handler) listManifestDependencies(w http.ResponseWriter, r *http.Reques
 		rows = rows[:limit]
 	}
 	span.SetAttributes(
-		attribute.String("eshu.repository_id", repositoryID),
+		attribute.String("eshu.repository_id", canonicalRepositoryID),
 		attribute.Int("eshu.manifest_dependencies_count", len(rows)),
 		attribute.Bool("eshu.manifest_dependencies_truncated", truncated),
 	)
 
 	body := map[string]any{
-		"repository_id":            repositoryID,
+		"repository_id":            canonicalRepositoryID,
 		"dependencies":             rows,
 		"count":                    len(rows),
 		"limit":                    limit,

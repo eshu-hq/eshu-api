@@ -41,8 +41,9 @@ func LoadContextSection(
 	repositoryID string,
 	includeDev bool,
 ) (ManifestDependencySection, bool, error) {
+	canonicalRepositoryID, scopeID := manifestRepositoryScope(repositoryID)
 	page, refused, err := store.ListRepositoryManifestDependencyFacts(
-		ctx, repositoryID, nil, "", maxContextSectionDependencies+1, includeDev)
+		ctx, scopeID, nil, "", maxContextSectionDependencies+1, includeDev)
 	if err != nil {
 		return ManifestDependencySection{Dependencies: []ManifestDependencyRow{}}, refused, err
 	}
@@ -51,7 +52,7 @@ func LoadContextSection(
 	if truncated {
 		rows = rows[:maxContextSectionDependencies]
 	}
-	fullList := "/api/v0/repository/manifest-dependencies?repository_id=" + url.QueryEscape(repositoryID)
+	fullList := "/api/v0/repository/manifest-dependencies?repository_id=" + url.QueryEscape(canonicalRepositoryID)
 	if includeDev {
 		fullList += "&include_dev_dependencies=true"
 	}

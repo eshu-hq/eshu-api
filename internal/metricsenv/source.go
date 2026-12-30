@@ -20,6 +20,19 @@ const (
 	// PrometheusMimirCollectorInstanceIDVar names the env var pinning one
 	// prometheus_mimir instance when multiple enabled instances are present.
 	PrometheusMimirCollectorInstanceIDVar = "ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID"
+	// DirectPrometheusBaseURLVar names the direct Prometheus/Mimir base
+	// URL used when the collector inventory carries no usable
+	// prometheus_mimir target (#13600).
+	DirectPrometheusBaseURLVar = "ESHU_METRICS_PROMETHEUS_BASE_URL"
+	// DirectPrometheusPathPrefixVar optionally prefixes the direct
+	// source's query_range path (for example "/prometheus").
+	DirectPrometheusPathPrefixVar = "ESHU_METRICS_PROMETHEUS_PATH_PREFIX"
+	// DirectPrometheusTenantIDVar optionally sets the direct source's
+	// Mimir tenant (X-Scope-OrgID) header value.
+	DirectPrometheusTenantIDVar = "ESHU_METRICS_PROMETHEUS_TENANT_ID"
+	// DirectPrometheusTokenVar optionally sets the direct source's
+	// bearer token. The value travels only in the Authorization header.
+	DirectPrometheusTokenVar = "ESHU_METRICS_PROMETHEUS_TOKEN"
 )
 
 type collectorConfiguration struct {
@@ -63,8 +76,11 @@ func NewSourceWithClient(
 }
 
 // ResolveConfig resolves the enabled Prometheus/Mimir target configuration from
-// collector inventory environment variables. When no enabled collector instance
-// or target is configured it returns ok=false and err=nil.
+// collector inventory environment variables. When the inventory carries no
+// usable prometheus_mimir target, the direct ESHU_METRICS_PROMETHEUS_*
+// variables apply instead (#13600); a configured collector target always
+// wins over them. When neither source is configured it returns ok=false
+// and err=nil.
 func ResolveConfig(
 	getenv func(string) string,
 ) (metrics.PrometheusTimeSeriesConfig, bool, error) {
@@ -78,10 +94,35 @@ func ResolveConfig(
 		return metrics.PrometheusTimeSeriesConfig{}, false, fmt.Errorf("parse %s: %w", CollectorInstancesVar, err)
 	}
 	instance, ok, err := selectCollectorInstance(instances, getenv(PrometheusMimirCollectorInstanceIDVar))
-	if err != nil || !ok {
+	if err != nil {
 		return metrics.PrometheusTimeSeriesConfig{}, false, err
 	}
-	return selectTimeSeriesTarget(instance, getenv)
+	if !ok {
+		return directPrometheusConfig(getenv)
+	}
+	target, ok, err := selectTimeSeriesTarget(instance, getenv)
+	if err != nil || ok {
+		return target, ok, err
+	}
+	return directPrometheusConfig(getenv)
+}
+
+// directPrometheusConfig resolves the direct Prometheus/Mimir fallback
+// from the ESHU_METRICS_PROMETHEUS_* variables. A blank base URL means
+// the fallback is not configured.
+func directPrometheusConfig(
+	getenv func(string) string,
+) (metrics.PrometheusTimeSeriesConfig, bool, error) {
+	baseURL := strings.TrimRight(strings.TrimSpace(getenv(DirectPrometheusBaseURLVar)), "/")
+	if baseURL == "" {
+		return metrics.PrometheusTimeSeriesConfig{}, false, nil
+	}
+	return metrics.PrometheusTimeSeriesConfig{
+		BaseURL:    baseURL,
+		PathPrefix: strings.TrimSpace(getenv(DirectPrometheusPathPrefixVar)),
+		Token:      strings.TrimSpace(getenv(DirectPrometheusTokenVar)),
+		TenantID:   strings.TrimSpace(getenv(DirectPrometheusTenantIDVar)),
+	}, true, nil
 }
 
 func selectCollectorInstance(

@@ -15,6 +15,11 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
 
+// codeFlowEvidenceNotEmittedReason is the machine-readable coverage
+// reason code for a scope with no active code-flow facts, whose usual
+// cause is the opt-in producer gate (ESHU_EMIT_DATAFLOW) being off.
+const codeFlowEvidenceNotEmittedReason = "code_flow_evidence_not_emitted"
+
 const (
 	CodeFlowTaintPathCapability   = "code_flow.taint_path"
 	CodeFlowReachingDefCapability = "code_flow.reaching_def"
@@ -166,7 +171,8 @@ func buildCodeFlowPayload(kind codemodel.CodeFlowKind, req codeFlowRequest, mode
 		coverageState = "derived"
 		coverageReason = "taint paths are reducer-owned evidence derived from parser value-flow facts"
 	}
-	if len(model.Functions) == 0 && len(model.TaintPaths) == 0 {
+	emptyEvidence := len(model.Functions) == 0 && len(model.TaintPaths) == 0
+	if emptyEvidence {
 		coverageState = "partial"
 		coverageReason = "no active code-flow evidence matched the requested scope"
 	}
@@ -207,13 +213,28 @@ func buildCodeFlowPayload(kind codemodel.CodeFlowKind, req codeFlowRequest, mode
 		"next_offset": nextOffset,
 	}
 
+	coverage := map[string]any{
+		"state":    coverageState,
+		"reason":   coverageReason,
+		"language": req.Language,
+	}
+	if emptyEvidence {
+		// Code-flow facts are opt-in on git ingestion, so an empty
+		// scope usually means the producer never emitted them rather
+		// than a query miss. Name that prerequisite machine-readably
+		// beside the historical reason text (#13600).
+		omissions := []map[string]any{{
+			"code":   codeFlowEvidenceNotEmittedReason,
+			"detail": "code-flow emission is opt-in: set ESHU_EMIT_DATAFLOW=true on git ingestion and re-ingest the repository to populate code-flow evidence",
+		}}
+		coverage["reason_code"] = codeFlowEvidenceNotEmittedReason
+		coverage["omissions"] = omissions
+		extra["reason"] = codeFlowEvidenceNotEmittedReason
+		extra["omissions"] = omissions
+	}
 	return codeFlowPayload{
-		coverage: map[string]any{
-			"state":    coverageState,
-			"reason":   coverageReason,
-			"language": req.Language,
-		},
-		extra: extra,
+		coverage: coverage,
+		extra:    extra,
 	}
 }
 

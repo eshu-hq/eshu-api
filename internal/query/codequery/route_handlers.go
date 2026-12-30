@@ -92,6 +92,14 @@ func (h *CodeHandler) handleRouteToCaller(w http.ResponseWriter, r *http.Request
 		return
 	}
 	route, status, ok := routes.SelectRoute(routeRows)
+	if !ok && status == "ambiguous" && routes.HasMultipleEndpoints(routeRows) {
+		enriched, enrichErr := routes.EnrichEndpointWorkloads(r.Context(), h.Neo4j, routeRows)
+		if enrichErr != nil {
+			writeCodeReadFailure(w, r, enrichErr, RouteToCallerCapability, routeToCallerRouteFailedMessage)
+			return
+		}
+		route, status, ok = routes.SelectRoute(enriched)
+	}
 	if !ok {
 		switch status {
 		case "not_found":
@@ -109,10 +117,24 @@ func (h *CodeHandler) handleRouteToCaller(w http.ResponseWriter, r *http.Request
 	}
 
 	if route.HandlerID == "" {
+		// Name the missing edge machine-readably and cite the endpoint
+		// framework whose extractor should have produced it, so the
+		// gap is diagnosable instead of an opaque handler: null
+		// (#13600).
+		sourceFrameworks := []string{}
+		if route.Framework != "" {
+			sourceFrameworks = []string{route.Framework}
+		}
 		WriteSuccess(w, r, http.StatusOK, map[string]any{
-			"status":       "unsupported",
-			"partial":      true,
-			"truncated":    false,
+			"status":    "unsupported",
+			"partial":   true,
+			"truncated": false,
+			"reason":    "handles_route_edge_missing",
+			"omissions": []map[string]any{{
+				"code":              "handles_route_edge_missing",
+				"detail":            "no HANDLES_ROUTE edge exists for this endpoint; route handler extraction for its framework produced no handler binding",
+				"source_frameworks": sourceFrameworks,
+			}},
 			"unsupported":  []string{"no exact HANDLES_ROUTE edge exists for this endpoint selector"},
 			"route":        route.RouteMap(),
 			"handler":      nil,

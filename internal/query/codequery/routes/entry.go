@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+	"github.com/eshu-hq/eshu-api/internal/workloadid"
 )
 
 // Capability is the contract capability for route-to-caller tracing.
@@ -87,6 +88,7 @@ func AllowedByScope(access querycontract.RepositoryAccessFilter, req Request) bo
 // from a joined endpoint/handler row.
 type Route struct {
 	EndpointID  string
+	WorkloadID  string
 	Path        string
 	RepoID      string
 	Method      string
@@ -103,6 +105,7 @@ type Route struct {
 func RouteFromRow(row map[string]any) Route {
 	return Route{
 		EndpointID:  querycontract.StringVal(row, "endpoint_id"),
+		WorkloadID:  querycontract.StringVal(row, "workload_id"),
 		Path:        querycontract.StringVal(row, "path"),
 		RepoID:      querycontract.StringVal(row, "repo_id"),
 		Method:      querycontract.StringVal(row, "http_method"),
@@ -116,13 +119,116 @@ func RouteFromRow(row map[string]any) Route {
 	}
 }
 
+// canonicalWorkloadEndpointMarker is the fragment a canonical
+// repo-scoped workload id (workload:repository:<repo>:<name>) leaves in
+// an endpoint id built from it; the legacy shadow endpoint carries the
+// un-scoped workload:<name> form instead.
+const canonicalWorkloadEndpointMarker = "workload:repository:"
+
+const legacyWorkloadEndpointMarker = "workload:"
+
+// HasMultipleEndpoints reports whether rows span more than one distinct
+// endpoint node. The handler uses it to gate the workload-id enrichment
+// read so single-endpoint ambiguities (two handlers on one endpoint) incur
+// zero extra graph queries.
+func HasMultipleEndpoints(rows []map[string]any) bool {
+	seen := map[string]struct{}{}
+	for _, row := range rows {
+		route := RouteFromRow(row)
+		key := route.EndpointID
+		if key == "" {
+			key = route.RepoID + "\x00" + route.Path
+		}
+		seen[key] = struct{}{}
+		if len(seen) > 1 {
+			return true
+		}
+	}
+	return false
+}
+
+// isCanonicalWorkloadRoute reports whether route belongs to a canonical
+// repo-scoped workload (workload:<repo_id>:<name>). Production :Endpoint
+// nodes carry SHA-256 endpoint ids (endpoint:<24-hex>) and identify their
+// workload via workload_id; synthetic fixtures may embed the workload id
+// directly in endpoint_id, so both shapes are recognized (#13600).
+func isCanonicalWorkloadRoute(route Route) bool {
+	if route.WorkloadID != "" {
+		return workloadid.ClassifyWorkloadSelector(route.WorkloadID) == workloadid.SelectorKindFullID
+	}
+	return strings.Contains(route.EndpointID, canonicalWorkloadEndpointMarker)
+}
+
+// isLegacyWorkloadShadowOf reports whether candidate is the pre-#5385
+// unscoped workload:<name> twin of canonical on the same (repo_id, path).
+// When workload_id is populated, the check proves exact twin identity via
+// workloadid.NewWorkloadID(canonical.RepoID, legacyName) == canonical.WorkloadID
+// so two distinct workloads in the same repository never collapse.
+func isLegacyWorkloadShadowOf(candidate, canonical Route) bool {
+	if candidate.RepoID != canonical.RepoID || candidate.Path != canonical.Path {
+		return false
+	}
+	if canonical.WorkloadID != "" {
+		if workloadid.ClassifyWorkloadSelector(candidate.WorkloadID) != workloadid.SelectorKindHandle {
+			return false
+		}
+		legacyName := workloadid.StripWorkloadHandlePrefix(candidate.WorkloadID)
+		if legacyName == "" {
+			return false
+		}
+		return workloadid.NewWorkloadID(canonical.RepoID, legacyName).String() == canonical.WorkloadID
+	}
+	return strings.Contains(candidate.EndpointID, legacyWorkloadEndpointMarker) &&
+		!strings.Contains(candidate.EndpointID, canonicalWorkloadEndpointMarker)
+}
+
+// dropLegacyWorkloadShadowRows removes legacy un-scoped workload
+// shadow endpoints when exactly one canonical repo-scoped endpoint
+// describes the same (repo_id, path) route (#13600). The shadow and
+// the canonical node are one logical endpoint materialized twice, so
+// preferring the canonical row is deterministic rather than a guess.
+// Any other multi-endpoint shape (two canonical endpoints, a legacy
+// endpoint from a different workload, or an endpoint with no shadow
+// relation) is returned untouched so the caller still answers ambiguous.
+func dropLegacyWorkloadShadowRows(rows []map[string]any) []map[string]any {
+	canonical := map[string]Route{}
+	for _, row := range rows {
+		route := RouteFromRow(row)
+		if isCanonicalWorkloadRoute(route) {
+			canonical[route.EndpointID] = route
+		}
+	}
+	if len(canonical) != 1 {
+		return rows
+	}
+	var keep Route
+	for _, route := range canonical {
+		keep = route
+	}
+	filtered := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		route := RouteFromRow(row)
+		if route.EndpointID == keep.EndpointID {
+			filtered = append(filtered, row)
+			continue
+		}
+		if !isLegacyWorkloadShadowOf(route, keep) {
+			return rows
+		}
+	}
+	return filtered
+}
+
 // SelectRoute picks the single route the joined rows describe: the row
 // carrying a handler wins, else the first endpoint row. More than one
-// distinct endpoint or handler is ambiguous; no rows is not found.
+// distinct endpoint or handler is ambiguous; no rows is not found. A
+// legacy workload shadow endpoint beside its canonical counterpart is
+// dropped first (dropLegacyWorkloadShadowRows).
 func SelectRoute(rows []map[string]any) (Route, string, bool) {
 	if len(rows) == 0 {
 		return Route{}, "not_found", false
 	}
+	rows = dropLegacyWorkloadShadowRows(rows)
 	var selected Route
 	endpoints := map[string]struct{}{}
 	handlers := map[string]struct{}{}

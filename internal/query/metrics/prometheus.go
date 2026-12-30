@@ -28,15 +28,20 @@ const (
 
 var prometheusDurationPattern = regexp.MustCompile(`([0-9]+)(ms|s|m|h|d|w|y)`)
 
+// prometheusMetricExpressions maps each logical console metric to the
+// closed PromQL that reads it. Graph totals and query latency read the
+// series current builds emit first and keep the legacy names behind
+// `or`, so an upgraded API still resolves against an older data plane
+// (and vice versa) instead of returning an empty series (#13600).
 var prometheusMetricExpressions = map[string]string{
 	"ingest_rate":  "sum(rate(eshu_dp_facts_committed_total[5m])) * 60",
 	"queue_depth":  `sum(max by (queue, status) (eshu_dp_queue_depth{status=~"pending|in_flight|retrying"}))`,
 	"dead_letters": "sum(eshu_runtime_queue_dead_letter)",
-	"graph_nodes":  "sum(eshu_dp_canonical_nodes_written_total)",
-	"graph_edges":  "sum(eshu_dp_canonical_edges_written_total)",
-	"query_p50":    "histogram_quantile(0.50, sum(rate(eshu_http_request_duration_seconds_bucket[5m])) by (le)) * 1000",
-	"query_p95":    "histogram_quantile(0.95, sum(rate(eshu_http_request_duration_seconds_bucket[5m])) by (le)) * 1000",
-	"query_p99":    "histogram_quantile(0.99, sum(rate(eshu_http_request_duration_seconds_bucket[5m])) by (le)) * 1000",
+	"graph_nodes":  "sum(eshu_dp_graph_id_anchor_id_bearing_nodes) or sum(eshu_dp_canonical_nodes_written_total)",
+	"graph_edges":  "sum(eshu_dp_edges_by_source_tool) or sum(eshu_dp_canonical_edges_written_total)",
+	"query_p50":    "histogram_quantile(0.50, sum(rate(eshu_api_request_duration_seconds_bucket[5m])) by (le)) * 1000 or histogram_quantile(0.50, sum(rate(eshu_http_request_duration_seconds_bucket[5m])) by (le)) * 1000",
+	"query_p95":    "histogram_quantile(0.95, sum(rate(eshu_api_request_duration_seconds_bucket[5m])) by (le)) * 1000 or histogram_quantile(0.95, sum(rate(eshu_http_request_duration_seconds_bucket[5m])) by (le)) * 1000",
+	"query_p99":    "histogram_quantile(0.99, sum(rate(eshu_api_request_duration_seconds_bucket[5m])) by (le)) * 1000 or histogram_quantile(0.99, sum(rate(eshu_http_request_duration_seconds_bucket[5m])) by (le)) * 1000",
 }
 
 // PrometheusTimeSeriesConfig configures a Prometheus-compatible metrics
@@ -136,7 +141,7 @@ func (s *PrometheusTimeSeriesSource) RangeQuery(
 	}
 	end := s.now().UTC()
 	start := end.Add(-window)
-	// #nosec G704 -- scheme, host and path come only from operator config (ESHU_COLLECTOR_INSTANCES_JSON base_url/path_prefix, validated in NewPrometheusTimeSeriesSource); request input only selects constant PromQL from prometheusMetricExpressions and a validated duration step, both url.Values-encoded query params
+	// #nosec G704 -- scheme, host and path come only from operator config (ESHU_COLLECTOR_INSTANCES_JSON base_url/path_prefix or the direct ESHU_METRICS_PROMETHEUS_* variables, validated in NewPrometheusTimeSeriesSource); request input only selects constant PromQL from prometheusMetricExpressions and a validated duration step, both url.Values-encoded query params
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.queryRangeURL(expression, start, end, query.Step), nil)
 	if err != nil {
 		return nil, fmt.Errorf("build metrics time-series request: %w", err)
