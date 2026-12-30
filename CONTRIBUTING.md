@@ -54,7 +54,7 @@ these lane names, image digests, and fail-on-skip invariants.
 
 | PR changes | Lanes that run |
 | --- | --- |
-| Docs only (`README.md`, `CONTRIBUTING.md`, prose `**/*.md`, `LICENSE`) | No lane; `ci-complete` succeeds |
+| Docs only (`README.md`, `CONTRIBUTING.md`, prose `**/*.md`, `LICENSE`) | `docs-check`; `ci-complete` succeeds |
 | Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race`, `satellite-coverage`, `gosec`, live PostgreSQL and auth fixture suites, `live-neo4j`, and `parity` (except `.golangci.yml`-only edits) |
 | Fixtures and contract inputs (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `contracts/*.md`, `docs/internal/provenance.md`, parity scripts, `Dockerfile`) | `test`, live PostgreSQL and auth fixture suites, and `live-neo4j` |
 | Shell scripts (`**/*.sh`) | `shell` and `satellite-coverage` (parity scripts also trigger fixtures and `parity`) |

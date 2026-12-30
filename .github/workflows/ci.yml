@@ -5,7 +5,7 @@
 # eshu-hq/.github reusable, and `ci-complete` aggregates. `ci-complete` is
 # the ONLY context a ruleset requires (org contract). The effective lane set
 # inside `lanes` is lint, test, race, shell, image, govulncheck, gosec,
-# actionlint; the inner names appear as `lanes / <lane>`.
+# actionlint, docs-check; the inner names appear as `lanes / <lane>`.
 #
 # Lane bodies come from
 # eshu-hq/.github/.github/workflows/go-collector-ci.yml pinned to commit
