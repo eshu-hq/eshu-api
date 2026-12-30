@@ -161,9 +161,7 @@ func TestCursorRoundTripAndPaginationSQL(t *testing.T) {
 			},
 		},
 	}
-	// A provider filter runs the density probe first; a dense count keeps
-	// the ordered keyset walk this test pins.
-	recorder := &sequencedQueryer{results: []sequencedResult{probeCount(providerSparseThreshold + 1), {rows: rows}}}
+	recorder := &sequencedQueryer{results: []sequencedResult{{rows: rows}}}
 	reader := NewReader(recorder)
 
 	page, err := reader.ReadDNSRecords(context.Background(), Filter{
@@ -190,14 +188,15 @@ func TestCursorRoundTripAndPaginationSQL(t *testing.T) {
 	if decoded.RecordUID != "dns:1" || decoded.NormalizedRecordName != "api.example.com" {
 		t.Fatalf("unexpected decoded cursor: %+v", decoded)
 	}
-	if len(recorder.queries) != 2 {
-		t.Fatalf("expected probe + page SQL queries, got %d", len(recorder.queries))
+	if len(recorder.queries) != 1 {
+		t.Fatalf("expected 1 single-statement SQL query, got %d", len(recorder.queries))
 	}
-	sqlText := recorder.queries[1]
+	sqlText := recorder.queries[0]
 	for _, want := range []string{
-		"FROM ingestion_scopes s",
+		"WITH RECURSIVE dns_scopes(scope_id) AS (",
+		"INNER JOIN ingestion_scopes s",
 		"INNER JOIN scope_generations g",
-		"s.active_generation_id = r.generation_id",
+		"AND r.generation_id = a.generation_id",
 		"OFFSET 0",
 		"ORDER BY r.normalized_record_name ASC, r.record_type ASC, r.hosted_zone_id ASC, r.record_uid ASC",
 	} {

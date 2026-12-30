@@ -17,8 +17,7 @@ import (
 )
 
 // sequencedQueryer answers each QueryContext call with the next scripted
-// result so a test can drive the provider density probe and the page read
-// independently. It records every statement, its args, and its summary.
+// result and records every statement, its args, and its query summary.
 type sequencedQueryer struct {
 	results   []sequencedResult
 	queries   []string
@@ -49,10 +48,6 @@ func (q *sequencedQueryer) QueryContext(ctx context.Context, query string, args 
 	return next.rows, nil
 }
 
-func probeCount(n int64) sequencedResult {
-	return sequencedResult{rows: &stubRows{data: [][]any{{n}}}}
-}
-
 func dnsRow(uid, provider, name, recordType, zone string) []any {
 	return []any{
 		uid, provider, provider + ":scope", "gen-1", "acct-1", "global",
@@ -64,17 +59,18 @@ func dnsRow(uid, provider, name, recordType, zone string) []any {
 	}
 }
 
-// TestReadDNSRecordsSparseProviderMaterializesProviderRowsFirst is the
-// eshu-hq/eshu-api#929 regression: a provider=cloudflare read must not walk
-// the global keyset index with a per-row EXISTS probe. A bounded density
-// probe on the provider-leading index runs first; when the provider is
-// sparse the page reads a MATERIALIZED provider subset and applies the
-// keyset cursor, active-generation check, ORDER BY, and LIMIT over it.
-func TestReadDNSRecordsSparseProviderMaterializesProviderRowsFirst(t *testing.T) {
+// TestReadDNSRecordsProviderUsesActiveGenerationFirstSkipScan is the
+// eshu-hq/eshu-api#929 regression: live ops-qa dns_records_current holds
+// ~610k cloudflare and ~1.55M aws rows (>99% superseded generations), so a
+// density probe on total provider rows misses the sparse threshold and falls
+// back to a global keyset scan with per-row EXISTS that times out at 10s.
+// Provider-filtered reads must execute in one statement that discovers
+// distinct scopes via index-only recursive skip-scan, resolves their active
+// generation first, and probes dns_records_current by (scope_id, generation_id).
+func TestReadDNSRecordsProviderUsesActiveGenerationFirstSkipScan(t *testing.T) {
 	t.Parallel()
 
 	q := &sequencedQueryer{results: []sequencedResult{
-		probeCount(60),
 		{rows: &stubRows{data: [][]any{dnsRow("dns:cf:1", "cloudflare", "a.example.com", "A", "cfz1")}}},
 	}}
 	page, err := NewReader(q).ReadDNSRecords(context.Background(), Filter{
@@ -88,187 +84,173 @@ func TestReadDNSRecordsSparseProviderMaterializesProviderRowsFirst(t *testing.T)
 	if page.Count != 1 || page.Truncated || page.NextCursor != "" {
 		t.Fatalf("unexpected page: %+v", page)
 	}
-	if len(q.queries) != 2 {
-		t.Fatalf("queries = %d, want probe + page read:\n%s", len(q.queries), strings.Join(q.queries, "\n---\n"))
+	if len(q.queries) != 1 {
+		t.Fatalf("queries = %d, want 1 single-statement active-generation-first read:\n%s", len(q.queries), strings.Join(q.queries, "\n---\n"))
 	}
 
-	probe := q.queries[0]
+	read := q.queries[0]
 	for _, want := range []string{
+		"WITH RECURSIVE dns_scopes(scope_id) AS (",
 		"FROM dns_records_current r",
-		"r.provider = 'cloudflare'",
-		fmt.Sprintf("LIMIT %d", providerSparseThreshold+1),
-	} {
-		if !strings.Contains(probe, want) {
-			t.Fatalf("probe missing %q:\n%s", want, probe)
-		}
-	}
-	if len(q.args[0]) != 0 {
-		t.Fatalf("probe args = %v, want none (provider is an inlined enum literal)", q.args[0])
-	}
-
-	read := q.queries[1]
-	cte := strings.Index(read, "WITH provider_rows AS MATERIALIZED (")
-	outer := strings.Index(read, "FROM provider_rows r")
-	if cte != 0 || outer < 0 {
-		t.Fatalf("sparse read must start with the MATERIALIZED provider CTE and read from it:\n%s", read)
-	}
-	cteBody := read[cte:outer]
-	if !strings.Contains(cteBody, "r.provider = 'cloudflare'") {
-		t.Fatalf("provider predicate must live inside the CTE:\n%s", read)
-	}
-	for _, notInCTE := range []string{"EXISTS", "ORDER BY", "normalized_record_name, r.record_type, r.hosted_zone_id, r.record_uid) >"} {
-		if strings.Contains(cteBody, notInCTE) {
-			t.Fatalf("CTE must stay a bounded provider scan; found %q inside it:\n%s", notInCTE, read)
-		}
-	}
-	outerSQL := read[outer:]
-	for _, want := range []string{
-		"WHERE EXISTS (",
-		"s.active_generation_id = r.generation_id",
-		"ORDER BY r.normalized_record_name ASC, r.record_type ASC, r.hosted_zone_id ASC, r.record_uid ASC",
-		"LIMIT 101",
-	} {
-		if !strings.Contains(outerSQL, want) {
-			t.Fatalf("outer page read missing %q:\n%s", want, read)
-		}
-	}
-	if strings.Contains(read, "r.provider = $") || len(q.args[1]) != 0 {
-		t.Fatalf("sparse read must not bind provider or limit (generic plans mis-estimate them): args=%v\n%s", q.args[1], read)
-	}
-	if got := q.summaries; got[0] != summaryProviderProbe || got[1] != summaryProviderSparse {
-		t.Fatalf("query summaries = %v, want [%s %s]", got, summaryProviderProbe, summaryProviderSparse)
-	}
-}
-
-// TestReadDNSRecordsDenseProviderKeepsOrderedKeysetWalk pins that a provider
-// over the sparse threshold keeps the ordered keyset walk, which stops after
-// LIMIT matches, instead of materializing and sorting the whole provider.
-func TestReadDNSRecordsDenseProviderKeepsOrderedKeysetWalk(t *testing.T) {
-	t.Parallel()
-
-	q := &sequencedQueryer{results: []sequencedResult{probeCount(providerSparseThreshold + 1), {}}}
-	if _, err := NewReader(q).ReadDNSRecords(context.Background(), Filter{AllScopes: true, Provider: "AWS", Limit: 25}); err != nil {
-		t.Fatalf("ReadDNSRecords() error = %v", err)
-	}
-	if len(q.queries) != 2 {
-		t.Fatalf("queries = %d, want probe + page read", len(q.queries))
-	}
-	read := q.queries[1]
-	if strings.Contains(read, "MATERIALIZED") {
-		t.Fatalf("dense provider must not materialize the provider subset:\n%s", read)
-	}
-	for _, want := range []string{
-		"FROM dns_records_current r\nWHERE EXISTS (",
+		"WHERE r.scope_id > prev.scope_id",
+		"active_dns_scopes AS MATERIALIZED (",
+		"INNER JOIN ingestion_scopes s",
+		"INNER JOIN scope_generations g",
+		"FROM active_dns_scopes a",
+		"JOIN LATERAL (",
+		"WHERE r.scope_id = a.scope_id",
+		"AND r.generation_id = a.generation_id",
+		"AND r.provider = 'cloudflare'",
 		"OFFSET 0",
-		"AND r.provider = 'aws'",
-		"ORDER BY r.normalized_record_name ASC, r.record_type ASC, r.hosted_zone_id ASC, r.record_uid ASC\nLIMIT 26",
+		"ORDER BY r.normalized_record_name ASC, r.record_type ASC, r.hosted_zone_id ASC, r.record_uid ASC\nLIMIT 101",
 	} {
 		if !strings.Contains(read, want) {
-			t.Fatalf("dense read missing %q:\n%s", want, read)
+			t.Fatalf("provider read missing %q:\n%s", want, read)
 		}
 	}
-	if len(q.args[1]) != 0 {
-		t.Fatalf("dense read args = %v, want none", q.args[1])
+	if strings.Contains(read, "WHERE EXISTS (") {
+		t.Fatalf("provider read must resolve active generations first instead of per-row EXISTS:\n%s", read)
 	}
-	if q.summaries[1] != summaryProviderDense {
-		t.Fatalf("summary = %q, want %q", q.summaries[1], summaryProviderDense)
+	if strings.Contains(read, "r.provider = $") || len(q.args[0]) != 0 {
+		t.Fatalf("provider read must inline closed-enum provider and validated limit: args=%v\n%s", q.args[0], read)
+	}
+	if got := q.summaries[0]; got != summaryProviderActiveGen {
+		t.Fatalf("query summary = %q, want %q", got, summaryProviderActiveGen)
 	}
 }
 
-// TestReadDNSRecordsProviderAccountTypeFiltersBoundInProbeAndCTE pins the
-// combined provider + account_id + record_type shape: the probe and the CTE
-// share the provider-leading index prefix (provider, account_id,
-// record_type) so the CTE row count stays within the probed bound.
-func TestReadDNSRecordsProviderAccountTypeFiltersBoundInProbeAndCTE(t *testing.T) {
+// TestReadDNSRecordsProviderFiltersAndCursorApplyInsideLateral pins that
+// optional filters (account_id, record_type, hosted_zone_id, cursor) run
+// inside the per-scope lateral probe before the outer top-N heapsort.
+func TestReadDNSRecordsProviderFiltersAndCursorApplyInsideLateral(t *testing.T) {
 	t.Parallel()
 
-	q := &sequencedQueryer{results: []sequencedResult{probeCount(3), {}}}
-	_, err := NewReader(q).ReadDNSRecords(context.Background(), Filter{
+	q := &sequencedQueryer{results: []sequencedResult{
+		{rows: &stubRows{data: [][]any{
+			dnsRow("dns:cf:1", "cloudflare", "a.example.com", "CNAME", "cfz1"),
+			dnsRow("dns:cf:2", "cloudflare", "b.example.com", "CNAME", "cfz1"),
+			dnsRow("dns:cf:3", "cloudflare", "c.example.com", "CNAME", "cfz1"),
+		}}},
+		{rows: &stubRows{data: [][]any{dnsRow("dns:cf:3", "cloudflare", "c.example.com", "CNAME", "cfz1")}}},
+	}}
+	reader := NewReader(q)
+	first, err := reader.ReadDNSRecords(context.Background(), Filter{
 		AllScopes:    true,
 		Provider:     "cloudflare",
 		AccountID:    " cf-acct-1 ",
 		RecordType:   "cname",
 		HostedZoneID: "cfz1",
-		Limit:        10,
+		Limit:        2,
 	})
-	if err != nil {
-		t.Fatalf("ReadDNSRecords() error = %v", err)
-	}
-	probe, read := q.queries[0], q.queries[1]
-	for _, want := range []string{"r.account_id = $1", "r.record_type = $2"} {
-		if !strings.Contains(probe, want) {
-			t.Fatalf("probe missing %q:\n%s", want, probe)
-		}
-	}
-	if fmt.Sprint(q.args[0]) != "[cf-acct-1 CNAME]" {
-		t.Fatalf("probe args = %v, want [cf-acct-1 CNAME]", q.args[0])
-	}
-	cteBody := read[:strings.Index(read, "FROM provider_rows r")]
-	for _, want := range []string{"r.provider = 'cloudflare'", "r.account_id = $1", "r.record_type = $2"} {
-		if !strings.Contains(cteBody, want) {
-			t.Fatalf("CTE missing %q:\n%s", want, read)
-		}
-	}
-	if strings.Contains(cteBody, "r.hosted_zone_id =") {
-		t.Fatalf("non-prefix filters belong outside the CTE:\n%s", read)
-	}
-	if !strings.Contains(read[len(cteBody):], "AND r.hosted_zone_id = $3") {
-		t.Fatalf("outer read missing hosted_zone_id filter:\n%s", read)
-	}
-	if fmt.Sprint(q.args[1]) != "[cf-acct-1 CNAME cfz1]" {
-		t.Fatalf("read args = %v, want [cf-acct-1 CNAME cfz1]", q.args[1])
-	}
-}
-
-// TestReadDNSRecordsSparseProviderKeysetPaginatesAcrossPages walks two
-// pages: page one truncates and emits a cursor for its last row, and page
-// two binds exactly that cursor tuple outside the CTE.
-func TestReadDNSRecordsSparseProviderKeysetPaginatesAcrossPages(t *testing.T) {
-	t.Parallel()
-
-	q := &sequencedQueryer{results: []sequencedResult{
-		probeCount(3),
-		{rows: &stubRows{data: [][]any{
-			dnsRow("dns:cf:1", "cloudflare", "a.example.com", "A", "cfz1"),
-			dnsRow("dns:cf:2", "cloudflare", "b.example.com", "A", "cfz1"),
-			dnsRow("dns:cf:3", "cloudflare", "c.example.com", "A", "cfz1"),
-		}}},
-		probeCount(3),
-		{rows: &stubRows{data: [][]any{dnsRow("dns:cf:3", "cloudflare", "c.example.com", "A", "cfz1")}}},
-	}}
-	reader := NewReader(q)
-	first, err := reader.ReadDNSRecords(context.Background(), Filter{AllScopes: true, Provider: "cloudflare", Limit: 2})
 	if err != nil {
 		t.Fatalf("page 1 error = %v", err)
 	}
 	if !first.Truncated || first.Count != 2 || first.NextCursor == "" {
 		t.Fatalf("page 1 = %+v, want 2 records, truncated, cursor", first)
 	}
-	second, err := reader.ReadDNSRecords(context.Background(), Filter{AllScopes: true, Provider: "cloudflare", Limit: 2, Cursor: first.NextCursor})
+	second, err := reader.ReadDNSRecords(context.Background(), Filter{
+		AllScopes:    true,
+		Provider:     "cloudflare",
+		AccountID:    " cf-acct-1 ",
+		RecordType:   "cname",
+		HostedZoneID: "cfz1",
+		Limit:        2,
+		Cursor:       first.NextCursor,
+	})
 	if err != nil {
 		t.Fatalf("page 2 error = %v", err)
 	}
 	if second.Truncated || second.Count != 1 || second.NextCursor != "" || second.Records[0].RecordUID != "dns:cf:3" {
-		t.Fatalf("page 2 = %+v, want the final record and no cursor", second)
+		t.Fatalf("page 2 = %+v, want final record and no cursor", second)
 	}
-	read := q.queries[3]
-	cteEnd := strings.Index(read, "FROM provider_rows r")
-	cursorAt := strings.Index(read, "(r.normalized_record_name, r.record_type, r.hosted_zone_id, r.record_uid) > ($1, $2, $3, $4)")
-	if cteEnd < 0 || cursorAt < cteEnd {
-		t.Fatalf("cursor predicate must apply outside the CTE:\n%s", read)
+	if len(q.queries) != 2 {
+		t.Fatalf("queries = %d, want 1 per page", len(q.queries))
 	}
-	if fmt.Sprint(q.args[3]) != "[b.example.com A cfz1 dns:cf:2]" {
-		t.Fatalf("page 2 cursor args = %v, want page 1 last row", q.args[3])
+
+	read := q.queries[1]
+	lateralStart := strings.Index(read, "JOIN LATERAL (")
+	lateralEnd := strings.Index(read, ") r ON TRUE")
+	if lateralStart < 0 || lateralEnd <= lateralStart {
+		t.Fatalf("missing lateral block:\n%s", read)
 	}
-	if !strings.Contains(read, "LIMIT 3") {
+	lateralBody := read[lateralStart:lateralEnd]
+	for _, want := range []string{
+		"AND r.provider = 'cloudflare'",
+		"AND r.account_id = $1",
+		"AND r.hosted_zone_id = $2",
+		"AND r.record_type = $3",
+		"(r.normalized_record_name, r.record_type, r.hosted_zone_id, r.record_uid) > ($4, $5, $6, $7)",
+	} {
+		if !strings.Contains(lateralBody, want) {
+			t.Fatalf("lateral body missing %q:\n%s", want, lateralBody)
+		}
+	}
+	if fmt.Sprint(q.args[1]) != "[cf-acct-1 cfz1 CNAME b.example.com CNAME cfz1 dns:cf:2]" {
+		t.Fatalf("page 2 args = %v", q.args[1])
+	}
+	if !strings.HasSuffix(read, "LIMIT 3") {
 		t.Fatalf("page 2 must read limit+1 rows:\n%s", read)
 	}
 }
 
-// TestReadDNSRecordsWithoutProviderSkipsProbeAndKeepsLegacySQL pins that
-// reads without a provider filter issue exactly one statement, byte-for-byte
-// the pre-#929 shape with bound LIMIT.
-func TestReadDNSRecordsWithoutProviderSkipsProbeAndKeepsLegacySQL(t *testing.T) {
+// TestReadDNSRecordsProviderScopedGrantsAnchorActiveScopes pins that
+// scope-only grants anchor active_dns_scopes directly on s.scope_id (no
+// recursive skip-scan), while repo-bearing grants keep the skip-scan and
+// enforce the combined scope/repo predicate inside the lateral probe.
+func TestReadDNSRecordsProviderScopedGrantsAnchorActiveScopes(t *testing.T) {
+	t.Parallel()
+
+	singleSQL, singleArgs, err := BuildReadDNSRecordsSQLForTest(Filter{
+		Provider:        "aws",
+		AllowedScopeIDs: []string{"aws:1:global:route53"},
+		Limit:           10,
+	}, nil)
+	if err != nil {
+		t.Fatalf("single-scope error = %v", err)
+	}
+	if strings.Contains(singleSQL, "WITH RECURSIVE") {
+		t.Fatalf("scope-only grant should not run recursive skip-scan:\n%s", singleSQL)
+	}
+	if !strings.Contains(singleSQL, "WHERE s.scope_id = $1") || fmt.Sprint(singleArgs) != "[aws:1:global:route53]" {
+		t.Fatalf("single-scope grant SQL/args = %v\n%s", singleArgs, singleSQL)
+	}
+
+	multiSQL, multiArgs, err := BuildReadDNSRecordsSQLForTest(Filter{
+		Provider:        "aws",
+		AllowedScopeIDs: []string{"aws:1:global:route53", "aws:2:global:route53"},
+		Limit:           10,
+	}, nil)
+	if err != nil {
+		t.Fatalf("multi-scope error = %v", err)
+	}
+	if strings.Contains(multiSQL, "WITH RECURSIVE") {
+		t.Fatalf("multi-scope grant should not run recursive skip-scan:\n%s", multiSQL)
+	}
+	if !strings.Contains(multiSQL, "WHERE s.scope_id = ANY($1::text[])") || len(multiArgs) != 1 {
+		t.Fatalf("multi-scope grant SQL/args = %v\n%s", multiArgs, multiSQL)
+	}
+
+	mixedSQL, mixedArgs, err := BuildReadDNSRecordsSQLForTest(Filter{
+		Provider:        "aws",
+		AllowedScopeIDs: []string{"aws:1:global:route53"},
+		AllowedRepoIDs:  []string{"repository:r_1"},
+		Limit:           10,
+	}, nil)
+	if err != nil {
+		t.Fatalf("mixed grant error = %v", err)
+	}
+	if !strings.Contains(mixedSQL, "WITH RECURSIVE dns_scopes(scope_id) AS (") {
+		t.Fatalf("mixed scope+repo grant must keep skip-scan so repo-granted rows in other scopes remain visible:\n%s", mixedSQL)
+	}
+	if !strings.Contains(mixedSQL, "(r.scope_id = ANY($1::text[]) OR (r.owning_repo_id <> '' AND r.owning_repo_id = ANY($2::text[])))") || len(mixedArgs) != 2 {
+		t.Fatalf("mixed grant predicate missing: args=%v\n%s", mixedArgs, mixedSQL)
+	}
+}
+
+// TestReadDNSRecordsWithoutProviderKeepsLegacySQL pins that reads without a
+// provider filter issue one statement, byte-for-byte the pre-#929 shape with
+// bound LIMIT.
+func TestReadDNSRecordsWithoutProviderKeepsLegacySQL(t *testing.T) {
 	t.Parallel()
 
 	q := &sequencedQueryer{}
@@ -276,7 +258,7 @@ func TestReadDNSRecordsWithoutProviderSkipsProbeAndKeepsLegacySQL(t *testing.T) 
 		t.Fatalf("ReadDNSRecords() error = %v", err)
 	}
 	if len(q.queries) != 1 {
-		t.Fatalf("queries = %d, want 1 (no probe without a provider filter)", len(q.queries))
+		t.Fatalf("queries = %d, want 1", len(q.queries))
 	}
 	if q.queries[0] != legacyUnfilteredRecordTypeSQL || fmt.Sprint(q.args[0]) != "[A 6]" {
 		t.Fatalf("unfiltered read drifted from the pre-#929 text:\ngot  %s %v\nwant %s [A 6]", q.queries[0], q.args[0], legacyUnfilteredRecordTypeSQL)
@@ -286,19 +268,15 @@ func TestReadDNSRecordsWithoutProviderSkipsProbeAndKeepsLegacySQL(t *testing.T) 
 	}
 }
 
-// TestReadDNSRecordsProbeErrorIsWrapped pins that a failed density probe
-// surfaces as a wrapped error and never issues the page read.
-func TestReadDNSRecordsProbeErrorIsWrapped(t *testing.T) {
+// TestReadDNSRecordsQueryErrorIsWrapped pins that a read error surfaces wrapped.
+func TestReadDNSRecordsQueryErrorIsWrapped(t *testing.T) {
 	t.Parallel()
 
-	sentinel := errors.New("probe boom")
+	sentinel := errors.New("query boom")
 	q := &sequencedQueryer{results: []sequencedResult{{err: sentinel}}}
 	_, err := NewReader(q).ReadDNSRecords(context.Background(), Filter{AllScopes: true, Provider: "gcp"})
 	if !errors.Is(err, sentinel) {
-		t.Fatalf("error = %v, want wrapped probe error", err)
-	}
-	if len(q.queries) != 1 {
-		t.Fatalf("queries = %d, want only the failed probe", len(q.queries))
+		t.Fatalf("error = %v, want wrapped query error", err)
 	}
 }
 
@@ -321,34 +299,14 @@ func TestProviderSQLLiteralCoversEveryValidProvider(t *testing.T) {
 	}
 }
 
-// TestChooseProviderPlanRefusesMissingCountAndUnknownProvider pins the
-// probe's fail-closed edges: an empty count result is an error, not a
-// silent dense or sparse choice, and an unmapped provider never probes.
-func TestChooseProviderPlanRefusesMissingCountAndUnknownProvider(t *testing.T) {
-	t.Parallel()
-
-	empty := &sequencedQueryer{results: []sequencedResult{{rows: &stubRows{}}}}
-	if _, err := (&Reader{DB: empty}).chooseProviderPlan(context.Background(), Filter{Provider: "aws"}); err == nil || !strings.Contains(err.Error(), "no count row") {
-		t.Fatalf("empty probe err = %v, want no count row", err)
-	}
-
-	unknown := &sequencedQueryer{}
-	if _, err := (&Reader{DB: unknown}).chooseProviderPlan(context.Background(), Filter{Provider: "oracle"}); !errors.Is(err, ErrInvalidFilter) {
-		t.Fatalf("unknown provider err = %v, want ErrInvalidFilter", err)
-	}
-	if len(unknown.queries) != 0 {
-		t.Fatalf("unknown provider issued %d queries, want 0", len(unknown.queries))
-	}
-}
-
 // TestBuildReadDNSRecordsSQLForPlanWithoutLiteralKeepsBoundShape pins that a
 // provider plan without a fixed literal (unreachable after normalizeFilter)
 // degrades to the bound-parameter shape rather than inlining caller text.
 func TestBuildReadDNSRecordsSQLForPlanWithoutLiteralKeepsBoundShape(t *testing.T) {
 	t.Parallel()
 
-	query, args := buildReadDNSRecordsSQLForPlan(Filter{AllScopes: true, Provider: "oracle", Limit: 4}, nil, readPlanProviderSparse)
-	if strings.Contains(query, "MATERIALIZED") || strings.Contains(query, "oracle") {
+	query, args := buildReadDNSRecordsSQLForPlan(Filter{AllScopes: true, Provider: "oracle", Limit: 4}, nil, readPlanProviderActiveGen)
+	if strings.Contains(query, "WITH RECURSIVE") || strings.Contains(query, "oracle") {
 		t.Fatalf("non-literal provider leaked into SQL text:\n%s", query)
 	}
 	if !strings.Contains(query, "AND r.provider = $1") || !strings.HasSuffix(query, "LIMIT $2") || fmt.Sprint(args) != "[oracle 5]" {
