@@ -126,6 +126,7 @@ func buildCloudInventoryPreRolloutProbeSQL(filter cloudInventoryFilter) (string,
 		"fact_records.fact_kind = '" + cloudInventoryFactKind + "'",
 		"fact_records.domain_family = 'reducer_derived'",
 		"fact_records.is_tombstone = FALSE",
+		cloudInventoryScopeCollectorKindClause(filter.Provider),
 		"NOT (fact_records.payload ? 'account_id')",
 	}
 	if provider := strings.TrimSpace(filter.Provider); provider != "" {
@@ -164,4 +165,22 @@ SELECT EXISTS (
 )
 `, strings.Join(clauses, " AND "))
 	return query, args
+}
+
+// cloudInventoryScopeCollectorKindClause narrows ingestion_scopes to cloud
+// collector kinds so reducer_cloud_resource_identity reads never probe
+// non-cloud scopes such as vulnerability_intelligence (#13599).
+func cloudInventoryScopeCollectorKindClause(provider string) string {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "aws", "aws_cloud":
+		return "scope.collector_kind IN ('aws', 'aws_cloud')"
+	case "gcp", "gcp_cloud":
+		return "scope.collector_kind IN ('gcp', 'gcp_cloud')"
+	case "azure", "azure_cloud":
+		return "scope.collector_kind IN ('azure', 'azure_cloud')"
+	case "cloudflare":
+		return "scope.collector_kind = 'cloudflare'"
+	default:
+		return "scope.collector_kind IN ('aws', 'aws_cloud', 'gcp', 'gcp_cloud', 'azure', 'azure_cloud', 'cloudflare')"
+	}
 }

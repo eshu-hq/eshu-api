@@ -315,25 +315,28 @@ func impactAnchorCandidatesCypher(idParam string) string {
 // ImpactRepoPathCypher is the trace-resource-to-code traversal from a resolved
 // start node to Repository nodes. %s is the resolved single-label inline-property
 // start pattern (anchored on the resolved canonical id, which is indexed) and %d
-// is the max traversal depth. It projects the raw relationships(path) list,
+// is the max traversal depth. It excludes CAN_REACH_LATERALLY edges via Cypher
+// quantified relationship syntax (Neo4j 5.9+ / Cypher 5 and Cypher 25; exercised
+// against live Neo4j by live-neo4j and live-impact) so high-degree EC2
+// lateral-reachability cliques cannot explode path expansion past the graph
+// query deadline (#13588), and projects the raw relationships(path) list,
 // unwound into per-hop provenance in Go.
 //
 // Exported because the impact package formats this traversal for its by-id
 // reads (#6060 lane B2).
-const ImpactRepoPathCypher = `MATCH path = %s-[*1..%d]->(repo:Repository)
+const ImpactRepoPathCypher = `MATCH path = %s-[:!CAN_REACH_LATERALLY]->{1,%d}(repo:Repository)
 RETURN repo.id AS repo_id, repo.name AS repo_name, length(path) AS depth, relationships(path) AS rels
 ORDER BY depth, repo_name, repo_id
 LIMIT $limit`
 
 // ImpactScopedRepoPathCypher is the scoped-caller form of ImpactRepoPathCypher
-// (#5167, the proven P1 shape). The terminal Repository binds to the caller's
-// grant in the anchoring MATCH's WHERE, before ORDER BY and LIMIT, so the page
-// holds only granted terminals. It also projects the raw nodes(path) list as
-// ns: predicates over nodes(path) do not filter on the pinned NornicDB build,
-// so the interior nodes are judged in Go (impact/ownership) over the bounded
-// page. ORDER BY and LIMIT stay on the RETURN clause; a WITH ... ORDER BY ...
-// LIMIT ... RETURN form drops the ORDER BY on this build.
-const ImpactScopedRepoPathCypher = `MATCH path = %s-[*1..%d]->(repo:Repository)
+// (#5167, the proven P1 shape; #13588 lateral-clique exclusion). The terminal
+// Repository binds to the caller's grant in the anchoring MATCH's WHERE, before
+// ORDER BY and LIMIT, so the page holds only granted terminals. It also projects
+// the raw nodes(path) list as ns so the interior nodes are judged in Go
+// (impact/ownership) over the bounded page. ORDER BY and LIMIT stay on the
+// RETURN clause.
+const ImpactScopedRepoPathCypher = `MATCH path = %s-[:!CAN_REACH_LATERALLY]->{1,%d}(repo:Repository)
 WHERE (repo.id IN $allowed_repository_ids OR repo.id IN $allowed_scope_ids)
 RETURN repo.id AS repo_id, repo.name AS repo_name, length(path) AS depth, nodes(path) AS ns, relationships(path) AS rels
 ORDER BY depth, repo_name, repo_id

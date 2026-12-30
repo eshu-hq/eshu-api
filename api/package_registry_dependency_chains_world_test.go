@@ -27,8 +27,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -102,7 +104,7 @@ func (w *packageRegistryChainsWorld) serve(query string, args []driver.NamedValu
 	if !strings.Contains(query, packageRegistryCorrelationsFactsFragment) {
 		return w.corr.serve(query, args)
 	}
-	read, err := chainsReadFrom(args)
+	read, err := chainsReadFrom(query, args)
 	if err != nil {
 		return nil, nil, true, err
 	}
@@ -118,20 +120,59 @@ func (w *packageRegistryChainsWorld) serve(query string, args []driver.NamedValu
 	return []string{"fact_id", "fact_kind", "schema_version", "payload"}, w.rows(read), true, nil
 }
 
-// chainsReadFrom decodes the ten listPackageRegistryCorrelationsQuery
-// arguments; an argument of an unexpected type fails the statement.
-func chainsReadFrom(args []driver.NamedValue) (packageRegistryChainsRead, error) {
-	if len(args) != 10 {
-		return packageRegistryChainsRead{}, fmt.Errorf("chains world: %d correlation args, want 10", len(args))
+var corrPlaceholderRe = regexp.MustCompile(`^(\d+)`)
+
+func corrArgIndexForPrefix(query, prefix string) (int, bool) {
+	idx := strings.Index(query, prefix)
+	if idx < 0 {
+		return -1, false
 	}
-	read := packageRegistryChainsRead{
-		packageID: corrArgString(args, 1), repositoryID: corrArgString(args, 2),
-		relationshipKind: corrArgString(args, 3), after: corrArgString(args, 4), limit: corrArgInt(args, 5),
+	m := corrPlaceholderRe.FindStringSubmatch(query[idx+len(prefix):])
+	if len(m) < 2 {
+		return -1, false
 	}
-	for i, dst := range map[int]*[]string{6: &read.allowedRepos, 7: &read.allowedScopes, 8: &read.packageIDs, 9: &read.relationshipKinds} {
-		values, err := chainsArgStrings(args[i].Value)
+	n, err := strconv.Atoi(m[1])
+	if err != nil || n < 1 {
+		return -1, false
+	}
+	return n - 1, true
+}
+
+// chainsReadFrom decodes the dynamic buildListPackageRegistryCorrelationsQuery
+// arguments by matching each emitted SQL predicate to its bound placeholder.
+func chainsReadFrom(query string, args []driver.NamedValue) (packageRegistryChainsRead, error) {
+	read := packageRegistryChainsRead{limit: -1}
+	if idx, ok := corrArgIndexForPrefix(query, "fact.payload->>'package_id' = $"); ok {
+		read.packageID = corrArgString(args, idx)
+	}
+	if idx, ok := corrArgIndexForPrefix(query, "fact.payload->>'repository_id' = $"); ok {
+		read.repositoryID = corrArgString(args, idx)
+	}
+	if idx, ok := corrArgIndexForPrefix(query, "fact.payload->>'relationship_kind' = $"); ok {
+		read.relationshipKind = corrArgString(args, idx)
+	}
+	if idx, ok := corrArgIndexForPrefix(query, "fact.fact_id > $"); ok {
+		read.after = corrArgString(args, idx)
+	}
+	if idx, ok := corrArgIndexForPrefix(query, "LIMIT $"); ok {
+		read.limit = corrArgInt(args, idx)
+	}
+	for prefix, dst := range map[string]*[]string{
+		"fact.payload->>'repository_id' = ANY($":     &read.allowedRepos,
+		"fact.scope_id = ANY($":                      &read.allowedScopes,
+		"fact.payload->>'package_id' = ANY($":        &read.packageIDs,
+		"fact.payload->>'relationship_kind' = ANY($": &read.relationshipKinds,
+	} {
+		idx, ok := corrArgIndexForPrefix(query, prefix)
+		if !ok {
+			continue
+		}
+		if idx >= len(args) {
+			return packageRegistryChainsRead{}, fmt.Errorf("chains world: placeholder %d out of range (%d args)", idx+1, len(args))
+		}
+		values, err := chainsArgStrings(args[idx].Value)
 		if err != nil {
-			return packageRegistryChainsRead{}, fmt.Errorf("chains world: arg %d: %w", i+1, err)
+			return packageRegistryChainsRead{}, fmt.Errorf("chains world: arg %d: %w", idx+1, err)
 		}
 		*dst = values
 	}

@@ -77,36 +77,34 @@ func buildOwningRepoSummaryBatchForPath(
 // (scope_id, generation_id) stamp so JSONB map lookups cannot collide across
 // arbitrary scope or generation identifiers.
 func stampedOriginStampKeyExpr(alias string) string {
-	return "length(" + alias + ".scope_id)::text || ':' || " + alias + ".scope_id || ':' || " + alias + ".generation_id"
+	return stampedOriginStampKeyExprWithGen(alias, alias+".generation_id")
 }
 
-// buildStampedLiveOriginStampsCTE resolves active (scope_id, generation_id)
-// pairs present in cloud_resource_origin_inputs once per query into a single
-// JSONB map (~340 distinct stamps in production vs 100k+ satellite rows,
-// #12554). Standard joins let PostgreSQL pick primary-key probes when distinct
-// stamps are small and a bounded Hash Join when overestimated, keeping total
-// plan cost below jit_above_cost. When !allScopes each entry stores whether
-// the scope itself is directly granted; state legs also admit rows matching
-// inp.config_repo_id = ANY(repoArg).
+func stampedOriginStampKeyExprWithGen(alias, generationExpr string) string {
+	return "length(" + alias + ".scope_id)::text || ':' || " + alias + ".scope_id || ':' || " + generationExpr
+}
+
+// buildStampedLiveOriginStampsCTE resolves active (scope_id, active_generation_id)
+// pairs directly from ingestion_scopes and scope_generations into a single JSONB
+// map (~1.3k non-vulnerability active scopes vs scanning a 635 MB
+// cloud_resource_origin_inputs heap, #12554/#13588). Excluding
+// vulnerability_intelligence drops ~22k unrelated scopes while keeping every
+// cloud, terraform_state, repository, and test scope. When !allScopes each entry
+// stores whether the scope itself is directly granted; state legs also admit rows
+// matching inp.config_repo_id = ANY(repoArg).
 func buildStampedLiveOriginStampsCTE(allScopes bool, repoArg, scopeArg string) string {
 	valExpr := "true"
 	if !allScopes {
-		valExpr = "((scope.scope_kind = 'repository' AND scope.source_key = ANY(" + repoArg + "::text[])) OR s.scope_id = ANY(" + scopeArg + "::text[]))"
+		valExpr = "((scope.scope_kind = 'repository' AND scope.source_key = ANY(" + repoArg + "::text[])) OR scope.scope_id = ANY(" + scopeArg + "::text[]))"
 	}
 	return `live_origin_stamps AS MATERIALIZED (
-  SELECT COALESCE(jsonb_object_agg(` + stampedOriginStampKeyExpr("s") + `, ` + valExpr + `), '{}'::jsonb) AS stamps
-  FROM (
-    SELECT DISTINCT scope_id, generation_id
-    FROM cloud_resource_origin_inputs
-    WHERE is_tombstone = FALSE
-  ) AS s
-  JOIN ingestion_scopes AS scope
-    ON scope.scope_id = s.scope_id
-   AND scope.active_generation_id = s.generation_id
+  SELECT COALESCE(jsonb_object_agg(` + stampedOriginStampKeyExprWithGen("scope", "scope.active_generation_id") + `, ` + valExpr + `), '{}'::jsonb) AS stamps
+  FROM ingestion_scopes AS scope
   JOIN scope_generations AS generation
     ON generation.scope_id = scope.scope_id
-   AND generation.generation_id = s.generation_id
+   AND generation.generation_id = scope.active_generation_id
    AND generation.status = 'active'
+  WHERE scope.collector_kind IS DISTINCT FROM 'vulnerability_intelligence'
 )`
 }
 

@@ -231,8 +231,8 @@ func TestTraceResourceToCodeDefaultMaxDepthIsBoundedTo3(t *testing.T) {
 		body        string
 		wantPattern string
 	}{
-		{name: "default_depth_3", body: `{"start":"resource:queue"}`, wantPattern: "*1..3]"},
-		{name: "explicit_depth_8", body: `{"start":"resource:queue","max_depth":8}`, wantPattern: "*1..8]"},
+		{name: "default_depth_3", body: `{"start":"resource:queue"}`, wantPattern: "-[:!CAN_REACH_LATERALLY]->{1,3}"},
+		{name: "explicit_depth_8", body: `{"start":"resource:queue","max_depth":8}`, wantPattern: "-[:!CAN_REACH_LATERALLY]->{1,8}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

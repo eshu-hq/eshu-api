@@ -167,7 +167,8 @@ JOIN scope_generations AS g
  AND g.status = 'active'
 WHERE fr.fact_kind = 'work_item.record'
   AND fr.domain_family = 'operations'
-  AND fr.is_tombstone = FALSE`)
+  AND fr.is_tombstone = FALSE
+  AND s.collector_kind IN ('jira', 'jira_cloud')`)
 	var args []any
 	if len(scopeIDs) > 0 {
 		args = append(args, array.StringArray(scopeIDs))
@@ -254,6 +255,7 @@ JOIN scope_generations AS g
 WHERE fr.fact_kind = 'work_item.status_metadata'
   AND fr.domain_family = 'operations'
   AND fr.is_tombstone = FALSE
+  AND s.collector_kind IN ('jira', 'jira_cloud')
   AND fr.scope_id = ANY($1::text[])
 ORDER BY fr.scope_id ASC, fr.fact_id ASC
 LIMIT $2`
@@ -395,6 +397,7 @@ JOIN scope_generations AS g
 WHERE fr.fact_kind = 'work_item.external_link'
   AND fr.domain_family = 'operations'
   AND fr.is_tombstone = FALSE
+  AND s.collector_kind IN ('jira', 'jira_cloud')
   AND fr.scope_id = ANY($1::text[])`)
 	args := []any{array.StringArray(scopes)}
 	switch {
