@@ -13316,8 +13316,7 @@
         "read_table:supply_chain_impact_finding_supports",
         "read_table:supply_chain_impact_canonical_winners",
         "read_table:container_image_identity_supports",
-        "read_table:kubernetes_live_objects_current",
-        "read_table:security_alert_reconciliations_current"
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Security Cve Correlation",
       "maturity": "general_availability",

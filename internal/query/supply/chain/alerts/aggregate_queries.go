@@ -12,7 +12,11 @@ package alerts
 // current-state table security_alert_reconciliations_current (migration 004,
 // zero TOASTed JSONB extractions), falling back per-generation to fact_records
 // ONLY when that active generation has not yet been materialized in the read
-// model table (rolling upgrade or legacy test seed).
+// model table (for example, an active generation ingested before the reducer
+// has run its first post-migration pass). Migration 004 + eshu_api_read grants
+// are a required pre-deploy prerequisite under pgpools.ProbeRead; the 42P01
+// fallback CTE below is strictly defensive for stores wired without ProbeRead
+// or post-boot table absence.
 //
 // Requested repository scope ($1), provider/package/CVE/GHSA filters ($2-$5),
 // and the scoped-token grant set ($8) apply inside the probe, before ranking,
@@ -131,6 +135,11 @@ security_alert_current AS (
           ELSE '{}'::text[]
         END AS ghsa_ids
     FROM fact_records AS fact
+    -- Per-generation NOT EXISTS relies on core's reconciliation.Store
+    -- materializing each (scope_id, generation_id) batch atomically under one
+    -- per-scope advisory lock in a single transaction (eshu#13605), so an
+    -- active generation is either materialized for its committed batch or
+    -- absent.
     WHERE NOT EXISTS (
         SELECT 1
         FROM security_alert_reconciliations_current AS current_row

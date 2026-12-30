@@ -152,4 +152,76 @@ func TestPostgresAggregateStoreFallsBackOnUndefinedReadModelTable937(t *testing.
 			t.Fatalf("query count = %d, want 1 (no fallback on unrelated 42P01)", len(q.queries))
 		}
 	})
+
+	t.Run("42P01 on suffixed table name does not fallback", func(t *testing.T) {
+		t.Parallel()
+		suffixed := &pgconn.PgError{Code: "42P01", Message: `relation "security_alert_reconciliations_current_v2" does not exist`}
+		q := &fallbackAlertQueryer{err: suffixed}
+		store := PostgresAggregateStore{reader: q}
+		_, err := store.CountSecurityAlertReconciliations(context.Background(), supplychain.SecurityAlertReconciliationAggregateFilter{})
+		if !errors.Is(err, suffixed) {
+			t.Fatalf("err = %v, want wrapped %v", err, suffixed)
+		}
+		if len(q.queries) != 1 {
+			t.Fatalf("query count = %d, want 1 (no fallback on suffixed relation name)", len(q.queries))
+		}
+	})
+
+	t.Run("count falls back on schema-qualified 42P01", func(t *testing.T) {
+		t.Parallel()
+		q := &fallbackAlertQueryer{
+			err: &pgconn.PgError{Code: "42P01", Message: `relation "public.security_alert_reconciliations_current" does not exist`},
+			rows: [][]any{
+				{1, 1, 1, 1, sql.NullString{}, sql.NullString{}, sql.NullString{}, sql.NullString{}, int64(3)},
+			},
+		}
+		store := PostgresAggregateStore{reader: q}
+		got, err := store.CountSecurityAlertReconciliations(context.Background(), supplychain.SecurityAlertReconciliationAggregateFilter{})
+		if err != nil {
+			t.Fatalf("CountSecurityAlertReconciliations() error = %v", err)
+		}
+		if len(q.queries) != 2 || got.TotalReconciliations != 3 {
+			t.Fatalf("queries=%d total=%d, want 2 and 3", len(q.queries), got.TotalReconciliations)
+		}
+	})
+
+	t.Run("inventory non-42P01 error does not fallback", func(t *testing.T) {
+		t.Parallel()
+		sentinel := errors.New("connection refused")
+		q := &fallbackAlertQueryer{err: sentinel}
+		store := PostgresAggregateStore{reader: q}
+		_, err := store.SecurityAlertReconciliationInventory(
+			context.Background(),
+			supplychain.SecurityAlertReconciliationAggregateFilter{},
+			supplychain.SecurityAlertReconciliationInventoryByProvider,
+			10,
+			0,
+		)
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("err = %v, want wrapped %v", err, sentinel)
+		}
+		if len(q.queries) != 1 {
+			t.Fatalf("query count = %d, want 1 (no fallback on inventory non-42P01)", len(q.queries))
+		}
+	})
+
+	t.Run("inventory 42P01 on unrelated table does not fallback", func(t *testing.T) {
+		t.Parallel()
+		unrelated := &pgconn.PgError{Code: "42P01", Message: `relation "fact_records" does not exist`}
+		q := &fallbackAlertQueryer{err: unrelated}
+		store := PostgresAggregateStore{reader: q}
+		_, err := store.SecurityAlertReconciliationInventory(
+			context.Background(),
+			supplychain.SecurityAlertReconciliationAggregateFilter{},
+			supplychain.SecurityAlertReconciliationInventoryByProvider,
+			10,
+			0,
+		)
+		if !errors.Is(err, unrelated) {
+			t.Fatalf("err = %v, want wrapped %v", err, unrelated)
+		}
+		if len(q.queries) != 1 {
+			t.Fatalf("query count = %d, want 1 (no fallback on inventory unrelated 42P01)", len(q.queries))
+		}
+	})
 }

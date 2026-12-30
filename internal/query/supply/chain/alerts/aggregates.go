@@ -297,11 +297,18 @@ func logReadModelFallbackOnce(ctx context.Context, op string, err error) {
 	})
 }
 
+const readModelTableName = "security_alert_reconciliations_current"
+
 func isMissingReadModelTableError(err error) bool {
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "42P01" {
 		return false
 	}
-	return strings.EqualFold(pgErr.TableName, "security_alert_reconciliations_current") ||
-		strings.Contains(strings.ToLower(pgErr.Message), "security_alert_reconciliations_current")
+	if strings.EqualFold(pgErr.TableName, readModelTableName) {
+		return true
+	}
+	msg := strings.ToLower(pgErr.Message)
+	return strings.Contains(msg, `relation "`+readModelTableName+`"`) ||
+		strings.Contains(msg, `.`+readModelTableName+`"`) ||
+		strings.Contains(msg, `."`+readModelTableName+`"`)
 }
