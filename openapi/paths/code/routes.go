@@ -161,10 +161,11 @@ const Routes = `
                   {"required": ["name"]}
                 ],
                 "properties": {
-                  "entity_id": {"type": "string"},
+                  "entity_id": {"type": "string", "minLength": 1, "description": "Exact entity id (non-empty). When both entity_id and name are present, entity_id takes precedence and anchors the read."},
                   "name": {
                     "type": "string",
-                    "description": "Optional entity name fragment when entity_id is not available."
+                    "minLength": 1,
+                    "description": "Optional entity name fragment when entity_id is not available (non-empty)."
                   },
                   "repo_id": {
                     "type": "string",

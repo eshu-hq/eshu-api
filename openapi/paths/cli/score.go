@@ -20,9 +20,10 @@ const Score = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["version", "prompts"],
                 "properties": {
-                  "version": {"type": "string"},
+                  "version": {"type": "string", "enum": ["answer-quality-scorecard/v1"]},
                   "run_id": {"type": "string"},
                   "eshu_commit": {"type": "string"},
                   "prompts": {"type": "array", "items": {"type": "object"}}

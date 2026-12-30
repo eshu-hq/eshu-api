@@ -179,6 +179,10 @@ func (h *Handler) parseChangedSinceFilter(w http.ResponseWriter, r *http.Request
 		querycontract.WriteError(w, http.StatusBadRequest, "scope_id or repository is required")
 		return changedsince.Filter{}, false
 	}
+	if filter.HasConflictingScopeSelectors() {
+		querycontract.WriteError(w, http.StatusBadRequest, "scope_id and repository are mutually exclusive")
+		return changedsince.Filter{}, false
+	}
 
 	if raw := querycontract.QueryParam(r, "since_observed_at"); raw != "" {
 		parsed, err := time.Parse(time.RFC3339, raw)

@@ -26,8 +26,8 @@ const Symbols = `
                   {"required": ["query"]}
                 ],
                 "properties": {
-                  "symbol": {"type": "string", "description": "Symbol name to locate"},
-                  "query": {"type": "string", "description": "Compatibility alias for symbol"},
+                  "symbol": {"type": "string", "minLength": 1, "description": "Symbol name to locate (non-empty)"},
+                  "query": {"type": "string", "minLength": 1, "description": "Compatibility alias for symbol (non-empty)"},
                   "match_mode": {"type": "string", "enum": ["exact", "fuzzy"], "default": "exact"},
                   "repo_id": {"type": "string", "description": "Optional repository selector (canonical ID, name, slug, or path)"},
                   "language": {"type": "string", "description": "Optional language filter"},

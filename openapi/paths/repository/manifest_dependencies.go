@@ -15,8 +15,11 @@ const ManifestDependencies = `
         "description": "Bounded repository-scoped inventory of declared manifest dependencies: package name, declared version or range, manifest file, ecosystem, and the normalized dependency scope (runtime, dev, or test). Runtime dependencies are the default; dev and test dependencies appear only with include_dev_dependencies. The rows are declared, not resolved, and no repository ownership beyond the scope anchor is asserted. Scoped tokens receive results only for a granted repository; an ungranted or unknown repository returns the same empty list as a repository with no manifest. The repository context response carries the same list as a bounded section with a pointer here.",
         "operationId": "listRepositoryManifestDependencies",
         "x-scoped-token-support": true,
+        "x-query-parameter-constraints": [
+          {"kind": "all_or_none", "parameters": ["after_observed_at", "after_fact_id"]}
+        ],
         "parameters": [
-          {"name": "repository_id", "in": "query", "schema": {"type": "string"}, "description": "Repository scope anchor. Only a granted repository returns rows."},
+          {"name": "repository_id", "in": "query", "required": true, "schema": {"type": "string"}, "description": "Repository scope anchor (required). Only a granted repository returns rows."},
           {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}, "description": "Maximum rows to return. Defaults to 50, capped at 200."},
           {"name": "include_dev_dependencies", "in": "query", "schema": {"type": "boolean", "default": false}, "description": "Include dev and test dependencies. Defaults to false (runtime dependencies only)."},
           {"name": "after_observed_at", "in": "query", "schema": {"type": "string", "format": "date-time"}, "description": "Keyset cursor observed_at component from a prior next_cursor. Must be sent with after_fact_id."},
