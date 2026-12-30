@@ -16,12 +16,15 @@ import (
 
 const governanceAuditAppendTimeout = 500 * time.Millisecond
 
-// authorizationDenialEventType classifies an authorization denial by the
-// request method (eshu-hq/eshu#13594): mutating requests are
-// api_mcp_authentication decisions, not read_authorization, so an operator
-// filtering the audit trail for denied writes does not miss unauthenticated
-// POST/PATCH/DELETE attempts filed as reads. Reads (GET/HEAD and other
-// non-mutating methods) keep read_authorization.
+// authorizationDenialEventType classifies a pre-authentication denial or
+// credential-resolution outage by request method (eshu-hq/eshu#13594):
+// mutating requests are api_mcp_authentication decisions, not
+// read_authorization, so an operator filtering the audit trail for denied
+// writes does not miss unauthenticated POST/PUT/PATCH/DELETE attempts filed as
+// reads. Reads (GET/HEAD and other non-mutating methods) keep
+// read_authorization. Post-authentication 403 refusals (scoped route-policy
+// denials and browser-session CSRF denials) do not call this helper and stay
+// read_authorization.
 func authorizationDenialEventType(r *http.Request) governanceaudit.EventType {
 	switch r.Method {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
@@ -140,11 +143,38 @@ func recordBearerResolutionDenied(r *http.Request, audit GovernanceAuditAppender
 	recordReadAuthorizationDeniedWithReason(r, audit, reason)
 }
 
-// recordReadAuthorizationUnavailable records a read-authorization event whose
-// cause was a dependency that could not answer. It is the same event shape as
-// the denial helpers with DecisionUnavailable instead of DecisionDenied, so an
-// operator can separate "we turned this credential away" from "we could not
-// tell".
+// recordBrowserSessionCSRFDenied records a 403 CSRF denial for an active
+// browser session (ErrBrowserSessionCSRFInvalid). Unlike the 401 paths that
+// flow through recordReadAuthorizationDenied, the session cookie already
+// authenticated the caller and the request is refused with 403 for a missing
+// or invalid CSRF proof, so the event stays read_authorization rather than
+// being reclassified as an unauthenticated api_mcp_authentication failure.
+func recordBrowserSessionCSRFDenied(r *http.Request, audit GovernanceAuditAppender) {
+	if audit == nil {
+		return
+	}
+	event := governanceaudit.Event{
+		Type:          governanceaudit.EventTypeReadAuthorization,
+		ActorClass:    governanceaudit.ActorClassAnonymous,
+		ScopeClass:    governanceaudit.ScopeClassAdmin,
+		Decision:      governanceaudit.DecisionDenied,
+		ReasonCode:    "authentication_required",
+		CorrelationID: safeAuditCorrelationID(documentationCorrelationID(r)),
+		OccurredAt:    time.Now().UTC(),
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), governanceAuditAppendTimeout)
+	defer cancel()
+	_ = audit.Append(ctx, []governanceaudit.Event{event})
+}
+
+// recordReadAuthorizationUnavailable records an unavailable event whose cause
+// was an authentication dependency that could not answer during credential
+// resolution (identity_store_unavailable, grant_resolution_unavailable, or
+// jwks_fetch_failure). Because authentication never completed, it classifies
+// by request method via authorizationDenialEventType (api_mcp_authentication
+// on mutating methods, read_authorization on reads) with DecisionUnavailable
+// instead of DecisionDenied, so an operator can separate "we turned this
+// credential away" from "we could not tell".
 func recordReadAuthorizationUnavailable(
 	r *http.Request,
 	audit GovernanceAuditAppender,
@@ -198,6 +228,10 @@ func recordReadAuthorizationUnavailable(
 // NormalizeEvent rejects every identity-bearing class without an actor
 // identity. The shared bearer never reaches this helper today
 // (sharedAuthContext carries no subject hash and skips the route policy).
+// Because this helper runs only after authentication succeeded and records a
+// 403 route-policy authorization refusal (scoped_route_not_enabled or
+// scoped_route_all_scope_grant_required), it always emits
+// EventTypeReadAuthorization regardless of HTTP method.
 func recordScopedRouteAuthorizationDeniedWithReason(
 	r *http.Request,
 	audit GovernanceAuditAppender,
@@ -216,7 +250,7 @@ func recordScopedRouteAuthorizationDeniedWithReason(
 		reasonCode = scopedRouteDeniedUnspecifiedReason
 	}
 	event := governanceaudit.Event{
-		Type:               authorizationDenialEventType(r),
+		Type:               governanceaudit.EventTypeReadAuthorization,
 		ActorClass:         actorClass,
 		ActorIDHash:        authCtx.SubjectIDHash,
 		ScopeClass:         governanceaudit.ScopeClassAdmin,

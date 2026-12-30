@@ -11,11 +11,11 @@ import (
 // D7 admin-four spec proof (Refs eshu-hq/eshu#9669, part of #6707;
 // re-pinned to eshu-hq/eshu#11783 by eshu-hq/eshu-api#535). The D7 lane
 // ports the four lane entries (AdminD7: the reindex, dead-letter, skip,
-// and backfill POSTs) into the served document. scripts/check-parity.sh
-// pins the three core source files byte-for-byte, and
-// TestSpec_D7FragmentMatchesPinnedCore proves AdminD7 equals their
-// evaluated entries; these tests pin the served assembly around those
-// bytes.
+// and backfill POSTs) into the served document. The reindex entry
+// deliberately diverges from the coreserve v0.9.22 pin for
+// eshu-hq/eshu#13594 (scope is required with no workspace default,
+// matching decodeReindexRequest); these spec_d7 tests and
+// spec_snapshot.json pin the served assembly.
 //
 // New $refs the D7 lane introduces beyond the existing components
 // block: none. The four entries name the versioned response $refs
@@ -59,9 +59,9 @@ func TestSpec_ServesD7Families(t *testing.T) {
 
 // TestSpec_D7FamilySectionMatchesFragment pins lossless assembly for
 // the D7 keys: the served path objects equal the ported fragment's
-// parsed path objects, so the only reviewed delta to the pinned core
-// entries is the fragment file itself (proven equal to them by
-// TestSpec_D7FragmentMatchesPinnedCore).
+// parsed path objects (including the deliberate eshu-hq/eshu#13594
+// divergence on /api/v0/admin/reindex), and together with the other
+// spec_d7 tests and spec_snapshot.json pin the served assembly.
 func TestSpec_D7FamilySectionMatchesFragment(t *testing.T) {
 	t.Parallel()
 
@@ -162,8 +162,12 @@ func TestSpec_D7ReindexRequiresExplicitScope(t *testing.T) {
 	served := decodePaths(t, Spec())
 	item, _ := served["/api/v0/admin/reindex"].(map[string]any)
 	op, _ := item["post"].(map[string]any)
-	if desc, _ := op["description"].(string); strings.Contains(desc, "scope workspace (the default)") {
+	desc, _ := op["description"].(string)
+	if strings.Contains(desc, "scope workspace (the default)") {
 		t.Errorf("reindex description still calls workspace the default")
+	}
+	if !strings.Contains(desc, "Scope is required") {
+		t.Errorf("reindex description does not state %q: %q", "Scope is required", desc)
 	}
 	body, _ := op["requestBody"].(map[string]any)
 	content, _ := body["content"].(map[string]any)

@@ -316,7 +316,9 @@ func tryBrowserSessionAuth(
 		time.Now().UTC(),
 	)
 	if errors.Is(err, ErrBrowserSessionCSRFInvalid) {
-		recordReadAuthorizationDenied(r, audit)
+		// Authenticated browser session rejected with 403 for invalid CSRF proof;
+		// keep read_authorization rather than api_mcp_authentication.
+		recordBrowserSessionCSRFDenied(r, audit)
 		csrfDeniedResponse(w, r)
 		return true
 	}
