@@ -147,7 +147,6 @@ RETURN DISTINCT coalesce(endpoint.id, endpoint.uid) AS endpoint_id,
 		eid := querycontract.StringVal(rec, "endpoint_id")
 		recordWorkload(eid, querycontract.StringVal(rec, "endpoint_workload_id"))
 		recordWorkload(eid, querycontract.StringVal(rec, "graph_workload_id"))
-		recordWorkload(eid, querycontract.StringVal(rec, "workload_id"))
 	}
 	enriched := make([]map[string]any, len(routeRows))
 	for i, row := range routeRows {

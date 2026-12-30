@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/internal/query/codemodel"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
 
 // TestCodeFlowEmptyEvidenceNamesOptInPrerequisite pins #13600: when no
@@ -63,5 +64,28 @@ func TestCodeFlowEmptyEvidenceNamesOptInPrerequisite(t *testing.T) {
 	}
 	if _, ok := data["ambiguity"].(map[string]any); !ok {
 		t.Fatalf("ambiguity = %#v, want the ambiguity block preserved", data["ambiguity"])
+	}
+
+	// Filtered, past-offset, or non-fresh empty reads must not blame ESHU_EMIT_DATAFLOW.
+	for name, tc := range map[string]struct {
+		body      string
+		freshness querycontract.FreshnessState
+	}{
+		"filtered_symbol": {body: `{"repo_id":"repo-1","symbol":"missingFn","limit":5}`, freshness: FreshnessFresh},
+		"past_offset":     {body: `{"repo_id":"repo-1","offset":10,"limit":5}`, freshness: FreshnessFresh},
+		"stale_scope":     {body: `{"repo_id":"repo-1","limit":5}`, freshness: FreshnessStale},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st := &fakeCodeFlowStore{model: codemodel.CodeFlowReadModel{Freshness: tc.freshness}}
+			r := callCodeFlowEndpoint(t, &CodeHandler{CodeFlow: st, Profile: ProfileLocalAuthoritative}, "/api/v0/code/flow/cfg-summary", tc.body)
+			if r.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body = %s", r.Code, r.Body.String())
+			}
+			d := decodeCodeFlowEnvelope(t, r).Data.(map[string]any)
+			if got := d["reason"]; got != "code_flow_no_matching_evidence" {
+				t.Fatalf("%s reason = %#v, want code_flow_no_matching_evidence", name, got)
+			}
+		})
 	}
 }

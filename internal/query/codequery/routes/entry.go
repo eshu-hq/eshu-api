@@ -164,8 +164,10 @@ func isCanonicalWorkloadRoute(route Route) bool {
 //   - canonical: "...workload:repository:<repo>:<name>[:...]" (or "...workload:repository:repository:<repo>:<name>[:...]")
 //   - legacy:    "...workload:<name>[:...]" (without "workload:repository:")
 //
-// Returns "" if the expected segment cannot be parsed cleanly.
-func extractEndpointWorkloadName(endpointID string, canonical bool) string {
+// When canonical is true and expectedRepoID is non-empty, the extracted <repo>
+// segment must match expectedRepoID (or its bare suffix after "repository:").
+// Returns "" if the expected segment cannot be parsed cleanly or starts with "/".
+func extractEndpointWorkloadName(endpointID, expectedRepoID string, canonical bool) string {
 	if canonical {
 		idx := strings.Index(endpointID, canonicalWorkloadEndpointMarker)
 		if idx < 0 {
@@ -174,14 +176,28 @@ func extractEndpointWorkloadName(endpointID string, canonical bool) string {
 		rest := endpointID[idx+len(canonicalWorkloadEndpointMarker):]
 		parts := strings.Split(rest, ":")
 		// Strip optional redundant "repository" segment if present.
-		if len(parts) >= 3 && parts[0] == "repository" {
+		if len(parts) > 0 && parts[0] == "repository" {
+			if len(parts) < 3 {
+				return ""
+			}
 			parts = parts[1:]
 		}
-		// Need <repo>:<name> where both are non-empty.
-		if len(parts) < 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+		// Need <repo>:<name> where both are non-empty and name is not a path.
+		if len(parts) < 2 {
 			return ""
 		}
-		return strings.TrimSpace(parts[1])
+		repoSeg := strings.TrimSpace(parts[0])
+		name := strings.TrimSpace(parts[1])
+		if repoSeg == "" || name == "" || name == "repository" || strings.HasPrefix(name, "/") {
+			return ""
+		}
+		if expectedRepoID != "" {
+			bareExpected := strings.TrimPrefix(expectedRepoID, "repository:")
+			if repoSeg != expectedRepoID && repoSeg != bareExpected {
+				return ""
+			}
+		}
+		return name
 	}
 	if strings.Contains(endpointID, canonicalWorkloadEndpointMarker) {
 		return ""
@@ -193,7 +209,7 @@ func extractEndpointWorkloadName(endpointID string, canonical bool) string {
 	rest := endpointID[idx+len(legacyWorkloadEndpointMarker):]
 	name, _, _ := strings.Cut(rest, ":")
 	name = strings.TrimSpace(name)
-	if name == "" || name == "repository" {
+	if name == "" || name == "repository" || strings.HasPrefix(name, "/") {
 		return ""
 	}
 	return name
@@ -220,8 +236,8 @@ func isLegacyWorkloadShadowOf(candidate, canonical Route) bool {
 		}
 		return workloadid.NewWorkloadID(canonical.RepoID, legacyName).String() == canonical.WorkloadID
 	}
-	canonicalName := extractEndpointWorkloadName(canonical.EndpointID, true)
-	legacyName := extractEndpointWorkloadName(candidate.EndpointID, false)
+	canonicalName := extractEndpointWorkloadName(canonical.EndpointID, canonical.RepoID, true)
+	legacyName := extractEndpointWorkloadName(candidate.EndpointID, "", false)
 	return canonicalName != "" && legacyName != "" && canonicalName == legacyName
 }
 

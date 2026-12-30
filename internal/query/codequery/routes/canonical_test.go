@@ -115,8 +115,8 @@ func TestEnrichEndpointWorkloadsAttachesUniqueAndDropsConflicting(t *testing.T) 
 		t.Fatal("HasMultipleEndpoints = false, want true")
 	}
 	graph := fakeWorkloadGraph{rows: []map[string]any{
-		{"endpoint_id": "endpoint:1111", "workload_id": "workload:checkout"},
-		{"endpoint_id": "endpoint:2222", "workload_id": "workload:repository:r_1:checkout"},
+		{"endpoint_id": "endpoint:1111", "endpoint_workload_id": "workload:checkout", "graph_workload_id": "workload:checkout"},
+		{"endpoint_id": "endpoint:2222", "endpoint_workload_id": "", "graph_workload_id": "workload:repository:r_1:checkout"},
 	}}
 	enriched, err := EnrichEndpointWorkloads(context.Background(), graph, input)
 	if err != nil {
@@ -144,7 +144,9 @@ func TestEnrichEndpointWorkloadsAttachesUniqueAndDropsConflicting(t *testing.T) 
 
 // TestSelectRouteFallbackRefusesDistinctWorkloadsAndHandlerLoss pins that:
 //  1. Without workload_id, synthetic endpoint_ids from distinct workloads never collapse.
-//  2. When a canonical endpoint has no handler while its legacy shadow carries one,
+//  2. Malformed endpoint_ids whose parsed workload name starts with '/' or whose repo
+//     prefix disagrees with canonical.RepoID never collapse.
+//  3. When a canonical endpoint has no handler while its legacy shadow carries one,
 //     SelectRoute refuses to drop the legacy handler silently and stays ambiguous.
 func TestSelectRouteFallbackRefusesDistinctWorkloadsAndHandlerLoss(t *testing.T) {
 	t.Parallel()
@@ -155,6 +157,22 @@ func TestSelectRouteFallbackRefusesDistinctWorkloadsAndHandlerLoss(t *testing.T)
 	}
 	if _, status, ok := SelectRoute(distinctFallback); ok || status != "ambiguous" {
 		t.Fatalf("SelectRoute(distinctFallback) = ok=%v status=%q, want false/ambiguous", ok, status)
+	}
+
+	pathAsWorkloadName := []map[string]any{
+		{"endpoint_id": "endpoint:workload:/orders", "path": "/orders", "repo_id": "repository:r_1"},
+		{"endpoint_id": "endpoint:workload:repository:r_1:checkout:/orders", "path": "/orders", "repo_id": "repository:r_1"},
+	}
+	if _, status, ok := SelectRoute(pathAsWorkloadName); ok || status != "ambiguous" {
+		t.Fatalf("SelectRoute(pathAsWorkloadName) = ok=%v status=%q, want false/ambiguous", ok, status)
+	}
+
+	crossRepoMismatch := []map[string]any{
+		{"endpoint_id": "endpoint:workload:checkout:/orders", "path": "/orders", "repo_id": "repository:r_other"},
+		{"endpoint_id": "endpoint:workload:repository:r_1:checkout:/orders", "path": "/orders", "repo_id": "repository:r_other"},
+	}
+	if _, status, ok := SelectRoute(crossRepoMismatch); ok || status != "ambiguous" {
+		t.Fatalf("SelectRoute(crossRepoMismatch) = ok=%v status=%q, want false/ambiguous", ok, status)
 	}
 
 	legacyHasHandler := []map[string]any{

@@ -219,17 +219,24 @@ func buildCodeFlowPayload(kind codemodel.CodeFlowKind, req codeFlowRequest, mode
 		"language": req.Language,
 	}
 	if emptyEvidence {
-		// Code-flow facts are opt-in on git ingestion, so an empty
-		// scope usually means the producer never emitted them rather
-		// than a query miss. Name that prerequisite machine-readably
-		// beside the historical reason text (#13600).
+		unfilteredFreshFirstPage := req.Symbol == "" && req.FilePath == "" && req.Line == 0 && req.Offset == 0 &&
+			model.Freshness != FreshnessStale && model.Freshness != FreshnessBuilding
+		reasonCode := "code_flow_no_matching_evidence"
+		detail := "no active code-flow evidence matched the requested filter, offset, or freshness window"
+		if unfilteredFreshFirstPage {
+			// Code-flow facts are opt-in on git ingestion, so an unfiltered
+			// first-page empty read on a fresh scope indicates the producer
+			// never emitted code-flow evidence (#13600).
+			reasonCode = codeFlowEvidenceNotEmittedReason
+			detail = "code-flow emission is opt-in: set ESHU_EMIT_DATAFLOW=true on git ingestion and re-ingest the repository to populate code-flow evidence"
+		}
 		omissions := []map[string]any{{
-			"code":   codeFlowEvidenceNotEmittedReason,
-			"detail": "code-flow emission is opt-in: set ESHU_EMIT_DATAFLOW=true on git ingestion and re-ingest the repository to populate code-flow evidence",
+			"code":   reasonCode,
+			"detail": detail,
 		}}
-		coverage["reason_code"] = codeFlowEvidenceNotEmittedReason
+		coverage["reason_code"] = reasonCode
 		coverage["omissions"] = omissions
-		extra["reason"] = codeFlowEvidenceNotEmittedReason
+		extra["reason"] = reasonCode
 		extra["omissions"] = omissions
 	}
 	return codeFlowPayload{

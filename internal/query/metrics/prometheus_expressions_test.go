@@ -60,29 +60,34 @@ func TestPrometheusRangeQueryEmitsLiveMetricExpressionsAndGuardsZeroRateNaN(t *t
 		{
 			metric: "query_p50",
 			contains: []string{
+				"histogram_quantile(0.50,",
 				"eshu_api_request_duration_seconds_bucket",
-				"eshu_api_request_duration_seconds_count[5m])) > 0)",
+				" and (sum(rate(eshu_api_request_duration_seconds_count[5m])) > 0)",
 				" or ",
 				"eshu_http_request_duration_seconds_bucket",
-				"eshu_http_request_duration_seconds_count[5m])) > 0)",
+				" and (sum(rate(eshu_http_request_duration_seconds_count[5m])) > 0)",
 			},
 		},
 		{
 			metric: "query_p95",
 			contains: []string{
+				"histogram_quantile(0.95,",
 				"eshu_api_request_duration_seconds_bucket",
-				"eshu_api_request_duration_seconds_count[5m])) > 0)",
+				" and (sum(rate(eshu_api_request_duration_seconds_count[5m])) > 0)",
 				" or ",
 				"eshu_http_request_duration_seconds_bucket",
+				" and (sum(rate(eshu_http_request_duration_seconds_count[5m])) > 0)",
 			},
 		},
 		{
 			metric: "query_p99",
 			contains: []string{
+				"histogram_quantile(0.99,",
 				"eshu_api_request_duration_seconds_bucket",
-				"eshu_api_request_duration_seconds_count[5m])) > 0)",
+				" and (sum(rate(eshu_api_request_duration_seconds_count[5m])) > 0)",
 				" or ",
 				"eshu_http_request_duration_seconds_bucket",
+				" and (sum(rate(eshu_http_request_duration_seconds_count[5m])) > 0)",
 			},
 		},
 	}

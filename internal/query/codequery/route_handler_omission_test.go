@@ -118,8 +118,8 @@ func TestHandleRouteToCallerResolvesHashedLegacyWorkloadShadow(t *testing.T) {
 					}, nil
 				case strings.Contains(cypher, "endpoint.workload_id"):
 					return []map[string]any{
-						{"endpoint_id": legacyEID, "workload_id": "workload:checkout"},
-						{"endpoint_id": canonicalID, "workload_id": "workload:" + repoID + ":checkout"},
+						{"endpoint_id": legacyEID, "endpoint_workload_id": "workload:checkout", "graph_workload_id": ""},
+						{"endpoint_id": canonicalID, "endpoint_workload_id": "", "graph_workload_id": "workload:" + repoID + ":checkout"},
 					}, nil
 				default:
 					return nil, nil
@@ -179,8 +179,8 @@ func TestHandleRouteToCallerDifferentWorkloadLegacyStaysConflict(t *testing.T) {
 					}, nil
 				case strings.Contains(cypher, "endpoint.workload_id"):
 					return []map[string]any{
-						{"endpoint_id": legacyEID, "workload_id": "workload:worker"},
-						{"endpoint_id": canonicalID, "workload_id": "workload:" + repoID + ":checkout"},
+						{"endpoint_id": legacyEID, "endpoint_workload_id": "workload:worker", "graph_workload_id": ""},
+						{"endpoint_id": canonicalID, "endpoint_workload_id": "", "graph_workload_id": "workload:" + repoID + ":checkout"},
 					}, nil
 				default:
 					return nil, nil
