@@ -11,10 +11,10 @@ import (
 	"testing"
 )
 
-// reusablePin is the exact eshu-hq/.github commit the caller must pin (the
-// peeled v2 tag). A pin move fails the tests until the new reusable body is
+// reusablePin is the exact eshu-hq/.github commit the caller must pin (v3
+// with docs-check). A pin move fails the tests until the new reusable body is
 // re-verified.
-const reusablePin = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@fecda785da16a7f265ee1cde2752434ca263118e"
+const reusablePin = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@84ec542767d3c917279e78f09f7a8b15092ce055"
 
 // actionlintSHA256 is the sha256 of actionlint 1.7.12's linux_amd64 tarball.
 const actionlintSHA256 = "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
@@ -188,8 +188,8 @@ func TestCallerCallsPinnedReusable(t *testing.T) {
 	t.Parallel()
 
 	lanes := block(t, "lanes")
-	if !strings.Contains(lanes, "\n    uses: "+reusablePin+" # v2\n") {
-		t.Errorf("lanes does not call %s with a trailing # v2 comment", reusablePin)
+	if !strings.Contains(lanes, "\n    uses: "+reusablePin+" # v3\n") {
+		t.Errorf("lanes does not call %s with a trailing # v3 comment", reusablePin)
 	}
 	if strings.Contains(lanes, "\n    steps:") {
 		t.Error("lanes carries inline steps: lane bodies live in the reusable")
