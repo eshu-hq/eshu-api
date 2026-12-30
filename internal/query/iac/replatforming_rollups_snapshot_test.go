@@ -265,6 +265,9 @@ func TestReplatformingRollupsExactCeilingCountWithConcurrentInserts(t *testing.T
 		if env.Data.Pagination.TotalCountAccuracy != "lower_bound" {
 			t.Fatalf("total_count_accuracy = %q, want lower_bound", env.Data.Pagination.TotalCountAccuracy)
 		}
+		if env.Data.TotalFindingsCount != replatformingRollupsMaxScan+1 {
+			t.Fatalf("total_findings_count = %d, want %d (must match pagination.total_count)", env.Data.TotalFindingsCount, replatformingRollupsMaxScan+1)
+		}
 		if env.Data.Pagination.TotalCount != replatformingRollupsMaxScan+1 {
 			t.Fatalf("pagination.total_count = %d, want %d", env.Data.Pagination.TotalCount, replatformingRollupsMaxScan+1)
 		}
@@ -275,10 +278,32 @@ func TestReplatformingRollupsExactCeilingCountWithConcurrentInserts(t *testing.T
 }
 
 // TestReplatformingRollupsSnapshotExactAtOrBelowCeiling proves that when the
-// single-snapshot query returns <= 10,000 rows (including exactly 10,000),
-// truncated stays false and total_count_accuracy stays exact in 1 query.
+// single-snapshot query returns <= 10,000 rows (including exactly 10,000 or
+// fewer rows than an earlier COUNT(*) due to concurrent deletes), truncated
+// stays false and total_findings_count matches the authoritative snapshot.
 func TestReplatformingRollupsSnapshotExactAtOrBelowCeiling(t *testing.T) {
 	t.Parallel()
+
+	t.Run("concurrent_delete_uses_authoritative_snapshot", func(t *testing.T) {
+		t.Parallel()
+		var snapshotCalls, lastLimit, pagedCalls atomic.Int64
+		env := postRollupsEnvelope(t, snapshotReplatformingRollupStore{
+			rows:          makeRollupFindingRows(499),
+			reportedCount: 500,
+			snapshotCalls: &snapshotCalls,
+			lastLimit:     &lastLimit,
+			pagedCalls:    &pagedCalls,
+		})
+		if env.Data.Truncated || env.Data.Pagination.HasMore {
+			t.Fatalf("expected truncated=false and has_more=false on complete snapshot, got %+v", env.Data)
+		}
+		if env.Data.TotalFindingsCount != 499 || env.Data.Pagination.TotalCount != 499 {
+			t.Fatalf("total_findings_count=%d pagination.total_count=%d, want 499", env.Data.TotalFindingsCount, env.Data.Pagination.TotalCount)
+		}
+		if env.Data.Pagination.TotalCountAccuracy != "exact" {
+			t.Fatalf("total_count_accuracy = %q, want exact", env.Data.Pagination.TotalCountAccuracy)
+		}
+	})
 
 	for _, count := range []int{603, replatformingRollupsMaxScan} {
 		t.Run(fmt.Sprintf("rows=%d", count), func(t *testing.T) {
@@ -340,7 +365,7 @@ func BenchmarkReplatformingRollupsLoad(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for range b.N {
-			got, exceeded, err := handler.loadReplatformingRollupFindings(ctx, filter, len(rows), replatformingRollupsMaxScan)
+			got, exceeded, _, err := handler.loadReplatformingRollupFindings(ctx, filter, len(rows), replatformingRollupsMaxScan)
 			if err != nil || len(got) != replatformingRollupsMaxScan || !exceeded {
 				b.Fatalf("unexpected result: len=%d exceeded=%v err=%v", len(got), exceeded, err)
 			}
@@ -362,7 +387,7 @@ func BenchmarkReplatformingRollupsLoad(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for range b.N {
-			got, exceeded, err := handler.loadReplatformingRollupFindings(ctx, filter, len(rows), replatformingRollupsMaxScan)
+			got, exceeded, _, err := handler.loadReplatformingRollupFindings(ctx, filter, len(rows), replatformingRollupsMaxScan)
 			if err != nil || len(got) != replatformingRollupsMaxScan || !exceeded {
 				b.Fatalf("unexpected result: len=%d exceeded=%v err=%v", len(got), exceeded, err)
 			}

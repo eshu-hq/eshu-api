@@ -118,13 +118,24 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 	}
 	rawTotal := totalFindings
 	scanCap := replatformingRollupsMaxScan
-	findings, ceilingExceeded, listErr := h.loadReplatformingRollupFindings(r.Context(), filter, rawTotal, scanCap)
+	findings, ceilingExceeded, singleSnapshot, listErr := h.loadReplatformingRollupFindings(r.Context(), filter, rawTotal, scanCap)
 	if listErr != nil {
 		writeIaCReadFailure(w, r, listErr, ReplatformingRollupsCapability, replatformingRollupsListFailedMessage)
 		return
 	}
-	if len(findings) > totalFindings {
+	if singleSnapshot && !ceilingExceeded {
+		// When the single-snapshot LIMIT scanCap+1 read returns <= scanCap rows,
+		// it observed the complete active set under one MVCC snapshot; treat its
+		// count as authoritative so concurrent deletes after COUNT(*) cannot
+		// produce false truncated=true / has_more=true.
 		totalFindings = len(findings)
+	} else {
+		if len(findings) > totalFindings {
+			totalFindings = len(findings)
+		}
+		if ceilingExceeded && totalFindings <= len(findings) {
+			totalFindings = len(findings) + 1
+		}
 	}
 	findings = normalizeIaCManagementFindingsSafety(findings)
 	rollups := buildReplatformingRollups(findings, filter)
@@ -193,16 +204,16 @@ func (h *Handler) loadReplatformingRollupFindings(
 	filter ManagementFilter,
 	rawTotal int,
 	scanCap int,
-) ([]ManagementFindingRow, bool, error) {
+) ([]ManagementFindingRow, bool, bool, error) {
 	if batchReader, ok := h.Management.(replatformingRollupBatchReader); ok {
 		rows, err := batchReader.ListUnmanagedCloudResourcesUpTo(ctx, filter, scanCap+1)
 		if err != nil {
-			return nil, false, err
+			return nil, false, true, err
 		}
 		if len(rows) > scanCap {
-			return rows[:scanCap], true, nil
+			return rows[:scanCap], true, true, nil
 		}
-		return rows, false, nil
+		return rows, false, true, nil
 	}
 
 	initCap := min(max(rawTotal, 0), scanCap)
@@ -214,7 +225,7 @@ func (h *Handler) loadReplatformingRollupFindings(
 	for {
 		page, err := h.Management.ListUnmanagedCloudResources(ctx, pageFilter)
 		if err != nil {
-			return nil, false, err
+			return nil, false, false, err
 		}
 		if len(page) == 0 {
 			break
@@ -237,7 +248,7 @@ func (h *Handler) loadReplatformingRollupFindings(
 				probeFilter.Offset = scanCap
 				probe, probeErr := h.Management.ListUnmanagedCloudResources(ctx, probeFilter)
 				if probeErr != nil {
-					return nil, false, probeErr
+					return nil, false, false, probeErr
 				}
 				if len(probe) > 0 {
 					ceilingExceeded = true
@@ -250,7 +261,7 @@ func (h *Handler) loadReplatformingRollupFindings(
 		}
 		pageFilter.Offset += len(page)
 	}
-	return findings, ceilingExceeded, nil
+	return findings, ceilingExceeded, false, nil
 }
 
 func replatformingRollupsStory(

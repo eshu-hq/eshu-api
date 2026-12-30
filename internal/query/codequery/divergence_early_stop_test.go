@@ -390,6 +390,9 @@ func TestCodeHandlerDivergenceFindingsMultiPageNoDuplicatesOrSkips(t *testing.T)
 		offset := 0
 		for pageNum := range 6 {
 			ids, trunc, next, meta := postPage(t, handler, "wrapper_bypass", 10, offset)
+			if len(ids) == 0 {
+				t.Fatalf("page %d at offset=%d returned empty page after non-nil next_offset", pageNum, offset)
+			}
 			if !trunc || meta.TotalCountAccuracy != pagination.AccuracyLowerBound {
 				t.Fatalf("page %d trunc=%v accuracy=%q, want true/lower_bound", pageNum, trunc, meta.TotalCountAccuracy)
 			}
@@ -400,6 +403,9 @@ func TestCodeHandlerDivergenceFindingsMultiPageNoDuplicatesOrSkips(t *testing.T)
 				seen[id] = pageNum
 			}
 			if next == nil {
+				if meta.HasMore {
+					t.Fatalf("page %d next=nil yet pagination.has_more=true", pageNum)
+				}
 				break
 			}
 			offset = *next
@@ -408,4 +414,69 @@ func TestCodeHandlerDivergenceFindingsMultiPageNoDuplicatesOrSkips(t *testing.T)
 			t.Fatalf("unique wrapper findings across pages = %d, want 32", len(seen))
 		}
 	})
+
+	t.Run("blank_kind_over_64_exact_groups_emits_tail_outlier_and_no_empty_trailing_page", func(t *testing.T) {
+		t.Parallel()
+		stats := make([]codedivergence.GroupStat, 0, 65)
+		for i := range 65 {
+			stats = append(stats, codedivergence.GroupStat{
+				Kind:        codedivergence.KindExact,
+				Fingerprint: fmt.Sprintf("fp-exact-%04d", i),
+				Members:     2,
+				Tokens:      250 - i,
+			})
+		}
+		handler := &CodeHandler{
+			Content: exactWithOutlierTailStore{
+				scoredWrapperNominationStore: scoredWrapperNominationStore{stats: stats},
+				outlierMembers:               positiveOutlierMembers(),
+			},
+			Neo4j:        fakeGraphReader{run: positiveOutlierGraph().run},
+			GraphBackend: querycontract.GraphBackendNeo4j,
+			Profile:      ProfileLocalAuthoritative,
+		}
+		var sawOutlier bool
+		offset := 0
+		for pageNum := range 10 {
+			code, env := postOutlierFindings(t, handler, fmt.Sprintf(`{"repo_id":"repo-x","kind":"","limit":10,"offset":%d}`, offset))
+			if code != http.StatusOK {
+				t.Fatalf("page %d status = %d, want 200", pageNum, code)
+			}
+			if len(env.Data.Findings) == 0 {
+				t.Fatalf("page %d at offset=%d returned empty page after non-nil next_offset", pageNum, offset)
+			}
+			for _, f := range env.Data.Findings {
+				if f.Kind == string(codedivergence.KindConventionOutlier) {
+					sawOutlier = true
+				}
+			}
+			if env.Data.NextOffset == nil {
+				if !env.Data.Truncated {
+					t.Fatalf("final page %d truncated=false, want true (wrapper prefix capped at 64)", pageNum)
+				}
+				break
+			}
+			offset = *env.Data.NextOffset
+		}
+		if !sawOutlier {
+			t.Fatal("expected convention_outlier to emit on tail page even when len(ranked) > 64")
+		}
+	})
+}
+
+type exactWithOutlierTailStore struct {
+	scoredWrapperNominationStore
+	outlierMembers map[string]codedivergence.Member
+}
+
+func (s exactWithOutlierTailStore) DivergenceMembersByIDs(
+	_ context.Context, _ string, entityIDs []string,
+) (map[string]codedivergence.Member, error) {
+	out := make(map[string]codedivergence.Member, len(entityIDs))
+	for _, id := range entityIDs {
+		if m, ok := s.outlierMembers[id]; ok {
+			out[id] = m
+		}
+	}
+	return out, nil
 }

@@ -251,8 +251,8 @@ func TestReplatformingRollupsZeroCountConcurrentRowsRespectsScanCeiling(t *testi
 	if env.Data.RollupFindingsCount != replatformingRollupsMaxScan {
 		t.Fatalf("rollup_findings_count = %d, want ceiling %d", env.Data.RollupFindingsCount, replatformingRollupsMaxScan)
 	}
-	if env.Data.TotalFindingsCount != replatformingRollupsMaxScan {
-		t.Fatalf("total_findings_count = %d, want %d", env.Data.TotalFindingsCount, replatformingRollupsMaxScan)
+	if env.Data.TotalFindingsCount != replatformingRollupsMaxScan+1 {
+		t.Fatalf("total_findings_count = %d, want %d", env.Data.TotalFindingsCount, replatformingRollupsMaxScan+1)
 	}
 	if !env.Data.Truncated {
 		t.Fatal("expected truncated=true when concurrent rows hit scan ceiling")

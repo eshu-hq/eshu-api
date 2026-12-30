@@ -207,6 +207,10 @@ type divergenceFindingsData struct {
 	findings     []map[string]any
 	suppressions map[string]int
 	truncated    bool
+	// hasMore reports whether another reachable page of findings exists past
+	// the current slice (distinct from truncated, which also stays true when
+	// wrapper coverage was capped on the final reachable page).
+	hasMore bool
 	// consumed is the post-suppression finding count emitted on this page so
 	// offset and next_offset advance cleanly in surviving-finding order.
 	consumed int
@@ -272,12 +276,12 @@ func (h *CodeHandler) divergenceFindingsData(
 }
 
 func buildDivergencePagination(offset, limit int, data divergenceFindingsData) (any, pagination.Metadata) {
-	nextOffset := nextDivergenceOffset(offset, data.consumed, data.truncated)
+	nextOffset := nextDivergenceOffset(offset, data.consumed, data.hasMore)
 	var pageMeta pagination.Metadata
 	if data.exactTotal {
-		pageMeta = pagination.OffsetExact(len(data.findings), limit, offset, data.totalFound, data.truncated, "")
+		pageMeta = pagination.OffsetExact(len(data.findings), limit, offset, data.totalFound, data.hasMore, "")
 	} else {
-		pageMeta = pagination.OffsetLowerBound(len(data.findings), limit, offset, data.truncated, "")
+		pageMeta = pagination.OffsetLowerBound(len(data.findings), limit, offset, data.hasMore, "")
 		// When the outlier/wrapper track degraded or hydration hit a cap /
 		// stopped early, the true total is not proven exact even if this page
 		// has no continuation cursor.

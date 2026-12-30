@@ -458,6 +458,7 @@ func TestNextDivergenceOffsetClampsAtMaxOffset(t *testing.T) {
 	atBoundData := divergenceFindingsData{
 		findings:   make([]map[string]any, 10),
 		truncated:  true,
+		hasMore:    true,
 		consumed:   10,
 		totalFound: 10050,
 		exactTotal: true,
@@ -473,6 +474,7 @@ func TestNextDivergenceOffsetClampsAtMaxOffset(t *testing.T) {
 	pastBoundData := divergenceFindingsData{
 		findings:   make([]map[string]any, 10),
 		truncated:  true,
+		hasMore:    true,
 		consumed:   10,
 		totalFound: 10050,
 		exactTotal: true,

@@ -145,7 +145,7 @@ func (h *CodeHandler) collectDivergenceFindings(
 		}
 	}
 
-	statTruncated := totalStatSurvivors > req.Offset+displayLimit || cursor < len(ranked) || wrapperBudget.capped
+	statTruncated := totalStatSurvivors > req.Offset+displayLimit || cursor < len(ranked)
 	outlierEvaluated := !outlierRequested
 	totalFound := totalStatSurvivors
 	if outlierRequested && !statTruncated {
@@ -188,7 +188,8 @@ func (h *CodeHandler) collectDivergenceFindings(
 		end = len(assembled)
 	}
 	page := assembled[start:end]
-	truncated := req.Offset+len(page) < totalFound || cursor < len(ranked) || wrapperBudget.capped
+	hasNextPage := req.Offset+len(page) < totalFound
+	truncated := hasNextPage || cursor < len(ranked) || wrapperBudget.capped
 
 	wrapperEmitted := false
 	outlierEmitted := false
@@ -206,6 +207,7 @@ func (h *CodeHandler) collectDivergenceFindings(
 		findings:       findings,
 		suppressions:   suppressions,
 		truncated:      truncated,
+		hasMore:        hasNextPage,
 		consumed:       len(page),
 		totalFound:     totalFound,
 		exactTotal:     exhausted,
