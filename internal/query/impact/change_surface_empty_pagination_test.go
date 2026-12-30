@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
 
@@ -74,5 +75,8 @@ func TestFindChangeSurfaceEmptyPageSetsHasMoreFalse(t *testing.T) {
 	}
 	if pg["total_pages"] != float64(0) {
 		t.Fatalf("pagination.total_pages = %#v, want 0", pg["total_pages"])
+	}
+	if pg["total_count_accuracy"] != string(pagination.AccuracyLowerBound) {
+		t.Fatalf("pagination.total_count_accuracy = %#v, want %q on saturated empty page", pg["total_count_accuracy"], pagination.AccuracyLowerBound)
 	}
 }

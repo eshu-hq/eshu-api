@@ -244,7 +244,8 @@ func fitListBudget(resp ListResponse, truth *querycontract.TruthEnvelope) (ListR
 }
 
 func fitSummaryBudget(resp SummaryResponse, truth *querycontract.TruthEnvelope) (SummaryResponse, *querycontract.TruthEnvelope) {
-	if len(resp.Groups) == 0 || estimatedBytes(resp, truth) < MaxSummaryResponseBytes {
+	budget := MaxSummaryResponseBytes - mcpResourceFramingReserve
+	if len(resp.Groups) == 0 || estimatedMCPResourceBytes(resp, truth) < budget {
 		return resp, truth
 	}
 	origGroups := resp.Groups
@@ -291,7 +292,7 @@ func fitSummaryBudget(resp SummaryResponse, truth *querycontract.TruthEnvelope) 
 	lo, hi, best := 0, origCount, 0
 	for lo <= hi {
 		mid := lo + (hi-lo)/2
-		if estimatedBytes(buildSummaryCandidate(mid), trimmedTruth) < MaxSummaryResponseBytes {
+		if estimatedMCPResourceBytes(buildSummaryCandidate(mid), trimmedTruth) < budget {
 			best = mid
 			lo = mid + 1
 		} else {
@@ -301,17 +302,10 @@ func fitSummaryBudget(resp SummaryResponse, truth *querycontract.TruthEnvelope) 
 	return buildSummaryCandidate(best), trimmedTruth
 }
 
-func estimatedBytes(data any, truth *querycontract.TruthEnvelope) int {
-	b, err := json.Marshal(querycontract.ResponseEnvelope{Data: data, Truth: truth})
-	if err != nil {
-		return MaxResponseBytes
-	}
-	return len(b)
-}
-
 // estimatedMCPResourceBytes measures the JSON-string-escaped byte size of the
 // canonical ResponseEnvelope as embedded in MCP's ResourceOnly
-// content[].resource.text field so responses fit inside the 256 KiB MCP budget.
+// content[].resource.text field so list and summary responses fit inside their
+// respective MCP budgets.
 func estimatedMCPResourceBytes(data any, truth *querycontract.TruthEnvelope) int {
 	compact, err := json.Marshal(querycontract.ResponseEnvelope{Data: data, Truth: truth})
 	if err != nil {

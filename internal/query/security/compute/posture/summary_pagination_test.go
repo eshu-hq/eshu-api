@@ -4,9 +4,12 @@
 package posture
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,7 +22,8 @@ import (
 
 type pagedRollupPostureStore struct {
 	stubPostureStore
-	allGroups []cloudposture.PostureRollupGroup
+	allGroups     []cloudposture.PostureRollupGroup
+	countGroupErr error
 }
 
 func (s *pagedRollupPostureStore) Rollup(_ context.Context, filter cloudposture.PostureFilter, groupBy string, limit int) ([]cloudposture.PostureRollupGroup, error) {
@@ -37,6 +41,9 @@ func (s *pagedRollupPostureStore) Rollup(_ context.Context, filter cloudposture.
 }
 
 func (s *pagedRollupPostureStore) CountRollupGroups(_ context.Context, _ cloudposture.PostureFilter, _ string) (int, error) {
+	if s.countGroupErr != nil {
+		return 0, s.countGroupErr
+	}
 	return len(s.allGroups), nil
 }
 
@@ -146,5 +153,102 @@ func TestSummarizeComputePostureHonorsLimit20AndPaginationInvariants(t *testing.
 	}
 	if trimmed.Pagination.TotalPages <= trimmed.Pagination.CurrentPage {
 		t.Fatalf("has_more=true but total_pages=%d <= current_page=%d (%+v)", trimmed.Pagination.TotalPages, trimmed.Pagination.CurrentPage, trimmed.Pagination)
+	}
+}
+
+// TestSummarizeComputePostureDegradesOnCountRollupGroupsError proves a
+// CountRollupGroups error on a truncated summary page degrades pagination to
+// lower_bound rather than failing the request with 500.
+func TestSummarizeComputePostureDegradesOnCountRollupGroupsError(t *testing.T) {
+	t.Parallel()
+
+	all := make([]cloudposture.PostureRollupGroup, 25)
+	for i := range all {
+		all[i] = cloudposture.PostureRollupGroup{
+			Key:           fmt.Sprintf("PLATFORM_%02d", i),
+			ResourceCount: int64(100 - i),
+		}
+	}
+	var logBuf bytes.Buffer
+	store := &pagedRollupPostureStore{
+		stubPostureStore: stubPostureStore{totals: cloudposture.PostureTotals{TotalResources: 1000}},
+		allGroups:        all,
+		countGroupErr:    errors.New("count rollup groups timeout"),
+	}
+	h := &Handler{
+		Posture: store,
+		Profile: querycontract.ProfileProduction,
+		Logger:  slog.New(slog.NewTextHandler(&logBuf, nil)),
+	}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/compute-posture/summary?group_by=platform&limit=20", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var env struct {
+		Data SummaryResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(env.Data.Groups) != 20 {
+		t.Fatalf("groups = %d, want 20", len(env.Data.Groups))
+	}
+	if !env.Data.Truncated || !env.Data.Pagination.HasMore {
+		t.Fatalf("expected truncated/has_more true, got truncated=%v pg=%+v", env.Data.Truncated, env.Data.Pagination)
+	}
+	if env.Data.Pagination.TotalCountAccuracy != pagination.AccuracyLowerBound {
+		t.Fatalf("total_count_accuracy = %q, want lower_bound", env.Data.Pagination.TotalCountAccuracy)
+	}
+	if env.Data.NextOffset == nil || *env.Data.NextOffset != 20 {
+		t.Fatalf("next_offset = %v, want 20", env.Data.NextOffset)
+	}
+	if !strings.Contains(logBuf.String(), "compute posture rollup group count failed") {
+		t.Fatalf("expected warning log for count degradation, got %q", logBuf.String())
+	}
+}
+
+// TestFitSummaryBudgetPreservesExactTotalWhenWasExact proves fitSummaryBudget
+// keeps exact TotalCount and AccuracyExact when trimming an exact summary page,
+// while updating Truncated, NextOffset, and TotalPages.
+func TestFitSummaryBudgetPreservesExactTotalWhenWasExact(t *testing.T) {
+	t.Parallel()
+
+	huge := make([]cloudposture.PostureRollupGroup, 200)
+	for i := range huge {
+		huge[i] = cloudposture.PostureRollupGroup{
+			Key:           fmt.Sprintf("platform-%03d-%s", i, strings.Repeat("x", 300)),
+			ResourceCount: int64(200 - i),
+		}
+	}
+	resp := SummaryResponse{
+		GroupBy:    "platform",
+		Groups:     huge,
+		Limit:      200,
+		Offset:     0,
+		Truncated:  false,
+		Pagination: pagination.OffsetExact(len(huge), 200, 0, 250, true, ""),
+	}
+	truth := querycontract.BuildTruthEnvelope(querycontract.ProfileProduction, CapabilityComputePostureSummary, querycontract.TruthBasisSemanticFacts, "test")
+	trimmed, trimmedTruth := fitSummaryBudget(resp, truth)
+	if !trimmed.Truncated || trimmedTruth == nil || !trimmedTruth.Truncated {
+		t.Fatalf("expected trimmed response to set truncated=true: resp=%v truth=%+v", trimmed.Truncated, trimmedTruth)
+	}
+	if len(trimmed.Groups) >= len(huge) || len(trimmed.Groups) == 0 {
+		t.Fatalf("expected trimmed group count in (0, %d), got %d", len(huge), len(trimmed.Groups))
+	}
+	if trimmed.Pagination.TotalCount != 250 || trimmed.Pagination.TotalCountAccuracy != pagination.AccuracyExact {
+		t.Fatalf("expected preserved exact total=250, got %+v", trimmed.Pagination)
+	}
+	if !trimmed.Pagination.HasMore || trimmed.Pagination.TotalPages <= trimmed.Pagination.CurrentPage {
+		t.Fatalf("expected has_more=true and total_pages > current_page, got %+v", trimmed.Pagination)
+	}
+	if trimmed.NextOffset == nil || *trimmed.NextOffset != len(trimmed.Groups) {
+		t.Fatalf("next_offset = %v, want %d", trimmed.NextOffset, len(trimmed.Groups))
 	}
 }

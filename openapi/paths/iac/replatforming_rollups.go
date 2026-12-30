@@ -31,8 +31,8 @@ const ReplatformingRollups = `
                     "description": "Optional finding kinds: orphaned_cloud_resource, unmanaged_cloud_resource, unknown_cloud_resource, or ambiguous_cloud_resource.",
                     "items": {"type": "string"}
                   },
-                  "limit": {"type": "integer", "description": "Maximum findings to aggregate into the bounded rollup (default 100, max 500).", "default": 100, "minimum": 1, "maximum": 500},
-                  "offset": {"type": "integer", "description": "Zero-based result offset for paging the bounded rollup.", "default": 0}
+                  "limit": {"type": "integer", "description": "Accepted for request compatibility (default 100, max 500); rollups aggregate all matching findings across the scope up to the 10,000-row scan ceiling.", "default": 100, "minimum": 1, "maximum": 500},
+                  "offset": {"type": "integer", "description": "Accepted for request compatibility (default 0); rollups always aggregate full-scope findings from offset 0 up to the 10,000-row scan ceiling.", "default": 0}
                 },
                 "anyOf": [
                   {"required": ["scope_id"]},
@@ -64,15 +64,15 @@ const ReplatformingRollups = `
                       },
                       "description": "Each value is a list of rollup buckets keyed by account ID, environment name, or service name. The explicit __ambiguous__ and __unattributed__ keys hold contested and missing attribution."
                     },
-                    "source_state_totals": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "Count per source-state taxonomy value across the bounded page, emitted by the iac rollups handler from rollups.TotalStates. Keys are the taxonomy values (exact, derived, partial, ambiguous, stale, unavailable, unsupported, unknown, rejected)."},
+                    "source_state_totals": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "Count per source-state taxonomy value across all aggregated findings (up to the 10,000-row scan ceiling), emitted by the iac rollups handler from rollups.TotalStates. Keys are the taxonomy values (exact, derived, partial, ambiguous, stale, unavailable, unsupported, unknown, rejected)."},
                     "readiness_totals": {"$ref": "#/components/schemas/ReplatformingReadinessCounts", "description": "Bounded import-readiness view for the rollup, emitted by the iac rollups handler from rollups.Readiness (component shape)."},
-                    "rollup_findings_count": {"type": "integer", "description": "Findings aggregated into this rollup, emitted by the iac rollups handler as len(findings)."},
+                    "rollup_findings_count": {"type": "integer", "description": "Findings aggregated into this rollup (up to the 10,000-row scan ceiling), emitted by the iac rollups handler as len(findings)."},
                     "total_findings_count": {"type": "integer", "description": "Total active findings matching the filter, emitted by the iac rollups handler from the store count."},
-                    "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the iac rollups handler from ManagementFilter.Limit."},
-                    "offset": {"type": "integer", "description": "Echo of the caller's result offset, emitted by the iac rollups handler from ManagementFilter.Offset."},
-                    "truncated": {"type": "boolean", "description": "True when more findings exist past this page, emitted by iac.ManagementTruncated."},
-                    "next_offset": {"type": ["integer", "null"], "description": "Offset to fetch the next page (0 when not truncated), emitted by iac.ManagementNextOffset."},
-                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the iac rollups handler."},
+                    "limit": {"type": "integer", "description": "Effective aggregation limit matching pagination.limit: the greater of the normalized request limit and rollup_findings_count (up to the 10,000-row scan ceiling)."},
+                    "offset": {"type": "integer", "description": "Always 0 because rollups aggregate full-scope findings from offset 0 up to the 10,000-row scan ceiling."},
+                    "truncated": {"type": "boolean", "description": "True when matching findings exceed the 10,000-row scan ceiling."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Always null because rollups aggregate from offset 0 up to the 10,000-row scan ceiling and withhold continuation cursors (pagination.next_args is also null)."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the iac rollups handler (offset is 0, limit matches top-level limit, and next_args is always null)."},
                     "truth_basis": {"type": "string", "description": "Truth-basis label for this rollup, emitted by the iac rollups handler (always materialized_reducer_rows)."},
                     "analysis_status": {"type": "string", "description": "Rollup status label emitted by the iac rollups handler (always replatforming_rollups)."},
                     "recommended_next_checks": {"type": "array", "items": {"type": "string"}, "description": "Fixed follow-up checks for this rollup, emitted by the iac rollups handler."},

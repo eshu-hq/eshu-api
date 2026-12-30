@@ -75,14 +75,14 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 		writeIaCReadFailure(w, r, err, ReplatformingRollupsCapability, replatformingRollupsCountFailedMessage)
 		return
 	}
-	scanCap := totalFindings
-	if scanCap > replatformingRollupsMaxScan {
-		scanCap = replatformingRollupsMaxScan
-	}
-	findings := make([]ManagementFindingRow, 0, max(scanCap, 0))
+	rawTotal := totalFindings
+	scanCap := replatformingRollupsMaxScan
+	initCap := min(max(totalFindings, 0), scanCap)
+	findings := make([]ManagementFindingRow, 0, initCap)
 	pageFilter := filter
 	pageFilter.Limit = managementMaxLimit
 	pageFilter.Offset = 0
+	ceilingExceeded := false
 	for {
 		page, listErr := h.Management.ListUnmanagedCloudResources(r.Context(), pageFilter)
 		if listErr != nil {
@@ -92,25 +92,35 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 		if len(page) == 0 {
 			break
 		}
-		if scanCap > 0 {
-			remaining := scanCap - len(findings)
-			if remaining <= 0 {
-				break
-			}
-			if len(page) > remaining {
-				page = page[:remaining]
-			}
+		remaining := scanCap - len(findings)
+		if remaining <= 0 {
+			ceilingExceeded = true
+			break
+		}
+		fullPage := len(page) >= pageFilter.Limit
+		if len(page) > remaining {
+			page = page[:remaining]
+			ceilingExceeded = true
 		}
 		findings = append(findings, page...)
-		if len(page) < pageFilter.Limit || (scanCap > 0 && len(findings) >= scanCap) {
+		if len(findings) >= scanCap {
+			if fullPage && rawTotal < scanCap {
+				ceilingExceeded = true
+			}
+			break
+		}
+		if !fullPage {
 			break
 		}
 		pageFilter.Offset += len(page)
 	}
+	if len(findings) > totalFindings {
+		totalFindings = len(findings)
+	}
 	findings = normalizeIaCManagementFindingsSafety(findings)
 	rollups := buildReplatformingRollups(findings, filter)
 
-	truncated := len(findings) < totalFindings
+	truncated := len(findings) < totalFindings || ceilingExceeded
 	effectiveLimit := filter.Limit
 	if len(findings) > effectiveLimit {
 		effectiveLimit = len(findings)
@@ -118,7 +128,12 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 	// Rollups always aggregate from offset 0 up to the scan ceiling, so
 	// truncated responses withhold next_offset/next_args rather than
 	// advertising a continuation that would restart from 0.
-	pageMeta := pagination.OffsetExact(len(findings), effectiveLimit, 0, totalFindings, truncated, "")
+	var pageMeta pagination.Metadata
+	if ceilingExceeded && rawTotal < len(findings) {
+		pageMeta = pagination.OffsetLowerBound(len(findings), effectiveLimit, 0, truncated, "")
+	} else {
+		pageMeta = pagination.OffsetExact(len(findings), effectiveLimit, 0, totalFindings, truncated, "")
+	}
 	pageMeta.NextArgs = nil
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"scope_id":      filter.ScopeID,
@@ -135,7 +150,7 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 		"readiness_totals":      rollups.Readiness,
 		"rollup_findings_count": len(findings),
 		"total_findings_count":  totalFindings,
-		"limit":                 filter.Limit,
+		"limit":                 effectiveLimit,
 		"offset":                0,
 		"truncated":             truncated,
 		"next_offset":           nil,

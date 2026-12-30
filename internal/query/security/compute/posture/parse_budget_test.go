@@ -6,9 +6,11 @@ package posture
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgstore/cloudposture"
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
@@ -72,5 +74,56 @@ func TestFitListBudgetAccountsForMCPEscapedWireBytes(t *testing.T) {
 	}
 	if !got.Truncated || gotTruth == nil || !gotTruth.Truncated || len(got.Items) >= len(items) {
 		t.Fatalf("expected trimmed response: truncated=%v truth=%+v count=%d", got.Truncated, gotTruth, len(got.Items))
+	}
+}
+
+func TestFitSummaryBudgetAccountsForMCPEscapedWireBytes(t *testing.T) {
+	t.Parallel()
+
+	// Populate group keys with quotes and backslashes so JSON string escaping
+	// pushes the MCP-embedded payload past MaxSummaryResponseBytes while the
+	// unescaped compact JSON stays below MaxSummaryResponseBytes - reserve.
+	escapedPart := strings.Repeat(`\"`, 110)
+	groups := make([]cloudposture.PostureRollupGroup, 70)
+	for i := range groups {
+		groups[i] = cloudposture.PostureRollupGroup{
+			Key:                    fmt.Sprintf("plat-%03d-%s", i, escapedPart),
+			ResourceCount:          int64(200 - i),
+			EOLResourceCount:       int64(i % 5),
+			WithPublicExploitCount: int64(i % 3),
+			WithFixAvailableCount:  int64(50),
+			CriticalCount:          int64(10),
+			HighCount:              int64(20),
+			MediumCount:            int64(30),
+			LowCount:               int64(15),
+			TotalFindingsCount:     int64(75),
+		}
+	}
+	resp := SummaryResponse{
+		GroupBy:    "platform",
+		Groups:     groups,
+		Limit:      len(groups),
+		Offset:     0,
+		Pagination: pagination.OffsetExact(len(groups), len(groups), 0, len(groups), false, ""),
+	}
+	truth := querycontract.BuildTruthEnvelope(querycontract.ProfileProduction, CapabilityComputePostureSummary, querycontract.TruthBasisSemanticFacts, "test")
+
+	compact, err := json.Marshal(querycontract.ResponseEnvelope{Data: resp, Truth: truth})
+	if err != nil {
+		t.Fatalf("marshal compact: %v", err)
+	}
+	rawEscaped := testEscapedPostureEnvelopeBytes(t, resp, truth)
+	budget := MaxSummaryResponseBytes - mcpResourceFramingReserve
+	if len(compact) >= budget || rawEscaped <= MaxSummaryResponseBytes {
+		t.Fatalf("fixture must sit in raw-vs-escaped cliff: compact=%d escaped=%d budget=%d max=%d",
+			len(compact), rawEscaped, budget, MaxSummaryResponseBytes)
+	}
+
+	got, gotTruth := fitSummaryBudget(resp, truth)
+	if escaped := testEscapedPostureEnvelopeBytes(t, got, gotTruth); escaped >= budget {
+		t.Fatalf("fitted escaped bytes = %d, want < %d", escaped, budget)
+	}
+	if !got.Truncated || gotTruth == nil || !gotTruth.Truncated || len(got.Groups) >= len(groups) {
+		t.Fatalf("expected trimmed summary response: truncated=%v truth=%+v count=%d", got.Truncated, gotTruth, len(got.Groups))
 	}
 }

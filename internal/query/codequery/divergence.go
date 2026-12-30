@@ -181,22 +181,7 @@ func (h *CodeHandler) handleDivergenceFindings(w http.ResponseWriter, r *http.Re
 		sourceBackend = "postgres_content_store+graph"
 	}
 	normLimit := req.normalizedLimit()
-	nextOffset := nextDivergenceOffset(req.Offset, data.consumed, data.truncated)
-	var pageMeta pagination.Metadata
-	if data.exactTotal {
-		pageMeta = pagination.OffsetExact(len(data.findings), normLimit, req.Offset, data.totalFound, data.truncated, "")
-	} else {
-		pageMeta = pagination.OffsetLowerBound(len(data.findings), normLimit, req.Offset, data.truncated, "")
-		// When the outlier track degraded (graph unavailable) or hydration
-		// stopped early, the true total is not proven exact even if this page
-		// has no continuation cursor.
-		pageMeta.TotalCountAccuracy = pagination.AccuracyLowerBound
-	}
-	if nextOffset == nil {
-		pageMeta.NextArgs = nil
-	} else if nextInt, ok := nextOffset.(int); ok {
-		pageMeta.NextArgs = map[string]any{"offset": nextInt}
-	}
+	nextOffset, pageMeta := buildDivergencePagination(req.Offset, normLimit, data)
 	WriteSuccess(
 		w,
 		r,
@@ -284,6 +269,26 @@ func (h *CodeHandler) divergenceFindingsData(
 	}
 	ranked := codedivergence.PageStats(req.RepoID, stats, 0, len(stats))
 	return h.collectDivergenceFindings(ctx, reader, req, kinds, ranked, wrapperRequested, displayLimit)
+}
+
+func buildDivergencePagination(offset, limit int, data divergenceFindingsData) (any, pagination.Metadata) {
+	nextOffset := nextDivergenceOffset(offset, data.consumed, data.truncated)
+	var pageMeta pagination.Metadata
+	if data.exactTotal {
+		pageMeta = pagination.OffsetExact(len(data.findings), limit, offset, data.totalFound, data.truncated, "")
+	} else {
+		pageMeta = pagination.OffsetLowerBound(len(data.findings), limit, offset, data.truncated, "")
+		// When the outlier/wrapper track degraded or hydration hit a cap /
+		// stopped early, the true total is not proven exact even if this page
+		// has no continuation cursor.
+		pageMeta.TotalCountAccuracy = pagination.AccuracyLowerBound
+	}
+	if nextOffset == nil {
+		pageMeta.NextArgs = nil
+	} else if nextInt, ok := nextOffset.(int); ok {
+		pageMeta.NextArgs = map[string]any{"offset": nextInt}
+	}
+	return nextOffset, pageMeta
 }
 
 func nextDivergenceOffset(offset, consumed int, truncated bool) any {

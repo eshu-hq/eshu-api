@@ -114,6 +114,9 @@ func attachImpactPagination(resp map[string]any, returned, limit, offset int, ha
 func attachImpactPaginationAdvance(resp map[string]any, returned, advance, limit, offset int, hasMore bool) {
 	pageHasMore := hasMore && (returned > 0 || advance > 0)
 	meta := pagination.OffsetLowerBound(returned, limit, offset, pageHasMore, "")
+	if hasMore && !pageHasMore {
+		meta.TotalCountAccuracy = pagination.AccuracyLowerBound
+	}
 	next := offset + advance
 	var nextOffset any
 	if pageHasMore && advance > 0 && next <= impactMaxOffset {

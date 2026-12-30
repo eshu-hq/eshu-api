@@ -15,9 +15,10 @@ import (
 )
 
 // TestCodeHandlerDivergenceFindingsTotalNeverExceedsFindings proves the
-// pagination total is a true lower bound in findings: the offset counts
-// fingerprint groups, some fully suppressed, so it is never added to the
-// finding count. suppressionPagingStore yields exactly two findings.
+// pagination total never exceeds the true post-suppression finding count:
+// offset and total_count advance over surviving findings rather than
+// pre-suppression fingerprint groups. suppressionPagingStore yields exactly
+// two findings.
 func TestCodeHandlerDivergenceFindingsTotalNeverExceedsFindings(t *testing.T) {
 	t.Parallel()
 
