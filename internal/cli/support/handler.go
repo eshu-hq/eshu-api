@@ -133,7 +133,14 @@ func (h *Handlers) composeReport(w http.ResponseWriter, r *http.Request) {
 		refuseMissing(w, r, "dossier is required")
 		return
 	}
-	dossier, truth := unwrapComposeEnvelope(req.Dossier, req.Truth)
+	dossier, truth, err := unwrapComposeEnvelope(req.Dossier, req.Truth)
+	if err != nil {
+		querycontract.WriteErrorEnvelope(w, r, http.StatusBadRequest, &querycontract.ErrorEnvelope{
+			Code:    querycontract.ErrorCodeInvalidArgument,
+			Message: err.Error(),
+		})
+		return
+	}
 	input := serviceintel.FromServiceStory(dossier, truth)
 	if req.SupplyChain != nil {
 		input.Sections = append(input.Sections,
@@ -147,36 +154,47 @@ func (h *Handlers) composeReport(w http.ResponseWriter, r *http.Request) {
 // response pasted whole as the dossier (#13596): when the dossier is a
 // {data, truth} envelope (no non-empty service_identity or id at its top
 // level), it returns the data payload and, when the request carried no truth
-// of its own, the envelope's truth decoded back into a TruthEnvelope. Without
-// this the adapter read an empty identity plus nil truth and every live story
-// composed to supported:false / truth_class:"unsupported". A bare dossier, or
-// an envelope whose embedded truth cannot decode into a TruthEnvelope with a
-// non-empty level, passes through unchanged.
-func unwrapComposeEnvelope(dossier map[string]any, truth *querycontract.TruthEnvelope) (map[string]any, *querycontract.TruthEnvelope) {
+// of its own, the envelope's truth strictly decoded back into a TruthEnvelope.
+// Without this the adapter read an empty identity plus nil truth and every
+// live story composed to supported:false / truth_class:"unsupported". A bare
+// dossier passes through unchanged; an envelope whose embedded truth fails
+// strict TruthEnvelope decoding (including unknown fields) or lacks a
+// non-empty level returns an error so composeReport rejects it with 400
+// invalid_argument instead of silently unwrapping data and dropping the
+// malformed truth.
+func unwrapComposeEnvelope(dossier map[string]any, truth *querycontract.TruthEnvelope) (map[string]any, *querycontract.TruthEnvelope, error) {
 	if identity, ok := dossier["service_identity"].(map[string]any); ok && len(identity) > 0 {
-		return dossier, truth
+		return dossier, truth, nil
 	}
 	if strings.TrimSpace(querycontract.StringVal(dossier, "id")) != "" {
-		return dossier, truth
+		return dossier, truth, nil
 	}
 	data, ok := dossier["data"].(map[string]any)
 	if !ok || len(data) == 0 {
-		return dossier, truth
+		return dossier, truth, nil
 	}
 	if truth == nil {
 		if raw, present := dossier["truth"]; present && raw != nil {
 			encoded, err := json.Marshal(raw)
 			if err != nil {
-				return dossier, truth
+				return nil, nil, fmt.Errorf("encode embedded dossier truth: %w", err)
 			}
 			var decoded querycontract.TruthEnvelope
-			if json.Unmarshal(encoded, &decoded) != nil || decoded.Level == "" {
-				return dossier, truth
+			dec := json.NewDecoder(bytes.NewReader(encoded))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&decoded); err != nil {
+				return nil, nil, fmt.Errorf("decode embedded dossier truth: %w", err)
+			}
+			if err := dec.Decode(&struct{}{}); err != io.EOF {
+				return nil, nil, errors.New("embedded dossier truth must hold one JSON object")
+			}
+			if strings.TrimSpace(string(decoded.Level)) == "" {
+				return nil, nil, errors.New("embedded dossier truth requires non-empty level")
 			}
 			truth = &decoded
 		}
 	}
-	return data, truth
+	return data, truth, nil
 }
 
 // captureBundle runs reportbundle.Capture over client-supplied inputs. The

@@ -117,10 +117,13 @@ func TestComposeEndpointAcceptsWorkloadContextDossier(t *testing.T) {
 	}
 }
 
-// TestUnwrapComposeEnvelopeEdgeCases verifies that empty/nil service_identity
-// or id fields do not block unwrapping a {data, truth} envelope, and that an
-// envelope whose embedded truth cannot decode passes through unchanged.
-func TestUnwrapComposeEnvelopeEdgeCases(t *testing.T) {
+// TestComposeEndpointEnvelopeEdgeCases drives the {data, truth} envelope
+// edge cases through POST /api/v0/service/report/compose: empty/nil
+// service_identity or id fields still unwrap a valid live envelope, while
+// an embedded truth with unknown nested fields, a non-object shape, or a
+// missing level fails closed with 400 invalid_argument instead of silently
+// unwrapping data and dropping the malformed truth.
+func TestComposeEndpointEnvelopeEdgeCases(t *testing.T) {
 	t.Parallel()
 
 	truthRaw, err := json.Marshal(liveTruthEnvelope())
@@ -134,48 +137,57 @@ func TestUnwrapComposeEnvelopeEdgeCases(t *testing.T) {
 
 	t.Run("nil_identity_and_empty_id_still_unwrap", func(t *testing.T) {
 		t.Parallel()
-		enveloped := map[string]any{
-			"service_identity": nil,
-			"id":               "   ",
-			"data":             liveStoryData(),
-			"truth":            truthMap,
+		body := mustJSON(t, map[string]any{
+			"dossier": map[string]any{
+				"service_identity": nil,
+				"id":               "   ",
+				"data":             liveStoryData(),
+				"truth":            truthMap,
+			},
+		})
+		report := composeReportData(t, body)
+		if got := report["supported"]; got != true {
+			t.Fatalf("supported = %v, want true; report=%v", got, report)
 		}
-		gotDossier, gotTruth := unwrapComposeEnvelope(enveloped, nil)
-		if gotDossier["service_name"] != "checkout" {
-			t.Fatalf("gotDossier = %#v, want unwrapped liveStoryData", gotDossier)
-		}
-		if gotTruth == nil || gotTruth.Level != querycontract.TruthLevelExact {
-			t.Fatalf("gotTruth = %#v, want decoded exact TruthEnvelope", gotTruth)
-		}
-	})
-
-	t.Run("undecodable_embedded_truth_passes_through_unchanged", func(t *testing.T) {
-		t.Parallel()
-		enveloped := map[string]any{
-			"data":  liveStoryData(),
-			"truth": "not-a-truth-object",
-		}
-		gotDossier, gotTruth := unwrapComposeEnvelope(enveloped, nil)
-		if _, hasData := gotDossier["data"]; !hasData {
-			t.Fatalf("gotDossier = %#v, want original envelope unchanged when truth fails to decode", gotDossier)
-		}
-		if gotTruth != nil {
-			t.Fatalf("gotTruth = %#v, want nil when embedded truth fails to decode", gotTruth)
+		if got := report["truth_class"]; got == "unsupported" || got == "" {
+			t.Fatalf("truth_class = %v, want non-unsupported class", got)
 		}
 	})
 
-	t.Run("truth_missing_level_passes_through_unchanged", func(t *testing.T) {
+	t.Run("unknown_nested_field_under_dossier_truth_freshness", func(t *testing.T) {
 		t.Parallel()
-		enveloped := map[string]any{
-			"data":  liveStoryData(),
-			"truth": map[string]any{"basis": "authoritative_graph"},
-		}
-		gotDossier, gotTruth := unwrapComposeEnvelope(enveloped, nil)
-		if _, hasData := gotDossier["data"]; !hasData {
-			t.Fatalf("gotDossier = %#v, want original envelope unchanged when truth lacks level", gotDossier)
-		}
-		if gotTruth != nil {
-			t.Fatalf("gotTruth = %#v, want nil when embedded truth lacks level", gotTruth)
-		}
+		good := mustJSON(t, map[string]any{
+			"dossier": map[string]any{
+				"data":  liveStoryData(),
+				"truth": truthMap,
+			},
+		})
+		bad := withNestedUnknownField(t, good, "dossier", "truth", "freshness")
+		rec := serveRequest(t, http.MethodPost, "/api/v0/service/report/compose", bad, querycontract.EnvelopeMIMEType)
+		requireBadRequest(t, rec.Body.Bytes(), rec.Code, "compose dossier.truth.freshness nested unknown field")
+	})
+
+	t.Run("undecodable_embedded_truth", func(t *testing.T) {
+		t.Parallel()
+		body := mustJSON(t, map[string]any{
+			"dossier": map[string]any{
+				"data":  liveStoryData(),
+				"truth": "not-a-truth-object",
+			},
+		})
+		rec := serveRequest(t, http.MethodPost, "/api/v0/service/report/compose", body, querycontract.EnvelopeMIMEType)
+		requireBadRequest(t, rec.Body.Bytes(), rec.Code, "compose undecodable embedded truth")
+	})
+
+	t.Run("truth_missing_level", func(t *testing.T) {
+		t.Parallel()
+		body := mustJSON(t, map[string]any{
+			"dossier": map[string]any{
+				"data":  liveStoryData(),
+				"truth": map[string]any{"basis": "authoritative_graph"},
+			},
+		})
+		rec := serveRequest(t, http.MethodPost, "/api/v0/service/report/compose", body, querycontract.EnvelopeMIMEType)
+		requireBadRequest(t, rec.Body.Bytes(), rec.Code, "compose embedded truth missing level")
 	})
 }
