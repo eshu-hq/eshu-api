@@ -6,7 +6,8 @@
 // canonical-node phase-gated sibling-scope lookups (LoadActiveAccountResources
 // and ListAccountSiblingScopes) used by DomainDNSRecordMaterialization, and
 // bounded readback for GET /api/v0/cloud/dns-records. Provider-filtered
-// reads pick a sparse (materialized provider subset) or dense (ordered keyset
-// walk) shape from a bounded density probe so cached generic plans stay
-// bounded for small providers (eshu-hq/eshu-api#929).
+// reads resolve active (scope_id, generation_id) pairs first via an
+// index-only recursive skip-scan (or direct scope grants) before probing
+// dns_records_current_pkey so superseded generations never blow the 10 s
+// budget (eshu-hq/eshu-api#929).
 package dns

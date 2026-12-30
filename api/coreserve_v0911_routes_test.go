@@ -39,10 +39,6 @@ func (v0911EmptyConn) Begin() (driver.Tx, error)           { return nil, driver.
 func (v0911EmptyConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
 	cols := []string{"c"}
 	switch {
-	case strings.HasPrefix(query, "SELECT count(*)") && strings.Contains(query, "FROM dns_records_current"):
-		// The provider density probe (eshu-hq/eshu-api#929) is an ungrouped
-		// count(*), which PostgreSQL always answers with exactly one row.
-		return &v0911CountRows{}, nil
 	case strings.Contains(query, "FROM dns_records_current"):
 		cols = make([]string, 20)
 	case strings.Contains(query, "FROM terraform_provider_declarations"):
@@ -58,20 +54,6 @@ func (v0911EmptyConn) QueryContext(_ context.Context, query string, _ []driver.N
 		}
 	}
 	return &v0911EmptyRows{cols: cols}, nil
-}
-
-// v0911CountRows answers an ungrouped count(*) with its single zero row.
-type v0911CountRows struct{ done bool }
-
-func (r *v0911CountRows) Columns() []string { return []string{"count"} }
-func (r *v0911CountRows) Close() error      { return nil }
-func (r *v0911CountRows) Next(dest []driver.Value) error {
-	if r.done {
-		return io.EOF
-	}
-	r.done = true
-	dest[0] = int64(0)
-	return nil
 }
 
 type v0911EmptyRows struct{ cols []string }

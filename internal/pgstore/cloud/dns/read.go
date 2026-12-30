@@ -42,11 +42,8 @@ func (r *Reader) ReadDNSRecords(ctx context.Context, filter Filter) (Page, error
 	}
 
 	plan := readPlanUnfiltered
-	if normalized.Provider != "" {
-		plan, err = r.chooseProviderPlan(ctx, normalized)
-		if err != nil {
-			return Page{}, err
-		}
+	if _, ok := providerSQLLiteral(normalized.Provider); ok {
+		plan = readPlanProviderActiveGen
 	}
 	query, args := buildReadDNSRecordsSQLForPlan(normalized, cursor, plan)
 	queryCtx := db.WithQuerySummary(ctx, plan.summary())
@@ -220,12 +217,13 @@ const dnsRecordColumns = `
     r.owning_repo_id,
     r.updated_at`
 
-// buildReadDNSRecordsSQL builds the page read without a density probe: the
-// pre-#929 shape without a provider, the dense provider shape with one.
+// buildReadDNSRecordsSQL builds the single-statement page read: the pre-#929
+// shape without a provider filter, and the active-generation-first skip-scan
+// shape with a validated provider filter.
 func buildReadDNSRecordsSQL(filter Filter, cursor *Cursor) (string, []any) {
 	plan := readPlanUnfiltered
 	if _, ok := providerSQLLiteral(filter.Provider); ok {
-		plan = readPlanProviderDense
+		plan = readPlanProviderActiveGen
 	}
 	return buildReadDNSRecordsSQLForPlan(filter, cursor, plan)
 }
@@ -235,30 +233,17 @@ func buildReadDNSRecordsSQL(filter Filter, cursor *Cursor) (string, []any) {
 // in access path (see read_provider.go). A provider plan whose provider has
 // no fixed literal falls back to the bound-parameter shape.
 func buildReadDNSRecordsSQLForPlan(filter Filter, cursor *Cursor, plan readPlan) (string, []any) {
+	if plan == readPlanProviderActiveGen {
+		if providerLiteral, ok := providerSQLLiteral(filter.Provider); ok {
+			return buildActiveGenProviderDNSRecordsSQL(filter, cursor, providerLiteral)
+		}
+	}
+
 	var b strings.Builder
 	args := make([]any, 0, 14)
 	addArg := func(v any) string {
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
-	}
-
-	providerLiteral, literal := "", false
-	if plan != readPlanUnfiltered {
-		providerLiteral, literal = providerSQLLiteral(filter.Provider)
-	}
-	sparse := plan == readPlanProviderSparse && literal
-	source := "dns_records_current"
-	if sparse {
-		// The provider subset is bounded by the density probe and shares its
-		// predicates; the cursor stays outside so PostgreSQL never BitmapAnds
-		// the provider index with the keyset index's row-compare range.
-		b.WriteString("WITH provider_rows AS MATERIALIZED (\n    SELECT")
-		b.WriteString(strings.ReplaceAll(dnsRecordColumns, "\n    ", "\n        "))
-		b.WriteString("\n    FROM dns_records_current r\n    WHERE r.provider = ")
-		b.WriteString(providerLiteral)
-		writeProviderPrefixPredicates(&b, filter, addArg, "\n      AND ")
-		b.WriteString("\n)\n")
-		source = "provider_rows"
 	}
 
 	// OFFSET 0 keeps active-generation verification as a per-candidate correlated
@@ -267,7 +252,7 @@ func buildReadDNSRecordsSQLForPlan(filter Filter, cursor *Cursor, plan readPlan)
 	// scopes on filtered or keyset-paginated reads.
 	b.WriteString("SELECT")
 	b.WriteString(dnsRecordColumns)
-	b.WriteString("\nFROM " + source + " r\n")
+	b.WriteString("\nFROM dns_records_current r\n")
 	b.WriteString(`WHERE EXISTS (
     SELECT 1
     FROM ingestion_scopes s
@@ -282,60 +267,70 @@ func buildReadDNSRecordsSQLForPlan(filter Filter, cursor *Cursor, plan readPlan)
 )`)
 
 	if !filter.AllScopes {
-		switch {
-		case len(filter.AllowedScopeIDs) > 0 && len(filter.AllowedRepoIDs) > 0:
-			sp := addArg(array.StringArray(filter.AllowedScopeIDs))
-			rp := addArg(array.StringArray(filter.AllowedRepoIDs))
-			fmt.Fprintf(&b, "\n  AND (r.scope_id = ANY(%s::text[]) OR (r.owning_repo_id <> '' AND r.owning_repo_id = ANY(%s::text[])))", sp, rp)
-		case len(filter.AllowedScopeIDs) == 1:
-			// Emit scalar equality so PostgreSQL matches the leading scope_id
-			// prefix of dns_records_current_scope_keyset_idx for keyset order
-			// without an in-memory Sort or BitmapAnd scan.
-			sp := addArg(filter.AllowedScopeIDs[0])
-			fmt.Fprintf(&b, "\n  AND r.scope_id = %s", sp)
-		case len(filter.AllowedScopeIDs) > 1:
-			sp := addArg(array.StringArray(filter.AllowedScopeIDs))
-			fmt.Fprintf(&b, "\n  AND r.scope_id = ANY(%s::text[])", sp)
-		case len(filter.AllowedRepoIDs) > 0:
-			rp := addArg(array.StringArray(filter.AllowedRepoIDs))
-			fmt.Fprintf(&b, "\n  AND (r.owning_repo_id <> '' AND r.owning_repo_id = ANY(%s::text[]))", rp)
-		}
+		writeGrantPredicates(&b, filter, addArg, "\n  AND ")
 	}
-
-	switch {
-	case sparse:
-		// provider, account_id, and record_type are applied inside the CTE.
-	case literal:
-		fmt.Fprintf(&b, "\n  AND r.provider = %s", providerLiteral)
-	case filter.Provider != "":
+	if filter.Provider != "" {
 		p := addArg(filter.Provider)
 		fmt.Fprintf(&b, "\n  AND r.provider = %s", p)
 	}
-	if filter.AccountID != "" && !sparse {
+	writeCommonDNSFilterPredicates(&b, filter, cursor, addArg, "\n  AND ")
+
+	limitP := addArg(filter.Limit + 1)
+	fmt.Fprintf(
+		&b,
+		"\nORDER BY r.normalized_record_name ASC, r.record_type ASC, r.hosted_zone_id ASC, r.record_uid ASC\nLIMIT %s",
+		limitP,
+	)
+	return b.String(), args
+}
+
+func writeGrantPredicates(b *strings.Builder, filter Filter, addArg func(any) string, joiner string) {
+	switch {
+	case len(filter.AllowedScopeIDs) > 0 && len(filter.AllowedRepoIDs) > 0:
+		sp := addArg(array.StringArray(filter.AllowedScopeIDs))
+		rp := addArg(array.StringArray(filter.AllowedRepoIDs))
+		fmt.Fprintf(b, "%s(r.scope_id = ANY(%s::text[]) OR (r.owning_repo_id <> '' AND r.owning_repo_id = ANY(%s::text[])))", joiner, sp, rp)
+	case len(filter.AllowedScopeIDs) == 1:
+		// Emit scalar equality so PostgreSQL matches the leading scope_id
+		// prefix of dns_records_current_scope_keyset_idx for keyset order
+		// without an in-memory Sort or BitmapAnd scan.
+		sp := addArg(filter.AllowedScopeIDs[0])
+		fmt.Fprintf(b, "%sr.scope_id = %s", joiner, sp)
+	case len(filter.AllowedScopeIDs) > 1:
+		sp := addArg(array.StringArray(filter.AllowedScopeIDs))
+		fmt.Fprintf(b, "%sr.scope_id = ANY(%s::text[])", joiner, sp)
+	case len(filter.AllowedRepoIDs) > 0:
+		rp := addArg(array.StringArray(filter.AllowedRepoIDs))
+		fmt.Fprintf(b, "%s(r.owning_repo_id <> '' AND r.owning_repo_id = ANY(%s::text[]))", joiner, rp)
+	}
+}
+
+func writeCommonDNSFilterPredicates(b *strings.Builder, filter Filter, cursor *Cursor, addArg func(any) string, joiner string) {
+	if filter.AccountID != "" {
 		p := addArg(filter.AccountID)
 		if filter.Provider != "" {
-			fmt.Fprintf(&b, "\n  AND r.account_id = %s", p)
+			fmt.Fprintf(b, "%sr.account_id = %s", joiner, p)
 		} else {
 			lp := addArg(strings.ToLower(filter.AccountID))
-			fmt.Fprintf(&b, "\n  AND (r.account_id = %s OR (r.provider = 'azure' AND r.account_id = %s))", p, lp)
+			fmt.Fprintf(b, "%s(r.account_id = %s OR (r.provider = 'azure' AND r.account_id = %s))", joiner, p, lp)
 		}
 	}
 	if filter.HostedZoneID != "" {
 		p := addArg(filter.HostedZoneID)
-		fmt.Fprintf(&b, "\n  AND r.hosted_zone_id = %s", p)
+		fmt.Fprintf(b, "%sr.hosted_zone_id = %s", joiner, p)
 	}
 	if filter.HostedZoneName != "" {
 		p := addArg(NormalizeDNSName(filter.HostedZoneName))
-		fmt.Fprintf(&b, "\n  AND lower(trim(trailing '.' from r.hosted_zone_name)) = %s", p)
+		fmt.Fprintf(b, "%slower(trim(trailing '.' from r.hosted_zone_name)) = %s", joiner, p)
 	}
 	if filter.RecordName != "" {
 		rawP := addArg(filter.RecordName)
 		normP := addArg(NormalizeDNSName(filter.RecordName))
-		fmt.Fprintf(&b, "\n  AND (r.normalized_record_name = %s OR r.record_name = %s)", normP, rawP)
+		fmt.Fprintf(b, "%s(r.normalized_record_name = %s OR r.record_name = %s)", joiner, normP, rawP)
 	}
-	if filter.RecordType != "" && !sparse {
+	if filter.RecordType != "" {
 		p := addArg(filter.RecordType)
-		fmt.Fprintf(&b, "\n  AND r.record_type = %s", p)
+		fmt.Fprintf(b, "%sr.record_type = %s", joiner, p)
 	}
 	if filter.Target != "" {
 		rawP := addArg(filter.Target)
@@ -347,14 +342,14 @@ func buildReadDNSRecordsSQLForPlan(filter Filter, cursor *Cursor, plan readPlan)
 		}
 		arrP := addArg(array.StringArray(candidates))
 		fmt.Fprintf(
-			&b,
-			"\n  AND (r.targets && %s::text[] OR (r.target_cloud_resource_uid <> '' AND r.target_cloud_resource_uid = %s) OR (r.alias_target_dns_name <> '' AND lower(trim(trailing '.' from r.alias_target_dns_name)) = %s))",
-			arrP, rawP, normP,
+			b,
+			"%s(r.targets && %s::text[] OR (r.target_cloud_resource_uid <> '' AND r.target_cloud_resource_uid = %s) OR (r.alias_target_dns_name <> '' AND lower(trim(trailing '.' from r.alias_target_dns_name)) = %s))",
+			joiner, arrP, rawP, normP,
 		)
 	}
 	if filter.OwningRepoID != "" {
 		p := addArg(filter.OwningRepoID)
-		fmt.Fprintf(&b, "\n  AND (r.owning_repo_id <> '' AND r.owning_repo_id = %s)", p)
+		fmt.Fprintf(b, "%s(r.owning_repo_id <> '' AND r.owning_repo_id = %s)", joiner, p)
 	}
 	if cursor != nil {
 		c1 := addArg(cursor.NormalizedRecordName)
@@ -362,22 +357,9 @@ func buildReadDNSRecordsSQLForPlan(filter Filter, cursor *Cursor, plan readPlan)
 		c3 := addArg(cursor.HostedZoneID)
 		c4 := addArg(cursor.RecordUID)
 		fmt.Fprintf(
-			&b,
-			"\n  AND (r.normalized_record_name, r.record_type, r.hosted_zone_id, r.record_uid) > (%s, %s, %s, %s)",
-			c1, c2, c3, c4,
+			b,
+			"%s(r.normalized_record_name, r.record_type, r.hosted_zone_id, r.record_uid) > (%s, %s, %s, %s)",
+			joiner, c1, c2, c3, c4,
 		)
 	}
-
-	// Provider plans inline the validated LIMIT so a generic plan costs the
-	// page, not 10% of the table (which also triggers JIT compilation).
-	limitP := fmt.Sprintf("%d", filter.Limit+1)
-	if !literal {
-		limitP = addArg(filter.Limit + 1)
-	}
-	fmt.Fprintf(
-		&b,
-		"\nORDER BY r.normalized_record_name ASC, r.record_type ASC, r.hosted_zone_id ASC, r.record_uid ASC\nLIMIT %s",
-		limitP,
-	)
-	return b.String(), args
 }
