@@ -160,6 +160,61 @@ ORDER BY fact.observed_at ASC, fact.fact_id ASC
 LIMIT $4
 `
 
+// listActiveRepositoryManifestDependencyFactsByRepoIDQuery is the canonical
+// git-repository-scope variant of listActiveRepositoryManifestDependencyFactsQuery
+// (#961). Adding fact.payload->>'repo_id' = split_part(regexp_replace($1::text,
+// '^git-repository-scope:', ”), '@', 1) anchors PostgreSQL on the leading
+// columns of fact_records_content_entity_dependency_variable_repo_idx
+// ((payload->>'repo_id'), scope_id, generation_id) instead of scanning
+// fact_records_active_package_dependency_folded_entity_idx (98k+ shared buffers
+// on large repositories). Keeps the exact fact_records AS fact + active scope
+// join shape deriveDeltaOverlayBaseQuery expects.
+const listActiveRepositoryManifestDependencyFactsByRepoIDQuery = `
+SELECT
+    fact.fact_id,
+    fact.scope_id,
+    fact.generation_id,
+    fact.fact_kind,
+    fact.stable_fact_key,
+    fact.schema_version,
+    fact.collector_kind,
+    fact.fencing_token,
+    fact.source_confidence,
+    fact.source_system,
+    fact.source_fact_key,
+    COALESCE(fact.source_uri, '') AS source_uri,
+    COALESCE(fact.source_record_id, '') AS source_record_id,
+    fact.observed_at,
+    fact.is_tombstone,
+    fact.payload
+FROM fact_records AS fact
+JOIN ingestion_scopes AS scope
+  ON scope.scope_id = fact.scope_id
+ AND scope.active_generation_id = fact.generation_id
+JOIN scope_generations AS generation
+  ON generation.scope_id = fact.scope_id
+ AND generation.generation_id = fact.generation_id
+WHERE fact.fact_kind = 'content_entity'
+  AND fact.domain_family = 'code'
+  AND fact.source_system = 'git'
+  AND fact.payload->>'entity_type' = 'Variable'
+  AND fact.payload->'entity_metadata'->>'config_kind' = 'dependency'
+  AND fact.payload->>'repo_id' = split_part(regexp_replace($1::text, '^git-repository-scope:', ''), '@', 1)
+  AND fact.scope_id = $1::text
+  AND generation.status = 'active'
+  AND fact.is_tombstone = FALSE
+  AND (
+    $5::boolean
+    OR COALESCE((fact.payload->'entity_metadata'->>'development_dependency') = 'true', false) = false
+  )
+  AND (
+    $2::timestamptz IS NULL
+    OR (fact.observed_at, fact.fact_id) > ($2::timestamptz, $3::text)
+  )
+ORDER BY fact.observed_at ASC, fact.fact_id ASC
+LIMIT $4
+`
+
 // listActivePackageManifestDependencyFactsWithSBTQuery is the Maven-family
 // read (#8961). Its first branch is the plain per-(package manager, name)
 // probe (#9611) over the Maven family's managers, so Gradle and sbt `%` rows

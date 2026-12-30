@@ -105,6 +105,13 @@ func TestManifestDependenciesLive(t *testing.T) {
 				wantSubstr: `"axios"`,
 			},
 			{
+				name:       "canonical_git_scope_repo_id_indexed",
+				target:     "/api/v0/repository/manifest-dependencies?repository_id=repository:r_livecanon",
+				auth:       "Bearer " + manifestLiveKey,
+				wantStatus: http.StatusOK,
+				wantSubstr: `"react"`,
+			},
+			{
 				name:       "unknown_repo_empty_page",
 				target:     "/api/v0/repository/manifest-dependencies?repository_id=repo-does-not-exist",
 				auth:       "Bearer " + manifestLiveKey,
@@ -345,4 +352,16 @@ VALUES ('fact-delta-repo', 'repo-manifest-delta', 'gen-delta-active', 'repositor
 		baseTime.Add(2*time.Minute))
 	db.exec(t, `INSERT INTO generation_retention_events (event_id, scope_id_hash, generation_id_hash, scope_class, policy_scope, policy_revision, reason, pruned_at)
 VALUES ('evt-unrelated', 'hash-unrelated-scope', 'hash-unrelated-gen', 'repository', 'default', 'v1', 'ttl', $1)`, baseTime)
+
+	// 3. Canonical git-repository-scope:repository:* repo exercising the
+	// repo_id-indexed manifest dependency query (#961).
+	db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ('git-repository-scope:repository:r_livecanon', 'repository', 'git', 'org/canon', 'git', 'p0', $1, $1, 'active', NULL, '{}'::jsonb)`, baseTime)
+	db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, source_commit_sha, is_delta, observed_at, ingested_at, status, activated_at, payload)
+VALUES ('gen-canon-1', 'git-repository-scope:repository:r_livecanon', 'schedule', 'sha-canon-1', FALSE, $1, $1, 'active', $1, '{}'::jsonb)`, baseTime)
+	db.exec(t, `UPDATE ingestion_scopes SET active_generation_id = 'gen-canon-1' WHERE scope_id = 'git-repository-scope:repository:r_livecanon'`)
+	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ('fact-canon-rt-1', 'git-repository-scope:repository:r_livecanon', 'gen-canon-1', 'content_entity', 'content_entity:canon:react', '1.0.0', 'git', 1, 'exact', 'git', 'content_entity:canon:react', 'https://git.invalid/org/canon', 'rec-canon-1', $1, $1, FALSE,
+        '{"repo_id":"repository:r_livecanon","entity_type":"Variable","entity_name":"react","relative_path":"package.json","entity_metadata":{"config_kind":"dependency","package_manager":"npm","version":"^19.0.0","section":"dependencies"}}'::jsonb, fact_domain_family('content_entity'))`,
+		baseTime)
 }

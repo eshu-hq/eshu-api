@@ -54,9 +54,10 @@ const (
 // activePackageManifestDependencyQuery can return. A new text needs a row
 // here; without one its reads record read=unclassified, not plain.
 var manifestDependencyReadLabels = map[string]string{
-	listActivePackageManifestDependencyFactsQuery:        manifestDependencyReadPlain,
-	listActivePackageManifestDependencyFactsWithSBTQuery: manifestDependencyReadMavenFamily,
-	listActiveRepositoryManifestDependencyFactsQuery:     manifestDependencyReadRepository,
+	listActivePackageManifestDependencyFactsQuery:            manifestDependencyReadPlain,
+	listActivePackageManifestDependencyFactsWithSBTQuery:     manifestDependencyReadMavenFamily,
+	listActiveRepositoryManifestDependencyFactsQuery:         manifestDependencyReadRepository,
+	listActiveRepositoryManifestDependencyFactsByRepoIDQuery: manifestDependencyReadRepository,
 }
 
 // manifestDependencyReadLabel returns the read label of one active query

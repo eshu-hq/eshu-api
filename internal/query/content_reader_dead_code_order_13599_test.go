@@ -38,26 +38,51 @@ func (s *captureDeadCodeReadStore) QueryRowContext(_ context.Context, query stri
 	return emptyDeadCodeRow{}
 }
 
-// TestDeadCodeCandidateRowsUsesRepoPathStartIndexOrder guards #13599:
-// ordering by (repo_id, relative_path, start_line, entity_id) matches
-// content_entities_repo_path_start_idx for LIMIT early-stop instead of sorting
-// 100k+ functions per large repository on entity_name.
-func TestDeadCodeCandidateRowsUsesRepoPathStartIndexOrder(t *testing.T) {
+// TestDeadCodeCandidateRowsUsesIndexAlignedOrder guards #13599 / #961:
+// under plan_cache_mode=force_generic_plan, scoped reads align ORDER BY with
+// content_entities_repo_language_type_path_idx (repo_id, language, entity_type,
+// relative_path, start_line, entity_name) and unscoped reads align with
+// content_entities_language_type_path_idx so PostgreSQL uses Incremental Sort
+// and stops at LIMIT rows instead of full-sorting 100k+ functions.
+func TestDeadCodeCandidateRowsUsesIndexAlignedOrder(t *testing.T) {
 	t.Parallel()
 
-	recorder := &captureDeadCodeReadStore{}
-	cr := NewContentReaderWithReadStore(recorder)
-	if _, err := cr.DeadCodeCandidateRows(context.Background(), codeshaping.DeadCodeCandidateQuery{
-		RepoID: "repository:r_008329d6",
-		Label:  "Function",
-		Limit:  100,
-	}); err != nil {
-		t.Fatalf("DeadCodeCandidateRows: %v", err)
-	}
-	if len(recorder.queries) != 1 {
-		t.Fatalf("queries = %d, want 1", len(recorder.queries))
-	}
-	if !strings.Contains(recorder.queries[0], "ORDER BY repo_id, relative_path, start_line, entity_id") {
-		t.Fatalf("DeadCodeCandidateRows must order by repo_id, relative_path, start_line, entity_id:\n%s", recorder.queries[0])
-	}
+	t.Run("repo_scoped", func(t *testing.T) {
+		t.Parallel()
+		recorder := &captureDeadCodeReadStore{}
+		cr := NewContentReaderWithReadStore(recorder)
+		if _, err := cr.DeadCodeCandidateRows(context.Background(), codeshaping.DeadCodeCandidateQuery{
+			RepoID: "repository:r_example",
+			Label:  "Function",
+			Limit:  100,
+		}); err != nil {
+			t.Fatalf("DeadCodeCandidateRows: %v", err)
+		}
+		if len(recorder.queries) != 1 {
+			t.Fatalf("queries = %d, want 1", len(recorder.queries))
+		}
+		want := "ORDER BY repo_id, language, entity_type, relative_path, start_line, entity_name, entity_id"
+		if !strings.Contains(recorder.queries[0], want) {
+			t.Fatalf("scoped DeadCodeCandidateRows must order by %q:\n%s", want, recorder.queries[0])
+		}
+	})
+
+	t.Run("unscoped", func(t *testing.T) {
+		t.Parallel()
+		recorder := &captureDeadCodeReadStore{}
+		cr := NewContentReaderWithReadStore(recorder)
+		if _, err := cr.DeadCodeCandidateRows(context.Background(), codeshaping.DeadCodeCandidateQuery{
+			Label: "Function",
+			Limit: 100,
+		}); err != nil {
+			t.Fatalf("DeadCodeCandidateRows: %v", err)
+		}
+		if len(recorder.queries) != 1 {
+			t.Fatalf("queries = %d, want 1", len(recorder.queries))
+		}
+		want := "ORDER BY language, entity_type, relative_path, start_line, entity_name, entity_id"
+		if !strings.Contains(recorder.queries[0], want) {
+			t.Fatalf("unscoped DeadCodeCandidateRows must order by %q:\n%s", want, recorder.queries[0])
+		}
+	})
 }
