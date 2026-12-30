@@ -174,7 +174,9 @@ func buildCodeFlowPayload(kind codemodel.CodeFlowKind, req codeFlowRequest, mode
 	emptyEvidence := len(model.Functions) == 0 && len(model.TaintPaths) == 0
 	if emptyEvidence {
 		coverageState = "partial"
-		coverageReason = "no active code-flow evidence matched the requested scope"
+		if model.Freshness != FreshnessStale && model.Freshness != FreshnessBuilding {
+			coverageReason = "no active code-flow evidence matched the requested scope"
+		}
 	}
 	ambiguity := codeFlowAmbiguity(functions, req)
 	if BoolVal(ambiguity, "ambiguous") {
@@ -219,8 +221,8 @@ func buildCodeFlowPayload(kind codemodel.CodeFlowKind, req codeFlowRequest, mode
 		"language": req.Language,
 	}
 	if emptyEvidence {
-		unfilteredFreshFirstPage := req.Symbol == "" && req.FilePath == "" && req.Line == 0 && req.Offset == 0 &&
-			model.Freshness != FreshnessStale && model.Freshness != FreshnessBuilding
+		unfilteredFreshFirstPage := req.Symbol == "" && req.FilePath == "" && req.Language == "" && req.Line == 0 && req.Offset == 0 &&
+			model.Freshness != FreshnessStale && model.Freshness != FreshnessBuilding && model.Freshness != querycontract.FreshnessUnavailable
 		reasonCode := "code_flow_no_matching_evidence"
 		detail := "no active code-flow evidence matched the requested filter, offset, or freshness window"
 		if unfilteredFreshFirstPage {

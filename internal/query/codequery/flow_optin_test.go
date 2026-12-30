@@ -24,7 +24,7 @@ func TestCodeFlowEmptyEvidenceNamesOptInPrerequisite(t *testing.T) {
 	rec := callCodeFlowEndpoint(t, &CodeHandler{
 		CodeFlow: store,
 		Profile:  ProfileLocalAuthoritative,
-	}, "/api/v0/code/flow/cfg-summary", `{"repo_id":"repo-1","language":"go","limit":5}`)
+	}, "/api/v0/code/flow/cfg-summary", `{"repo_id":"repo-1","limit":5}`)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
@@ -68,12 +68,15 @@ func TestCodeFlowEmptyEvidenceNamesOptInPrerequisite(t *testing.T) {
 
 	// Filtered, past-offset, or non-fresh empty reads must not blame ESHU_EMIT_DATAFLOW.
 	for name, tc := range map[string]struct {
-		body      string
-		freshness querycontract.FreshnessState
+		body               string
+		freshness          querycontract.FreshnessState
+		wantCoverageReason string
 	}{
-		"filtered_symbol": {body: `{"repo_id":"repo-1","symbol":"missingFn","limit":5}`, freshness: FreshnessFresh},
-		"past_offset":     {body: `{"repo_id":"repo-1","offset":10,"limit":5}`, freshness: FreshnessFresh},
-		"stale_scope":     {body: `{"repo_id":"repo-1","limit":5}`, freshness: FreshnessStale},
+		"filtered_symbol":       {body: `{"repo_id":"repo-1","symbol":"missingFn","limit":5}`, freshness: FreshnessFresh},
+		"filtered_language":     {body: `{"repo_id":"repo-1","language":"go","limit":5}`, freshness: FreshnessFresh},
+		"past_offset":           {body: `{"repo_id":"repo-1","offset":10,"limit":5}`, freshness: FreshnessFresh},
+		"stale_scope":           {body: `{"repo_id":"repo-1","limit":5}`, freshness: FreshnessStale, wantCoverageReason: "active generation freshness is not fresh"},
+		"unavailable_freshness": {body: `{"repo_id":"repo-1","limit":5}`, freshness: querycontract.FreshnessUnavailable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -85,6 +88,12 @@ func TestCodeFlowEmptyEvidenceNamesOptInPrerequisite(t *testing.T) {
 			d := decodeCodeFlowEnvelope(t, r).Data.(map[string]any)
 			if got := d["reason"]; got != "code_flow_no_matching_evidence" {
 				t.Fatalf("%s reason = %#v, want code_flow_no_matching_evidence", name, got)
+			}
+			if tc.wantCoverageReason != "" {
+				cov := d["coverage"].(map[string]any)
+				if got := cov["reason"]; got != tc.wantCoverageReason {
+					t.Fatalf("%s coverage.reason = %#v, want %#v", name, got, tc.wantCoverageReason)
+				}
 			}
 		})
 	}

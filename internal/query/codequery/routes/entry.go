@@ -236,6 +236,9 @@ func isLegacyWorkloadShadowOf(candidate, canonical Route) bool {
 		}
 		return workloadid.NewWorkloadID(canonical.RepoID, legacyName).String() == canonical.WorkloadID
 	}
+	if candidate.WorkloadID != "" {
+		return false
+	}
 	canonicalName := extractEndpointWorkloadName(canonical.EndpointID, canonical.RepoID, true)
 	legacyName := extractEndpointWorkloadName(candidate.EndpointID, "", false)
 	return canonicalName != "" && legacyName != "" && canonicalName == legacyName

@@ -175,6 +175,14 @@ func TestSelectRouteFallbackRefusesDistinctWorkloadsAndHandlerLoss(t *testing.T)
 		t.Fatalf("SelectRoute(crossRepoMismatch) = ok=%v status=%q, want false/ambiguous", ok, status)
 	}
 
+	syntheticVsPopulatedWorkload := []map[string]any{
+		{"endpoint_id": "endpoint:workload:checkout:/orders", "workload_id": "workload:worker", "path": "/orders", "repo_id": "repository:r_1"},
+		{"endpoint_id": "endpoint:workload:repository:r_1:checkout:/orders", "path": "/orders", "repo_id": "repository:r_1"},
+	}
+	if _, status, ok := SelectRoute(syntheticVsPopulatedWorkload); ok || status != "ambiguous" {
+		t.Fatalf("SelectRoute(syntheticVsPopulatedWorkload) = ok=%v status=%q, want false/ambiguous", ok, status)
+	}
+
 	legacyHasHandler := []map[string]any{
 		{
 			"endpoint_id": "endpoint:1111", "workload_id": "workload:checkout",
