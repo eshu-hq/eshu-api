@@ -18,6 +18,18 @@ import (
 
 // DeadCodeCandidateRows returns label-scoped cleanup candidates from the
 // content read model, preserving the graph candidate response shape.
+//
+// Ordering is aligned to existing composite indexes for Incremental Sort
+// early-stop under generic prepared-statement plans (#961): repository-scoped
+// reads order by (repo_id, language, entity_type, relative_path, start_line,
+// entity_name, entity_id) to match content_entities_repo_language_type_path_idx,
+// and unscoped reads drop repo_id to order by (language, entity_type,
+// relative_path, start_line, entity_name, entity_id) to match
+// content_entities_language_type_path_idx. When a scan hits the bounded
+// candidate ceiling (DeadCodeCandidateScanCeiling), polyglot scoped scans bias
+// toward alphabetically earlier raw language values (NULLS LAST) while unscoped
+// scans interleave repositories within each language; the optional language
+// filter compares lower(coalesce(language, ”)).
 func (cr *ContentReader) DeadCodeCandidateRows(
 	ctx context.Context,
 	query codeshaping.DeadCodeCandidateQuery,
