@@ -73,12 +73,22 @@ func (h *Handler) queryContentStoreCoverage(ctx context.Context, repoID string) 
 	return repositoryCoverageResponse(repoID, graphStats, contentCoverage, ""), nil
 }
 
+// repositoryCoverageResponse shapes the coverage payload. When
+// graphStats.Skipped is set the lastError argument is not an error at
+// all: it is the intentional-skip explanation, routed to the non-error
+// graph_stats_note field so last_error stays empty for a healthy
+// content-only answer (#13588).
 func repositoryCoverageResponse(
 	repoID string,
 	graphStats repositoryGraphCoverageStats,
 	contentCoverage querycontract.RepositoryContentCoverage,
 	lastError string,
 ) map[string]any {
+	graphStatsNote := ""
+	if graphStats.Skipped {
+		graphStatsNote = lastError
+		lastError = ""
+	}
 	graphGapCount, contentGapCount := 0, 0
 	if graphStats.Available && contentCoverage.Available {
 		graphGapCount, contentGapCount = computeCoverageGapCounts(
@@ -118,6 +128,9 @@ func repositoryCoverageResponse(
 			"content_entity_count": 0,
 		},
 	}
+	if graphStatsNote != "" {
+		coverage["graph_stats_note"] = graphStatsNote
+	}
 	if !contentCoverage.Available {
 		coverage["last_error"] = "content store not available"
 		return coverage
@@ -139,6 +152,9 @@ func repositoryCoverageResponse(
 	summary["graph_gap_count"] = graphGapCount
 	summary["content_gap_count"] = contentGapCount
 	summary["graph_stats_skipped"] = graphStats.Skipped
+	if graphStatsNote != "" {
+		summary["graph_stats_note"] = graphStatsNote
+	}
 	summary["completeness_state"] = coverage["completeness_state"]
 
 	unsupportedFileCount, unsupportedLanguages, omissions := buildRepositoryCoverageUnsupportedOmissions(contentCoverage)

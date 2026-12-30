@@ -17,6 +17,20 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/workloadid"
 )
 
+// stripInternalContextKeys deletes internal scratch keys ("__"-prefixed)
+// from a workload context map before it is serialized as a route response.
+// Enrichment caches the normalized API surface in the map under
+// "__service_story_normalized_api_surface" for the story builders that run
+// later in the same request (#13596); on the context routes the map itself
+// is the response body, so the cache (which marshals as "{}") leaked.
+func stripInternalContextKeys(workloadContext map[string]any) {
+	for key := range workloadContext {
+		if strings.HasPrefix(key, "__") {
+			delete(workloadContext, key)
+		}
+	}
+}
+
 // fetchWorkloadContext queries graph-backed workload context with a custom
 // WHERE clause and enriches linked repositories with local context evidence.
 func (h *Handler) fetchWorkloadContext(ctx context.Context, whereClause string, params map[string]any) (map[string]any, error) {

@@ -265,8 +265,8 @@ func TestExplainDependencyPathAnchorsResolvedEndpoints(t *testing.T) {
 		}
 	}
 	assertNoImpactLabelDisjunction(t, pathCypher)
-	if !strings.Contains(pathCypher, "shortestPath((source:CloudResource {id: $source_id})-[*1..8]-(target:Repository {id: $target_id}))") {
-		t.Fatalf("shortestPath must anchor both resolved labels inline: %s", pathCypher)
+	if !strings.Contains(pathCypher, "shortestPath((source:CloudResource {id: $source_id})-[:") || !strings.Contains(pathCypher, "*1..8]-(target:Repository {id: $target_id}))") {
+		t.Fatalf("shortestPath must anchor both resolved labels inline over typed dependency edges: %s", pathCypher)
 	}
 	if strings.Contains(pathCypher, "all(n IN nodes(path)") || strings.Contains(pathCypher, "IN labels(") {
 		t.Fatalf("shortestPath must leave legacy-key suppression to the backend-independent Go path guard: %s", pathCypher)

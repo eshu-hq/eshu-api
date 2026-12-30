@@ -247,7 +247,7 @@ func TestRepositoriesCoverageParity(t *testing.T) {
 
 	handler := mustRepositoriesContentBHandler(t)
 	// Non-vacuous: the covered repo carries real file and
-	// entity counts with the content-first last_error, and —
+	// entity counts with the content-first graph_stats_note, and —
 	// the pin's fallback decision — the graph legs never ran.
 	// Over a seed with no coverage rows this page would still
 	// 200 with zero counts, so the count assertions must fail
@@ -263,7 +263,7 @@ func TestRepositoriesCoverageParity(t *testing.T) {
 		`"entity_count":7`,
 		`"graph_available":false`,
 		`"server_content_available":true`,
-		`"last_error":"graph coverage stats skipped because content store coverage is available"`,
+		`"last_error":""`, `"graph_stats_note":"graph coverage stats skipped because content store coverage is available"`,
 		`"content_last_indexed_at":"`,
 		`"language":"go"`,
 	} {
@@ -273,7 +273,7 @@ func TestRepositoriesCoverageParity(t *testing.T) {
 	}
 
 	// The empty world answers zeros with the same
-	// content-first last_error: content coverage is
+	// content-first graph_stats_note: content coverage is
 	// technically available (the store answered), so the pin
 	// does not fall back to the graph.
 	rec = serveRepositoriesIdentical(handler, "/api/v0/repositories/repo-notselected/coverage", "")
@@ -283,7 +283,7 @@ func TestRepositoriesCoverageParity(t *testing.T) {
 	for _, want := range []string{
 		`"file_count":0`, `"entity_count":0`,
 		`"graph_available":false`, `"server_content_available":true`,
-		`"last_error":"graph coverage stats skipped because content store coverage is available"`,
+		`"last_error":""`, `"graph_stats_note":"graph coverage stats skipped because content store coverage is available"`,
 	} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("coverage empty lacks %s: %.400q", want, rec.Body.String())

@@ -102,6 +102,16 @@ func TestEndpointsRejectNestedUnknownFields(t *testing.T) {
 			[]any{"truth", "freshness"},
 		},
 		{
+			"compose dossier.truth.freshness", "/api/v0/service/report/compose",
+			mustJSON(t, map[string]any{
+				"dossier": map[string]any{
+					"data":  liveStoryData(),
+					"truth": liveTruthEnvelope(),
+				},
+			}),
+			[]any{"dossier", "truth", "freshness"},
+		},
+		{
 			"capture envelope.truth", "/api/v0/report/bundle/capture",
 			mustJSON(t, capture),
 			[]any{"envelope", "truth"},

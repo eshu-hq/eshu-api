@@ -55,6 +55,7 @@ func TestAttachJavaScriptSemanticsClonesResult(t *testing.T) {
 	result := map[string]any{
 		"entity_id": "graph-1",
 		"name":      "getTab",
+		"language":  "javascript",
 	}
 
 	got := repository.AttachJavaScriptSemantics(result, map[string]any{

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
@@ -82,14 +83,49 @@ func BlastRadiusRepositoryCrossplaneQuery(access querycontract.RepositoryAccessF
 	return fmt.Sprintf(blastRadiusRepositoryCrossplaneCypher, access.GraphPredicateOnProperty("impacted", "id"))
 }
 
+// blastRadiusRepositoryCrossplaneByIDCypher is the by-id twin of
+// blastRadiusRepositoryCrossplaneCypher for canonical repository targets
+// (#13596): the anchor is the concrete Repository id, never a name
+// substring a canonical "repository:r_*" target cannot match.
+const blastRadiusRepositoryCrossplaneByIDCypher = `MATCH (s:Repository)-[:REPO_CONTAINS]->(:File)-[:CONTAINS]->(xrd:CrossplaneXRD)
+WHERE s.id = $target_id
+MATCH (claim:K8sResource)-[:SATISFIED_BY]->(xrd)
+MATCH (cf:File)-[:CONTAINS]->(claim)
+MATCH (impacted:Repository)-[:REPO_CONTAINS]->(cf)
+WHERE impacted <> s%s
+RETURN impacted.name AS repo, impacted.id AS repo_id, 1 AS hops, min(claim.name) AS claim
+ORDER BY repo, repo_id
+LIMIT $limit`
+
+// BlastRadiusRepositoryCrossplaneByIDQuery binds the grant predicate on
+// the claiming repository into the by-id Crossplane traversal.
+func BlastRadiusRepositoryCrossplaneByIDQuery(access querycontract.RepositoryAccessFilter) string {
+	return fmt.Sprintf(blastRadiusRepositoryCrossplaneByIDCypher, access.GraphPredicateOnProperty("impacted", "id"))
+}
+
 // blastRadiusRepositoryAffected merges the three repository blast-radius
 // reads (incoming consumers, outgoing hub targets, Crossplane claim
 // consumers), drops the anchor repository itself when a cycle reaches it,
 // and de-duplicates by repo_id keeping the minimum hop distance.
+//
+// A canonical repository id target ("repository:r_*", #13596) anchors the
+// same three reads on the concrete id instead of `s.name CONTAINS
+// $target_name`: a canonical id is never a substring of the repository
+// name, so the name-anchored reads silently matched nothing and reported
+// affected_count 0 for a target its bare name resolved.
 func (h *Handler) blastRadiusRepositoryAffected(ctx context.Context, target string, limit int, access querycontract.RepositoryAccessFilter) ([]map[string]any, error) {
-	params := access.GraphParams(map[string]any{"target_name": target, "limit": limit})
+	canonicalID := strings.HasPrefix(target, "repository:")
+	var queries []string
+	var params map[string]any
+	if canonicalID {
+		queries = []string{blastRadiusDependentsByIDQuery(access), BlastRadiusDependentsOutgoingByIDQuery(access), BlastRadiusRepositoryCrossplaneByIDQuery(access)}
+		params = access.GraphParams(map[string]any{"repo_ids": []string{target}, "target_id": target, "limit": limit})
+	} else {
+		queries = []string{BlastRadiusRepositoryQuery(access), BlastRadiusRepositoryOutgoingQuery(access), BlastRadiusRepositoryCrossplaneQuery(access)}
+		params = access.GraphParams(map[string]any{"target_name": target, "limit": limit})
+	}
 	var affected []map[string]any
-	for _, cypher := range []string{BlastRadiusRepositoryQuery(access), BlastRadiusRepositoryOutgoingQuery(access), BlastRadiusRepositoryCrossplaneQuery(access)} {
+	for _, cypher := range queries {
 		rows, err := h.Neo4j.Run(ctx, cypher, params)
 		if err != nil {
 			return nil, err
@@ -98,7 +134,11 @@ func (h *Handler) blastRadiusRepositoryAffected(ctx context.Context, target stri
 	}
 	kept := affected[:0]
 	for _, row := range affected {
-		if querycontract.StringVal(row, "repo") == target {
+		if canonicalID {
+			if querycontract.StringVal(row, "repo_id") == target {
+				continue
+			}
+		} else if querycontract.StringVal(row, "repo") == target {
 			continue
 		}
 		kept = append(kept, row)

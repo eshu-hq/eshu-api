@@ -51,7 +51,29 @@ func (h *Handler) GetServiceContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, err := h.fetchServiceWorkloadContext(r.Context(), serviceName, "service_context")
+	// #13596: the 409 disambiguation advice ("pass the service_id of one
+	// candidate") must be actionable on this route, so an explicit
+	// service_id/repo selector resolves through the same candidate ladder
+	// /story uses instead of the bare-name lookup. Without a selector the
+	// legacy name-then-id lookup (and its ambiguity 409) is unchanged.
+	serviceID := querycontract.QueryParam(r, "service_id")
+	repoSelector := querycontract.QueryParam(r, "repo")
+	var ctx map[string]any
+	var err error
+	if serviceID != "" || repoSelector != "" {
+		ctx, err = h.fetchServiceWorkloadContextWithSelector(r.Context(), ServiceWorkloadSelector{
+			ServiceName: serviceName,
+			ServiceID:   serviceID,
+			Repository:  repoSelector,
+		}, "service_context")
+		if err != nil {
+			status, errEnv := serviceStoryResolutionError(r.Context(), err)
+			querycontract.WriteErrorEnvelope(w, r, status, errEnv)
+			return
+		}
+	} else {
+		ctx, err = h.fetchServiceWorkloadContext(r.Context(), serviceName, "service_context")
+	}
 	if err != nil {
 		if writeServiceWorkloadAmbiguous(w, r, err) {
 			return
@@ -116,6 +138,7 @@ func (h *Handler) GetServiceContext(w http.ResponseWriter, r *http.Request) {
 	// (#7169). The workload context route does the same.
 	ctx["result_limits"] = querycontract.WorkloadContextResultLimits(ctx, querycontract.SafeStr(ctx, "id"), "context")
 	ctx["partial_reasons"] = querycontract.ContextPartialReasons(ctx)
+	stripInternalContextKeys(ctx)
 	truth := querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.context_overview", querycontract.TruthBasisHybrid, "resolved from service context and platform evidence")
 	truth.Omissions = querycontract.ApplyContextEvidenceDetail(ctx, evidenceDetail)
 	querycontract.WriteSuccess(w, r, http.StatusOK, ctx, truth)

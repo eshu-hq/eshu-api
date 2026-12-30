@@ -54,8 +54,10 @@ func AttachSemanticSummary(result map[string]any) {
 			result["python_semantics"] = pythonSemantics.Fields()
 		}
 	}
-	if jsSemantics := ExtractJavaScriptSemantics(metadata); jsSemantics.Present() {
-		result["javascript_semantics"] = jsSemantics.Fields()
+	if IsJavaScriptFamilyLanguage(querycontract.StringVal(entity, "language")) {
+		if jsSemantics := ExtractJavaScriptSemantics(metadata); jsSemantics.Present() {
+			result["javascript_semantics"] = jsSemantics.Fields()
+		}
 	}
 	if language := querycontract.StringVal(entity, "language"); language == "typescript" || language == "tsx" {
 		if tsSemantics := TypeScriptSemanticProfileFromMetadata(metadata); tsSemantics.Present() {

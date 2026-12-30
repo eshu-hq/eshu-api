@@ -21,7 +21,7 @@ const Generations = `
           {"name": "collector_kind", "in": "query", "schema": {"type": "string"}, "description": "Optional collector kind filter."},
           {"name": "source_system", "in": "query", "schema": {"type": "string"}, "description": "Optional source system filter."},
           {"name": "generation_id", "in": "query", "schema": {"type": "string"}, "description": "Optional exact generation id to drill into a single row."},
-          {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["pending", "active", "superseded", "completed", "failed"]}, "description": "Optional generation status filter. Stored lifecycle states in scope_generations are pending, active, superseded, failed (and legacy completed); filtering by completed matches active, superseded, and completed generations."},
+          {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["pending", "active", "superseded", "completed", "failed"]}, "description": "Optional generation status filter. Stored lifecycle states in scope_generations are pending, active, superseded, failed (and legacy completed); filtering by completed matches active, superseded, and completed generations, and rows answered under that filter report status completed (is_active still marks the current generation)."},
           {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50}, "description": "Maximum generation lifecycle rows to return."},
           {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}, "description": "Zero-based pagination offset."}
         ],
@@ -50,7 +50,7 @@ const Generations = `
                           "is_active": {"type": "boolean", "description": "True when this row is the scope's active generation, per the generations handler."},
                           "trigger_kind": {"type": "string", "description": "What triggered the generation, per the generations handler."},
                           "freshness_hint": {"type": "string", "description": "Freshness hint for the generation, per the generations handler."},
-                          "status": {"type": "string", "enum": ["pending", "active", "superseded", "completed", "failed"], "description": "Stored generation lifecycle status (pending, active, superseded, failed, or legacy completed), per the generations handler."},
+                          "status": {"type": "string", "enum": ["pending", "active", "superseded", "completed", "failed"], "description": "Generation lifecycle status (pending, active, superseded, failed, or legacy completed), per the generations handler. Under a status=completed filter, stored active/superseded rows report completed."},
                           "observed_at": {"type": "string", "description": "When the generation was observed, per the generations handler."},
                           "ingested_at": {"type": "string", "description": "When the generation was ingested, per the generations handler."},
                           "activated_at": {"type": "string", "description": "When the generation activated, per the generations handler."},
