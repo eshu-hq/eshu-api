@@ -4,9 +4,14 @@
 package query
 
 import (
+	"context"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/tracing"
@@ -141,7 +146,7 @@ func (h *StatusHandler) getCollectorReadiness(w http.ResponseWriter, r *http.Req
 		"status_counts": collectorReadinessStatusCounts(entries),
 		// collector_counts reconciles the collector-readiness entry count with
 		// /status/collectors' runtime instance count over the same snapshot (#13595).
-		"collector_counts": collectorInventoryCounts(runtimes),
+		"collector_counts": reconcileCollectorCountsWithEntries(r.Context(), collectorInventoryCounts(runtimes), total),
 		"count":            len(page),
 		"limit":            limit,
 		"offset":           offset,
@@ -185,12 +190,18 @@ func isDisabledRuntimeStatus(row collector.RuntimeStatus) bool {
 }
 
 func collectorInventoryCounts(runtimes []collector.RuntimeStatus) collectorCountReconciliation {
+	return collectorInventoryCountsWithCatalog(runtimes, collector.DefaultCatalog())
+}
+
+func collectorInventoryCountsWithCatalog(
+	runtimes []collector.RuntimeStatus,
+	catalog []collector.CatalogEntry,
+) collectorCountReconciliation {
 	byKind := make(map[string][]collector.RuntimeStatus)
 	for _, row := range runtimes {
 		byKind[row.CollectorKind] = append(byKind[row.CollectorKind], row)
 	}
 
-	catalog := collector.DefaultCatalog()
 	cataloged := make(map[string]bool, len(catalog))
 	counts := collectorCountReconciliation{
 		RuntimeInstanceCount: len(runtimes),
@@ -222,6 +233,9 @@ func collectorInventoryCounts(runtimes []collector.RuntimeStatus) collectorCount
 	}
 
 	for _, entry := range catalog {
+		if cataloged[entry.CollectorKind] {
+			continue
+		}
 		cataloged[entry.CollectorKind] = true
 		rows := byKind[entry.CollectorKind]
 		if len(rows) == 0 {
@@ -237,6 +251,32 @@ func collectorInventoryCounts(runtimes []collector.RuntimeStatus) collectorCount
 		}
 		reconcileFamily(rows)
 	}
+	return counts
+}
+
+// reconcileCollectorCountsWithEntries verifies that the readiness entry count
+// derived from RuntimeStatuses agrees with the actual PromotionProofs entry
+// count rendered by getCollectorReadiness. If upstream catalog or partitioning
+// logic ever diverges, it records the drift on the request span and warning
+// log and pins readiness_entry_count to the rendered total.
+func reconcileCollectorCountsWithEntries(
+	ctx context.Context,
+	counts collectorCountReconciliation,
+	entryCount int,
+) collectorCountReconciliation {
+	if counts.ReadinessEntryCount == entryCount {
+		return counts
+	}
+	trace.SpanFromContext(ctx).SetAttributes(
+		attribute.Bool("eshu.collector_counts.readiness_drift", true),
+		attribute.Int("eshu.collector_counts.derived_readiness_entries", counts.ReadinessEntryCount),
+		attribute.Int("eshu.collector_counts.actual_readiness_entries", entryCount),
+	)
+	slog.Default().WarnContext(ctx, "collector_counts readiness_entry_count diverged from promotion proof entries",
+		slog.Int("derived_readiness_entries", counts.ReadinessEntryCount),
+		slog.Int("actual_readiness_entries", entryCount),
+	)
+	counts.ReadinessEntryCount = entryCount
 	return counts
 }
 

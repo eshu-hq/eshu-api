@@ -6,6 +6,8 @@ package query
 import (
 	"net/http"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
 
 // Cross-endpoint HTTP consistency for eshu-hq/eshu#13595 item 3:
@@ -55,6 +57,9 @@ func TestInvestigationPacketEndpointsEmptyEvidenceUnsupported(t *testing.T) {
 			if pkt.Answer.Supported {
 				t.Errorf("%s answer.supported = true with zero source_facts, want false (reasons=%v)",
 					tc.name, pkt.Answer.UnsupportedReasons)
+			}
+			if pkt.Answer.TruthClass != querycontract.AnswerTruthUnsupported {
+				t.Errorf("%s answer.truth_class = %q, want unsupported", tc.name, pkt.Answer.TruthClass)
 			}
 			if len(pkt.Answer.UnsupportedReasons) == 0 {
 				t.Errorf("%s answer.unsupported_reasons is empty, want explicit unsupported reason", tc.name)

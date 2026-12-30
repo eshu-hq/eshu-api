@@ -106,6 +106,76 @@ func TestReverseProvenanceSetsTruncatedWhenLimitExceededWithoutStarvingProvision
 	if !res.Truncated {
 		t.Fatalf("res.Truncated = false, want true when >limit consuming_workload rows exist")
 	}
+	if res.ProvisioningTruncated {
+		t.Fatalf("res.ProvisioningTruncated = true, want false when only consuming_workload rows exceed limit")
+	}
+}
+
+func TestBuildProvenanceFromRowsSetsProvisioningTruncatedOnlyWhenProvisioningExceedsLimit(t *testing.T) {
+	t.Parallel()
+
+	rows := []map[string]any{
+		{"role": "provisioning", "resolution_path": "applied_as_matches_state", "repo_id": "repo-iac-1", "state_uid": "tsr:1"},
+		{"role": "provisioning", "resolution_path": "applied_as_matches_state", "repo_id": "repo-iac-2", "state_uid": "tsr:2"},
+		{"role": "provisioning", "resolution_path": "applied_as_matches_state", "repo_id": "repo-iac-3", "state_uid": "tsr:3"},
+	}
+
+	res := BuildProvenanceFromRows(rows, querycontract.RepositoryAccessFilter{AllScopes: true}, nil, 2)
+	if !res.Truncated || !res.ProvisioningTruncated {
+		t.Fatalf("Truncated=%v ProvisioningTruncated=%v, want both true", res.Truncated, res.ProvisioningTruncated)
+	}
+}
+
+func TestBuildProvenanceFromInvestigationClassifiesProvisioningHops(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		hops     []map[string]any
+		wantPath string
+	}{
+		{
+			name:     "owning_repo",
+			hops:     []map[string]any{{"type": "OWNING_REPO", "reason": "owning_repo_id"}},
+			wantPath: "owning_repo_id",
+		},
+		{
+			name:     "standalone_matches_state",
+			hops:     []map[string]any{{"type": "MATCHES_STATE", "reason": "terraform_resource"}, {"type": "CONTAINS", "reason": "repository_iac"}},
+			wantPath: "matches_state",
+		},
+		{
+			name:     "standalone_tracks_state",
+			hops:     []map[string]any{{"type": "TRACKS_STATE", "reason": "terraform_backend"}, {"type": "CONTAINS", "reason": "repository_iac"}},
+			wantPath: "tracks_state",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			outgoing := []map[string]any{{
+				"repo_id":   "repo-iac-prov",
+				"repo_name": "iac-prov",
+				"direction": "outgoing",
+				"depth":     len(tc.hops),
+				"hops":      tc.hops,
+			}}
+			prov := BuildProvenanceFromInvestigation("", nil, nil, outgoing, querycontract.RepositoryAccessFilter{AllScopes: true})
+			if got := querycontract.StringVal(prov.ProvisioningRepo, "status"); got != "exact" {
+				t.Fatalf("provisioning_repo.status = %q, want exact (prov=%#v)", got, prov.ProvisioningRepo)
+			}
+			if got := querycontract.StringVal(prov.ProvisioningRepo, "repo_id"); got != "repo-iac-prov" {
+				t.Fatalf("provisioning_repo.repo_id = %q, want repo-iac-prov", got)
+			}
+			if got := querycontract.StringVal(prov.ProvisioningRepo, "resolution_path"); got != tc.wantPath {
+				t.Fatalf("provisioning_repo.resolution_path = %q, want %q", got, tc.wantPath)
+			}
+			if got := querycontract.StringVal(prov.BuildRepo, "status"); got != "unresolved" {
+				t.Fatalf("build_repo.status = %q, want unresolved (build=%#v)", got, prov.BuildRepo)
+			}
+		})
+	}
 }
 
 type fakeReverseGraph struct {

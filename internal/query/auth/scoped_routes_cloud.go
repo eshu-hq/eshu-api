@@ -129,10 +129,13 @@ func scopedSSMHostInventoryRoute(r *http.Request) bool {
 // the provider-neutral multi-cloud runtime drift readback. MultiCloudRuntimeDriftStore
 // is shared with GET /api/v0/investigations/drift/packet (a different #5167
 // workstream's route), so the fix is a caller-side precheck on the required
-// filter.ScopeID rather than a store/filter change: listFindings
-// (cloud_runtime_drift.go) never calls the store for an empty-grant or
-// out-of-grant scoped caller, rendering the same zero-finding page a real
-// empty result would.
+// filter.ScopeID rather than a store/filter change: a 12-digit AWS account_id
+// (when provider is aws or omitted) performs an aws:<account>:% fan-out with
+// an empty filter.ScopeID and is denied for scoped callers without an explicit
+// granted scope_id. listFindings (cloud_runtime_drift.go) never calls the
+// store for an empty-grant, account_id-only AWS fan-out, or out-of-grant
+// scoped caller, rendering the same zero-finding page a real empty result
+// would.
 func scopedCloudRuntimeDriftFindingsRoute(r *http.Request) bool {
 	return r.Method == http.MethodPost && r.URL.Path == "/api/v0/cloud/runtime-drift/findings"
 }

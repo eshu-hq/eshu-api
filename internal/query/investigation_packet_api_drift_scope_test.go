@@ -107,6 +107,43 @@ func TestInvestigationPacketAPIDriftScopedOutOfGrantScopeReturnsRefusalWithoutSt
 	}
 }
 
+// TestInvestigationPacketAPIDriftScopedAccountIDOnlyReturnsRefusalWithoutStoreRead
+// proves a scoped token requesting an AWS 12-digit account_id fan-out without
+// an explicit granted scope_id receives a scope_not_found refusal packet and
+// never calls the drift finding store (mirroring
+// TestHandleCloudRuntimeDriftFindingsScopedAccountIDOnlyDenied).
+func TestInvestigationPacketAPIDriftScopedAccountIDOnlyReturnsRefusalWithoutStoreRead(t *testing.T) {
+	t.Parallel()
+
+	store := &failingMultiCloudRuntimeDriftStore{}
+	handler := &CloudRuntimeDriftHandler{Store: store}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/v0/investigations/drift/packet?account_id=123456789012&provider=aws", nil)
+	req.Header.Set("Accept", EnvelopeMIMEType)
+	req = req.WithContext(ContextWithAuthContext(req.Context(), AuthContext{
+		Mode:            AuthModeScoped,
+		TenantID:        "tenant-a",
+		WorkspaceID:     "workspace-a",
+		AllowedScopeIDs: []string{"aws:123456789012:us-east-1"},
+	}))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if got, want := rec.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d; body = %s", got, want, rec.Body.String())
+	}
+	if store.called {
+		t.Fatal("drift finding store was called for a scoped account_id-only request")
+	}
+	assertDriftPacketRefused(t, rec.Body.Bytes())
+	if strings.Contains(rec.Body.String(), "123456789012") {
+		t.Fatalf("refused account_id-only response leaked account_id: %s", rec.Body.String())
+	}
+}
+
 // TestInvestigationPacketAPIDriftScopedGrantsAcrossTenants is the #5167 W5
 // two-tenant proof for GET /api/v0/investigations/drift/packet: tenant A's
 // exact AllowedScopeIDs grant for aws-account-1 reaches the drift finding

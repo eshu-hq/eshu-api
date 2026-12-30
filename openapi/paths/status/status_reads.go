@@ -67,6 +67,7 @@ const collectorsListSchema = `{
                       }
                     },
                     "count": {"type": "integer", "description": "Collector rows returned. Owner: query.status listCollectors."},
+                    "collector_counts": ` + collectorCountsSchema + `,
                     "classification_basis": {"type": "string", "description": "What classified the rows. Owner: query.status listCollectors."},
                     "updated_at": {"type": "string", "format": "date-time", "nullable": true, "description": "When the snapshot was taken. Owner: query.status listCollectors."}
                   }

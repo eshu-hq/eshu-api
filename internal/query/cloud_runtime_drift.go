@@ -301,7 +301,7 @@ func (h *CloudRuntimeDriftHandler) writeCloudRuntimeDriftFindings(
 	views := cloudRuntimeDriftFindingViews(rows)
 	truncated := cloudRuntimeDriftTruncated(filter.Offset, len(views), total)
 
-	WriteSuccess(w, r, http.StatusOK, map[string]any{
+	payload := map[string]any{
 		"scope_id":             filter.ScopeID,
 		"provider":             filter.Provider,
 		"cloud_resource_uid":   filter.CloudResourceUID,
@@ -326,7 +326,11 @@ func (h *CloudRuntimeDriftHandler) writeCloudRuntimeDriftFindings(
 			"cloud_resource_uid filtering matches only gcp/azure findings; an AWS-origin finding's canonical " +
 				"identity is resolved for display but is not a stored, filterable column on this fact kind",
 		},
-	}, BuildTruthEnvelope(
+	}
+	if filter.AccountID != "" {
+		payload["account_id"] = filter.AccountID
+	}
+	WriteSuccess(w, r, http.StatusOK, payload, BuildTruthEnvelope(
 		h.profile(),
 		cloudRuntimeDriftReadbackCapability,
 		TruthBasisSemanticFacts,

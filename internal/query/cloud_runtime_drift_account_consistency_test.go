@@ -227,6 +227,13 @@ func TestCloudAndAWSRuntimeDriftEndpointsMatchForAccountID(t *testing.T) {
 	if cloudData["findings_count"] != awsData["findings_count"] {
 		t.Fatalf("findings_count mismatch: cloud=%v aws=%v", cloudData["findings_count"], awsData["findings_count"])
 	}
+	if got := cloudData["account_id"]; got != accountID {
+		t.Fatalf("cloud response account_id = %#v, want %q", got, accountID)
+	}
+	scopeOnlyData := post("/api/v0/cloud/runtime-drift/findings", `{"scope_id":"aws:123456789012:us-east-1","provider":"aws"}`)
+	if _, present := scopeOnlyData["account_id"]; present {
+		t.Fatalf("scope_id-only response unexpectedly echoed account_id: %#v", scopeOnlyData["account_id"])
+	}
 }
 
 func TestHandleCloudRuntimeDriftFindingsScopedAccountIDOnlyDenied(t *testing.T) {

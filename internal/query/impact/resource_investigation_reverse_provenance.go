@@ -12,6 +12,39 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
 
+// loadResourceInvestigationSectionsWithCloud loads the workload and
+// provenance-path sections concurrently with the CloudResource cloud
+// evidence, so the handler keeps one bounded read phase, then runs the
+// CloudResource reverse-provenance failover when neither section read
+// yielded a provisioning provenance path.
+func (h *Handler) loadResourceInvestigationSectionsWithCloud(
+	ctx context.Context,
+	req ResourceInvestigationRequest,
+	selected *ResourceInvestigationCandidate,
+	access querycontract.RepositoryAccessFilter,
+) ([]map[string]any, bool, []map[string]any, bool, []map[string]any, bool, resourceInvestigationCloudEvidence, error) {
+	var (
+		cloudEvidence resourceInvestigationCloudEvidence
+		cloudErr      error
+		cloudDone     = make(chan struct{})
+	)
+	go func() {
+		defer close(cloudDone)
+		cloudEvidence, cloudErr = h.loadResourceInvestigationCloudEvidence(ctx, req, selected, access)
+	}()
+	workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, err := h.loadResourceInvestigationSections(ctx, req, selected, access)
+	<-cloudDone
+	if err == nil {
+		err = cloudErr
+	}
+	if err == nil {
+		var usedFallback bool
+		outgoingPaths, outgoingTruncated, usedFallback, err = h.appendCloudReversePaths(ctx, req, selected, access, incomingPaths, outgoingPaths, outgoingTruncated)
+		cloudEvidence.reverseFallback = usedFallback
+	}
+	return workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, cloudEvidence, err
+}
+
 // appendCloudReversePaths is the CloudResource failover behind
 // loadResourceInvestigationSectionsWithCloud (#13595). The bounded
 // variable-depth repository traversals
@@ -20,16 +53,18 @@ import (
 // reads use -- for example the CloudResource <-APPLIED_AS-
 // TerraformStateResource <-TRACKS_STATE- TerraformBackend <-CONTAINS- File
 // <-CONTAINS- Repository chain, which needs four directed hops and edges
-// the generic traversal never names. When both section reads come back
-// empty for a CloudResource anchor with a canonical uid (matching
-// ReverseProvenanceByCloudUIDsCypher's CloudResource {uid:} lookup and
-// resourceInvestigationCanUseCloudUIDAnchor), this runs the same
-// reverse.LoadReverseProvenance read trace-resource-to-code uses for
-// provisioning attribution and merges its derived paths into the outgoing
-// set, so both surfaces resolve the identical repository from identical
-// graph truth. When the generic traversal already found paths, the anchor
-// is not a CloudResource, or the candidate carries no uid, the sections
-// pass through untouched without issuing an extra graph read.
+// the generic traversal never names. When neither section read contains a
+// provisioning provenance path (hasProvisioningProvenancePath(incoming) ||
+// hasProvisioningProvenancePath(outgoing) is false) for a CloudResource
+// anchor with a canonical uid (matching ReverseProvenanceByCloudUIDsCypher's
+// CloudResource {uid:} lookup and resourceInvestigationAnchorsOnUID), this
+// runs the same reverse.LoadReverseProvenance read trace-resource-to-code
+// uses for provisioning attribution and merges its provisioning candidates
+// into the outgoing set, so both surfaces resolve the identical repository
+// from identical graph truth. When the generic traversal already found a
+// provisioning path, the anchor is not a CloudResource, or the candidate
+// carries no uid, the sections pass through untouched without issuing an
+// extra graph read.
 func (h *Handler) appendCloudReversePaths(
 	ctx context.Context,
 	req ResourceInvestigationRequest,
@@ -38,26 +73,27 @@ func (h *Handler) appendCloudReversePaths(
 	incoming []map[string]any,
 	outgoing []map[string]any,
 	truncated bool,
-) ([]map[string]any, bool, error) {
+) ([]map[string]any, bool, bool, error) {
 	if selected == nil || resourceInvestigationAnchorLabel(selected) != "CloudResource" {
-		return outgoing, truncated, nil
+		return outgoing, truncated, false, nil
 	}
 	if hasProvisioningProvenancePath(incoming) || hasProvisioningProvenancePath(outgoing) {
-		return outgoing, truncated, nil
+		return outgoing, truncated, false, nil
 	}
 	uid := strings.TrimSpace(selected.UID)
 	if uid == "" || h == nil || h.Neo4j == nil {
-		return outgoing, truncated, nil
+		return outgoing, truncated, false, nil
 	}
 	prov, err := reverse.LoadReverseProvenance(ctx, h.Neo4j, access, []string{uid}, nil, "", nil, req.Limit)
 	if err != nil {
-		return outgoing, truncated, err
+		return outgoing, truncated, false, err
 	}
-	if len(prov.DerivedPaths) == 0 {
-		return outgoing, truncated, nil
+	candidates := querycontract.MapSliceValue(prov.ProvisioningRepo, "candidates")
+	if len(candidates) == 0 {
+		return outgoing, truncated || prov.ProvisioningTruncated, true, nil
 	}
-	merged := deployment.FilterRowsByRepoIDForAccess(reverseDerivedOutgoingPaths(outgoing, prov.DerivedPaths), access)
-	return merged, truncated || prov.Truncated, nil
+	merged := deployment.FilterRowsByRepoIDForAccess(reverseDerivedOutgoingPaths(outgoing, candidates), access)
+	return merged, truncated || prov.ProvisioningTruncated, true, nil
 }
 
 func hasProvisioningProvenancePath(paths []map[string]any) bool {
@@ -98,21 +134,32 @@ func isProvisioningProvenancePath(path map[string]any) bool {
 	return false
 }
 
-// reverseDerivedOutgoingPaths merges provisioning reverse derived paths into
-// the section outgoing set, deduplicated by repository, so the paged response
-// and the BuildProvenanceFromInvestigation synthesis downstream both see them
-// as ordinary outgoing provisioning paths without misclassifying consuming
-// workload or build paths.
+type outgoingPathKey struct {
+	repoID       string
+	provisioning bool
+}
+
+// reverseDerivedOutgoingPaths merges provisioning reverse candidates into the
+// section outgoing set, deduplicated by (repo_id, isProvisioning), so an
+// existing non-provisioning outgoing path for the same monorepo (such as a
+// depth-2 RUNS_IMAGE -> BUILT_FROM build path) never suppresses its
+// provisioning path, and the paged response plus
+// BuildProvenanceFromInvestigation downstream both see them as ordinary
+// outgoing provisioning paths without misclassifying consuming workload or
+// build paths.
 func reverseDerivedOutgoingPaths(
 	outgoing []map[string]any,
 	derived []map[string]any,
 ) []map[string]any {
 	merged := make([]map[string]any, 0, len(outgoing)+len(derived))
-	seen := make(map[string]struct{}, len(outgoing)+len(derived))
+	seen := make(map[outgoingPathKey]struct{}, len(outgoing)+len(derived))
 	for _, path := range outgoing {
 		merged = append(merged, path)
 		if repoID := querycontract.StringVal(path, "repo_id"); repoID != "" {
-			seen[repoID] = struct{}{}
+			seen[outgoingPathKey{
+				repoID:       repoID,
+				provisioning: isProvisioningProvenancePath(path),
+			}] = struct{}{}
 		}
 	}
 	for _, path := range derived {
@@ -123,16 +170,22 @@ func reverseDerivedOutgoingPaths(
 		if repoID == "" {
 			continue
 		}
-		if _, ok := seen[repoID]; ok {
+		key := outgoingPathKey{repoID: repoID, provisioning: true}
+		if _, ok := seen[key]; ok {
 			continue
 		}
-		seen[repoID] = struct{}{}
+		seen[key] = struct{}{}
+		hops := querycontract.MapSliceValue(path, "hops")
+		depth := querycontract.IntVal(path, "depth")
+		if depth <= 0 {
+			depth = len(hops)
+		}
 		merged = append(merged, map[string]any{
 			"repo_id":   repoID,
 			"repo_name": querycontract.StringVal(path, "repo_name"),
 			"direction": "outgoing",
-			"depth":     querycontract.IntVal(path, "depth"),
-			"hops":      path["hops"],
+			"depth":     depth,
+			"hops":      hops,
 		})
 	}
 	return merged

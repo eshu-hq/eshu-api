@@ -217,12 +217,17 @@ func buildPacketIdentity(in InvestigationPacketInput, basis PacketBasis) PacketI
 	return identity
 }
 
-// buildPacketAnswer derives the user-facing answer plan, mirroring the
-// AnswerPacket invariant: a confident summary survives only for a supported
-// answer that is either complete or still backed by resolved evidence. An
-// answer with no supporting evidence (no source facts, graph answers, or
-// citations) is never supported, even when a truth envelope is present:
-// the envelope proves the read ran, not that it resolved anything (#13595).
+// buildPacketAnswer derives the user-facing answer plan for an
+// InvestigationEvidencePacket. Unlike AnswerPacket (which keeps
+// Supported=true with Partial=true when NoEvidence is set), an investigation
+// packet with no supporting evidence (no source facts, graph answers, or
+// citations) is marked Supported=false with TruthClass AnswerTruthUnsupported
+// and drops any confident summary: a truth envelope proves the read ran, not
+// that it resolved supporting evidence (#13595). When source facts resolved
+// upstream but were paged out by SourceFactsOffset, the packet remains
+// supported and partial (truncated) rather than unsupported; decision-only
+// packets with no backing source facts, graph answers, or citations remain
+// unsupported so ungrounded decisions never present a confident summary.
 func buildPacketAnswer(in InvestigationPacketInput, packet *InvestigationEvidencePacket) PacketAnswer {
 	plan := PacketAnswer{
 		TruthClass:  answer.ClassifyAnswerTruth(in.Truth),
@@ -257,10 +262,11 @@ func buildPacketAnswer(in InvestigationPacketInput, packet *InvestigationEvidenc
 		plan.UnsupportedReasons = querycontract.AppendReason(plan.UnsupportedReasons,
 			answer.FreshnessReason("underlying index is still building", in.Truth.Freshness.Cause))
 	}
-	hasEvidence := len(packet.SourceFacts) > 0 || len(packet.GraphAnswers) > 0 || len(packet.Citations) > 0
+	hasEvidence := len(in.SourceFacts) > 0 || len(packet.SourceFacts) > 0 || len(packet.GraphAnswers) > 0 || len(packet.Citations) > 0
 	if !hasEvidence {
 		plan.Partial = true
 		plan.Supported = false
+		plan.TruthClass = querycontract.AnswerTruthUnsupported
 		plan.UnsupportedReasons = querycontract.AppendReason(plan.UnsupportedReasons,
 			"no supporting evidence resolved for this investigation")
 	}

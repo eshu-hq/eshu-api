@@ -355,35 +355,7 @@ type resourceInvestigationCloudEvidence struct {
 	consumers          []map[string]any
 	consumersSaturated bool
 	derivedBuilds      []map[string]any
-}
-
-// loadResourceInvestigationSectionsWithCloud loads the workload and
-// provenance-path sections concurrently with the CloudResource cloud
-// evidence, so the handler keeps one bounded read phase.
-func (h *Handler) loadResourceInvestigationSectionsWithCloud(
-	ctx context.Context,
-	req ResourceInvestigationRequest,
-	selected *ResourceInvestigationCandidate,
-	access querycontract.RepositoryAccessFilter,
-) ([]map[string]any, bool, []map[string]any, bool, []map[string]any, bool, resourceInvestigationCloudEvidence, error) {
-	var (
-		cloudEvidence resourceInvestigationCloudEvidence
-		cloudErr      error
-		cloudDone     = make(chan struct{})
-	)
-	go func() {
-		defer close(cloudDone)
-		cloudEvidence, cloudErr = h.loadResourceInvestigationCloudEvidence(ctx, req, selected, access)
-	}()
-	workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, err := h.loadResourceInvestigationSections(ctx, req, selected, access)
-	<-cloudDone
-	if err == nil {
-		err = cloudErr
-	}
-	if err == nil {
-		outgoingPaths, outgoingTruncated, err = h.appendCloudReversePaths(ctx, req, selected, access, incomingPaths, outgoingPaths, outgoingTruncated)
-	}
-	return workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, cloudEvidence, err
+	reverseFallback    bool
 }
 
 // loadResourceInvestigationCloudEvidence reads cloud evidence for a
@@ -484,6 +456,9 @@ func (h *Handler) serveSectionedResourceInvestigation(
 		page.withCloudConsumers(cloudEvidence.consumers, cloudEvidence.consumersSaturated)
 	}
 	resp := page.response(req, resolution, selected)
+	if cloudEvidence.reverseFallback {
+		withholdImpactContinuationAt(resp, reverse.ProvenanceFetchCeiling)
+	}
 	prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, page.workloads, page.incoming, page.outgoing, access)
 	prov = reverse.ApplyDerivedBuildRepos(prov, cloudEvidence.derivedBuilds, access)
 	attachInvestigationReverseExtras(resp, nil, nil, prov)

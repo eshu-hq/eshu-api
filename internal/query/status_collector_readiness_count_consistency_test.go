@@ -4,6 +4,7 @@
 package query
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -262,6 +263,54 @@ func TestCollectorsAndReadinessReconcileEdgeCases(t *testing.T) {
 				SuppressedUnregisteredCount: 1, // aws-unregistered-scan suppressed on all-disabled aws
 			},
 		},
+		{
+			name: "mixed coordinator-registered and unregistered active rows with disabled siblings",
+			snapshot: statuspkg.RawSnapshot{
+				AsOf: now,
+				Coordinator: &statuspkg.CoordinatorSnapshot{
+					CollectorInstances: []collector.InstanceSummary{
+						{InstanceID: "aws-active-reg", CollectorKind: "aws", Enabled: true, ClaimsEnabled: true, LastObservedAt: now, UpdatedAt: now},
+						{InstanceID: "aws-disabled-sib", CollectorKind: "aws", Enabled: false, DeactivatedAt: retiredAt, LastObservedAt: retiredAt, UpdatedAt: retiredAt},
+					},
+				},
+				AWSCloudScans: []cloud.AWSScanStatus{{
+					CollectorInstanceID: "aws-active-unreg",
+					AccountID:           "123456789012",
+					Region:              "us-east-1",
+					ServiceKind:         "ec2",
+					Status:              "succeeded",
+					CommitStatus:        "committed",
+					LastObservedAt:      now,
+					UpdatedAt:           now,
+				}},
+			},
+			want: collectorCountReconciliation{
+				RuntimeInstanceCount:        3,
+				ReadinessEntryCount:         catalogCount + 1, // (catalogCount-1 unconfigured) + 2 active aws (reg + unreg)
+				UnconfiguredFamilyCount:     catalogCount - 1,
+				RetiredDisabledSiblingCount: 1, // aws-disabled-sib folded into active aws proofs
+				SuppressedUnregisteredCount: 0, // unregistered active row stays authoritative alongside configured active row
+			},
+		},
+		{
+			name: "non-canonical collector_kind casing treated consistently across collectors and readiness",
+			snapshot: statuspkg.RawSnapshot{
+				AsOf: now,
+				Coordinator: &statuspkg.CoordinatorSnapshot{
+					CollectorInstances: []collector.InstanceSummary{
+						{InstanceID: "aws-upper-active", CollectorKind: "AWS", Enabled: true, ClaimsEnabled: true, LastObservedAt: now, UpdatedAt: now},
+						{InstanceID: "aws-upper-disabled", CollectorKind: "AWS", Enabled: false, DeactivatedAt: retiredAt, LastObservedAt: retiredAt, UpdatedAt: retiredAt},
+					},
+				},
+			},
+			want: collectorCountReconciliation{
+				RuntimeInstanceCount:        2,
+				ReadinessEntryCount:         catalogCount + 1, // all catalog families unconfigured (including "aws") + 1 active "AWS"
+				UnconfiguredFamilyCount:     catalogCount,
+				RetiredDisabledSiblingCount: 1,
+				SuppressedUnregisteredCount: 0,
+			},
+		},
 	}
 
 	for _, tc := range cases {
@@ -286,5 +335,32 @@ func TestCollectorsAndReadinessReconcileEdgeCases(t *testing.T) {
 				t.Errorf("readiness pagination.total_count = %d, want %d", readinessResp.Pagination.TotalCount, tc.want.ReadinessEntryCount)
 			}
 		})
+	}
+}
+
+func TestCollectorInventoryCountsSkipsDuplicateCatalogEntriesAndReconcilesEntries(t *testing.T) {
+	t.Parallel()
+
+	catalog := []collector.CatalogEntry{
+		{CollectorKind: "aws"},
+		{CollectorKind: "aws"}, // duplicate kind must not double-count
+		{CollectorKind: "jira"},
+	}
+	runtimes := []collector.RuntimeStatus{
+		{InstanceID: "aws-1", CollectorKind: "aws", CoordinatorRegistered: true, Enabled: true, StatusCategory: collector.RuntimeCoordinatorManaged, Health: "observed"},
+	}
+	got := collectorInventoryCountsWithCatalog(runtimes, catalog)
+	want := collectorCountReconciliation{
+		RuntimeInstanceCount:    1,
+		ReadinessEntryCount:     2, // 1 active aws + 1 unconfigured jira
+		UnconfiguredFamilyCount: 1,
+	}
+	if got != want {
+		t.Fatalf("collectorInventoryCountsWithCatalog = %+v, want %+v", got, want)
+	}
+
+	reconciled := reconcileCollectorCountsWithEntries(context.Background(), got, 5)
+	if reconciled.ReadinessEntryCount != 5 {
+		t.Fatalf("reconciled ReadinessEntryCount = %d, want 5", reconciled.ReadinessEntryCount)
 	}
 }
