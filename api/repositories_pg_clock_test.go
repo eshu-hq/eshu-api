@@ -21,9 +21,8 @@ const repositoriesClockWindow = 2 * time.Minute
 var repositoriesClockPattern = regexp.MustCompile(`"(as_of|observed_at)":"([^"]*)"`)
 
 // repositoriesClockNormalize rewrites live clock stamps before
-// the byte compare. The freshness data as_of and the truth
-// freshness observed_at both carry the serving instant at second
-// precision, so two legs can straddle a second.
+// the byte compare. The freshness data as_of carries the serving
+// instant at second precision, so two legs can straddle a second.
 func repositoriesClockNormalize(body string) string {
 	return repositoriesClockNormalizeAt(body, time.Now())
 }
@@ -46,8 +45,8 @@ func repositoriesClockNormalizeAt(body string, now time.Time) string {
 
 // TestRepositoriesL1FreshnessClockIsLive proves the clock
 // fields are live on the local leg, not canned parity
-// constants: data as_of and truth freshness observed_at stamp
-// the same serving instant, while data observed_at is the
+// constants: data as_of stamps the serving instant, while data
+// observed_at and truth freshness observed_at carry the
 // generation observed time read from PG per request. The canned
 // seed holds that one an hour back, so it sits outside the
 // request window by construction, and the follow case below
@@ -77,13 +76,16 @@ func TestRepositoriesL1FreshnessClockIsLive(t *testing.T) {
 	if envAsOf.Before(before) {
 		t.Errorf("envelope as_of = %v, want serving instant >= %v", envAsOf, before)
 	}
-	// The first observed_at in the body is the data one.
+	// The first observed_at in each body is the data one. Compare
+	// truthObs against envRec's own data.observed_at so two
+	// separate handler builds cannot straddle a second boundary.
 	obs := repositoriesParseClockField(t, rec.Body.String(), "observed_at")
 	if obs.After(time.Now().UTC().Add(repositoriesClockWindow)) {
 		t.Errorf("observed_at %v is in the future (test started %v)", obs, before)
 	}
-	if !truthObs.Equal(obs) {
-		t.Errorf("truth freshness observed_at = %v, want generation observed_at %v", truthObs, obs)
+	envObs := repositoriesParseClockField(t, envRec.Body.String(), "observed_at")
+	if !truthObs.Equal(envObs) {
+		t.Errorf("truth freshness observed_at = %v, want generation observed_at %v", truthObs, envObs)
 	}
 
 	// The follow case: move the PG generation observed_at and
