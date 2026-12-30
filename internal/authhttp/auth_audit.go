@@ -143,12 +143,13 @@ func recordBearerResolutionDenied(r *http.Request, audit GovernanceAuditAppender
 	recordReadAuthorizationDeniedWithReason(r, audit, reason)
 }
 
-// recordBrowserSessionCSRFDenied records a 403 CSRF denial for an active
-// browser session (ErrBrowserSessionCSRFInvalid). Unlike the 401 paths that
-// flow through recordReadAuthorizationDenied, the session cookie already
-// authenticated the caller and the request is refused with 403 for a missing
-// or invalid CSRF proof, so the event stays read_authorization rather than
-// being reclassified as an unauthenticated api_mcp_authentication failure.
+// recordBrowserSessionCSRFDenied records a 403 CSRF denial
+// (ErrBrowserSessionCSRFInvalid). The event stays read_authorization rather
+// than being reclassified as api_mcp_authentication for compatibility with the
+// pre-existing fast-fail in BrowserSessionStore.ResolveSessionHash, where a
+// missing X-Eshu-CSRF header returns ErrBrowserSessionCSRFInvalid before
+// querying browser_sessions (so the session cookie has not necessarily been
+// authenticated yet).
 func recordBrowserSessionCSRFDenied(r *http.Request, audit GovernanceAuditAppender) {
 	if audit == nil {
 		return

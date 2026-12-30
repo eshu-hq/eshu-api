@@ -162,9 +162,11 @@ func TestAuthMiddlewareScopedRouteDenialOnMutationStaysReadAuthorization(t *test
 // TestAuthMiddlewareUnavailableAndCSRFEventTypesOnMutation pins the event type
 // contract for credential-resolution outages on mutating requests
 // (api_mcp_authentication with DecisionUnavailable, because authentication
-// never completed) and for authenticated browser-session CSRF 403 denials on
-// POST (read_authorization with DecisionDenied, because the browser session is
-// already active and authenticated).
+// never completed) and for ErrBrowserSessionCSRFInvalid 403 denials on POST
+// (read_authorization with DecisionDenied, kept for compatibility with the
+// pre-existing fast-fail in BrowserSessionStore.ResolveSessionHash where a
+// missing X-Eshu-CSRF header returns ErrBrowserSessionCSRFInvalid before
+// querying browser_sessions).
 func TestAuthMiddlewareUnavailableAndCSRFEventTypesOnMutation(t *testing.T) {
 	t.Parallel()
 
