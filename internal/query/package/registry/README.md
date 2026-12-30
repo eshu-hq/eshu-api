@@ -258,8 +258,8 @@ step with a canary fault, a client cancel, and a stale reader.
 
 ## Related docs
 
-- [Cypher performance](../../../../../docs/public/reference/cypher-performance.md)
-- [HTTP API reference](../../../../../docs/public/reference/http-api.md)
+- [Cypher performance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/cypher-performance.md)
+- [HTTP API reference](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api.md)
 
 ## Verification
 

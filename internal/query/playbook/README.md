@@ -9,9 +9,9 @@ bounded description of a common starter-prompt or cookbook workflow -- it
 names the ordered first-class tool calls, their bounded parameters, the
 expected truth and evidence per step, optional drilldowns, and the declared
 failure modes -- so an agent surface can reach an
-[answer packet](../../../../docs/public/reference/answer-packets.md) without
+[answer packet](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/answer-packets.md) without
 guessing a tool, skipping a bound, or inventing a parameter.
-[docs/public/reference/query-playbooks.md](../../../../docs/public/reference/query-playbooks.md)
+[docs/public/reference/query-playbooks.md](https://github.com/eshu-hq/eshu/blob/main/specs/capability-matrix/query-playbooks.v1.yaml)
 for the external contract.
 
 ## Naming
@@ -75,7 +75,7 @@ drops those forwarders.
 
 ## Related docs
 
-- [docs/public/reference/query-playbooks.md](../../../../docs/public/reference/query-playbooks.md)
-- [docs/public/reference/answer-packets.md](../../../../docs/public/reference/answer-packets.md)
-- [docs/public/reference/investigation-workflows.md](../../../../docs/public/reference/investigation-workflows.md)
-- [go/internal/query/read-models.md](../read-models.md)
+- [docs/public/reference/query-playbooks.md](https://github.com/eshu-hq/eshu/blob/main/specs/capability-matrix/query-playbooks.v1.yaml)
+- [docs/public/reference/answer-packets.md](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/answer-packets.md)
+- [docs/public/reference/investigation-workflows.md](https://github.com/eshu-hq/eshu/blob/main/specs/capability-matrix/investigation-workflows.v1.yaml)
+- go/internal/query/read-models.md

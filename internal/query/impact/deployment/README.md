@@ -101,8 +101,8 @@ the parent package instructions.
 
 ## Related docs
 
-- [Source layout](../../../../docs/public/reference/source-layout.md)
-- [HTTP API](../../../../docs/public/reference/http-api.md)
+- [Source layout](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/source-layout.md)
+- [HTTP API](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api.md)
 
 The live pod-template evidence store also accepts `db.Queryer` through
 `NewPostgresKubernetesPodTemplateStoreWithReadStore`. Tracking-id and declared

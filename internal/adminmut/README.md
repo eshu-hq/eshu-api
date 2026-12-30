@@ -199,13 +199,13 @@ uses its own role and pool; the refinalize role holds no ledger row.
 Backfill, dead_letter, skip and reindex take an optional `Idempotency-Key`
 header. Their manifests (20, 45, 50 and 37 units), trigger notes,
 denied-stage outcomes and owner residuals are in
-[header-keyed-operations.md](header-keyed-operations.md). All four are
+header-keyed-operations.md. All four are
 column-level only; reindex holds a SELECT on a payload column.
 
 Standalone operation manifests:
 
-- `repository_retirements` (17 rows, 88 units, 1 DELETE row, one sequence row): [repository-retirements.md](repository-retirements.md).
-- `nvd_baseline_trip_close` (3 rows, 19 units, zero INSERT/DELETE/triggers): [nvd-baseline-trip-close.md](nvd-baseline-trip-close.md).
+- `repository_retirements` (17 rows, 88 units, 1 DELETE row, one sequence row): repository-retirements.md.
+- `nvd_baseline_trip_close` (3 rows, 19 units, zero INSERT/DELETE/triggers): nvd-baseline-trip-close.md.
 
 ### Shared ledger rows
 
@@ -335,7 +335,7 @@ matches `ErrSchemaProbeInput`; driver failures return `schema probe: <stage>:...
 through `boundederr` with the cause wrapped. `has_*_privilege` reads the
 catalog cache rather than the transaction snapshot, so concurrent grants may
 mix instants. `shapes_generated.go` is generated:
-[regenerating-shapes.md](regenerating-shapes.md).
+regenerating-shapes.md.
 
 ## Operational behavior
 

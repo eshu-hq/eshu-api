@@ -68,6 +68,6 @@ package.
 
 ## Related docs
 
-- [Story routes](../../../../docs/public/reference/http-api/story-routes.md)
+- [Story routes](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api/story-routes.md)
 - Evidence note
 - Jira issue-link evidence note

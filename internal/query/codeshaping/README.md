@@ -101,6 +101,6 @@ can check.
 
 ## Related docs
 
-- [HTTP API Reference](../../../../docs/public/reference/http-api.md)
-- [Cypher Performance](../../../../docs/public/reference/cypher-performance.md)
-- [Architecture](../../../../docs/public/architecture.md)
+- [HTTP API Reference](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api.md)
+- [Cypher Performance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/cypher-performance.md)
+- [Architecture](https://github.com/eshu-hq/eshu/blob/main/docs/public/architecture.md)

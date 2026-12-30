@@ -40,7 +40,7 @@ The token classes are a superset of NornicDB's `RedactLiterals`
 (`Cypher5Lexer.g4`: `INTEGER_PART` digit separators, trailing `PART_LETTER` characters on a number token, and the `SPACE` whitespace set). NornicDB leaves
 single-quoted strings, hex/octal numbers, and comments in its slow-query
 `query` field; this package redacts them. The operator recipe for lining the two up is in
-[Graph-read safety](../../../../../docs/public/reference/telemetry/graph-read-safety.md).
+[Graph-read safety](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/telemetry/graph-read-safety.md).
 
 ## Telemetry
 

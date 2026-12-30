@@ -168,7 +168,7 @@ invokes `Handler`.
   separate field rather than an "empty means all" reading of `ScopeIDs`, so a
   caller bug that drops the scope list cannot turn into a full re-projection of
   the deployment.
-  [Rebuild the graph from facts](../../../docs/public/operate/graph-rebuild-from-facts.md).
+  [Rebuild the graph from facts](https://github.com/eshu-hq/eshu/blob/main/docs/public/operate/graph-rebuild-from-facts.md).
 - `CollectorGenerationReplayFilter.CollectorKind` is required and must not be
   blank. Collector generation replay is intentionally source-level because the
   original fact stream is not durable when the commit boundary fails before

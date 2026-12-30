@@ -146,6 +146,6 @@ their caller-input text.
 
 ## Related docs
 
-- [docs/public/reference/incremental-freshness-model.md](../../../../docs/public/reference/incremental-freshness-model.md)
-- [docs/public/reference/truth-label-protocol.md](../../../../docs/public/reference/truth-label-protocol.md)
-- [go/internal/query/read-models.md](../read-models.md)
+- [docs/public/reference/incremental-freshness-model.md](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/incremental-freshness-model.md)
+- [docs/public/reference/truth-label-protocol.md](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/truth-label-protocol.md)
+- go/internal/query/read-models.md

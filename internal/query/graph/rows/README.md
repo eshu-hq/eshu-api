@@ -87,4 +87,4 @@ return value cannot fail closed on an unrecognized value.
 
 ## Related docs
 
-- [Cypher performance](../../../../../docs/public/reference/cypher-performance.md)
+- [Cypher performance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/cypher-performance.md)

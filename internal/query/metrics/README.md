@@ -82,4 +82,4 @@ reader fence today; the fence check keeps the shared order.
 ## Related docs
 
 - Remote validation: `specs/remote-validation-proofs.v1.yaml` (`prod-metrics-timeseries`)
-- [Telemetry coverage](../../../../docs/internal/observability/telemetry-coverage.md)
+- [Telemetry coverage](https://github.com/eshu-hq/eshu/blob/main/docs/internal/observability/telemetry-coverage.md)

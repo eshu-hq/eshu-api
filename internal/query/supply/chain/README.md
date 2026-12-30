@@ -263,7 +263,7 @@ readiness envelope. An unanchored `complete` is configured-target health only,
 and a zero-row answer is clean only when coverage.state is complete and the
 reducer's security_alert_reconciliation domain has no pending or dead-lettered
 work for the scope (`get_freshness_causality`). The state table is in
-[Provider Alert Parity](../../../../../docs/public/reference/security-intelligence-provider-alert-parity.md#empty-answers).
+Provider Alert Parity.
 
 The same read also returns, per covering target, the unread repositories of its
 active generation: `ingestion_scopes.active_generation_id`, then the
@@ -276,7 +276,7 @@ reads `target_incomplete` with the stored reason, `derived` truth, and `fresh`
 freshness, so another covering target that read the repository in full still
 wins and a terminal failure still outranks it. A generation written before the
 carrier has no row and reads as before. The reads are documented in
-[Org read state](../../../../../docs/public/reference/security-intelligence-provider-alert-parity.md#org-read-state).
+Org read state.
 
 When the catalog has no match and the selector is not canonical, the exact
 `selector.ResolveExact` fallback (which reruns the catalog read and issues the graph reads) runs as a third stage, `repository_selector_resolve`, also logged
@@ -330,6 +330,6 @@ structural rather than promissory — each names what a reader can check.
 
 ## Related docs
 
-- [HTTP API Reference](../../../../docs/public/reference/http-api.md)
-- [Telemetry](../../../../docs/public/reference/telemetry/index.md)
-- [Architecture](../../../../docs/public/architecture.md)
+- [HTTP API Reference](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api.md)
+- [Telemetry](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/telemetry/index.md)
+- [Architecture](https://github.com/eshu-hq/eshu/blob/main/docs/public/architecture.md)

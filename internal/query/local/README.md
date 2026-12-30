@@ -70,5 +70,5 @@ struct, routes, and tests stay in root until that lane lands.
 
 ## Related docs
 
-- [docs/public/reference/http-api.md](../../../../docs/public/reference/http-api.md)
+- [docs/public/reference/http-api.md](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api.md)
 - [go/internal/query/README.md](../README.md)

@@ -47,5 +47,5 @@ Scoped callers observe only runtime references inside their granted scopes
 
 ## Related docs
 
-- [Cloud posture Postgres stores](../../../storage/postgres/cloudposture/README.md)
-- [ECR exposure inheritance](../../../security/exposure/README.md)
+- [Cloud posture Postgres stores](../../../../pgstore/cloudposture/README.md)
+- [ECR exposure inheritance](../../../../security/exposure/README.md)

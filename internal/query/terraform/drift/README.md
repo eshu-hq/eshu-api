@@ -79,4 +79,4 @@ never the backend error text. `writeDriftReadFailure` runs
 
 ## Related docs
 
-- [HTTP API: IaC, content and infra](../../../../../docs/public/reference/http-api/iac-content-infra.md)
+- [HTTP API: IaC, content and infra](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api/iac-content-infra.md)

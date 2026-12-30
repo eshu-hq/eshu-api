@@ -88,5 +88,5 @@ its log line and its status cannot disagree about what was a cancel.
 
 ## Related docs
 
-- [Telemetry coverage](../../../../docs/internal/observability/telemetry-coverage.md)
-- [Traces reference](../../../../docs/public/reference/telemetry/traces.md)
+- [Telemetry coverage](https://github.com/eshu-hq/eshu/blob/main/docs/internal/observability/telemetry-coverage.md)
+- [Traces reference](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/telemetry/traces.md)

@@ -150,8 +150,8 @@ rather than promissory — each names what a reader can check.
 
 ## Related docs
 
-- [HTTP API Reference](../../../../../docs/public/reference/http-api.md)
-- [Telemetry](../../../../../docs/public/reference/telemetry/index.md)
+- [HTTP API Reference](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/http-api.md)
+- [Telemetry](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/telemetry/index.md)
 
 ## Supports-served impact anchors
 

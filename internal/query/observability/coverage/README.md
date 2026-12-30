@@ -66,7 +66,7 @@ or `499` when the caller canceled the request.
 ## Related docs
 
 - Remote validation: `specs/remote-validation-proofs.v1.yaml` (`prod-observability-coverage-correlations`)
-- [Read models](../../read-models.md)
+- Read models
 
 The correlation store exposes `NewPostgresCorrelationStoreWithReadStore` for a
 guarded query-only reader; the legacy constructor remains available.

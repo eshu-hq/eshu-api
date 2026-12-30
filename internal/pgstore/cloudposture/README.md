@@ -106,4 +106,4 @@ structured completion logs from `WriteResult`.
 
 ## Related docs
 
-- [Postgres migrations](../migrations/README.md)
+- [Postgres migrations](https://github.com/eshu-hq/eshu/blob/main/go/internal/storage/postgres/migrations/README.md)
