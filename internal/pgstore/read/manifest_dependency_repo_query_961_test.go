@@ -196,6 +196,28 @@ func TestListActiveRepositoryManifestDependencyFactsWiring961(t *testing.T) {
 			if len(factQueries) != wantCount {
 				t.Fatalf("fact query count = %d, want %d", len(factQueries), wantCount)
 			}
+			wantRaw := listActiveRepositoryManifestDependencyFactsQuery
+			if tc.wantRepoIDPred {
+				wantRaw = listActiveRepositoryManifestDependencyFactsByRepoIDQuery
+			}
+			wantActive, wantBase, err := store.prepareRepositoryManifestQueries(wantRaw)
+			if err != nil {
+				t.Fatalf("prepareRepositoryManifestQueries: %v", err)
+			}
+			if factQueries[0] != wantActive {
+				t.Fatalf("active query mismatch:\ngot:\n%s\nwant:\n%s", factQueries[0], wantActive)
+			}
+			if !strings.Contains(factQueries[0], "AND scope.active_generation_id = fact.generation_id") || strings.Contains(factQueries[0], "active_delta") {
+				t.Fatalf("active query missing active_generation_id join or unexpectedly contains active_delta:\n%s", factQueries[0])
+			}
+			if tc.withDeltaBase {
+				if factQueries[1] != wantBase {
+					t.Fatalf("base query mismatch:\ngot:\n%s\nwant:\n%s", factQueries[1], wantBase)
+				}
+				if !strings.Contains(factQueries[1], "active_delta") || !strings.Contains(factQueries[1], "fact.generation_id = ANY($6::text[])") {
+					t.Fatalf("base query missing active_delta/ANY($6) rewrite:\n%s", factQueries[1])
+				}
+			}
 			for i, q := range factQueries {
 				if got := strings.Contains(q, repoIDPredicateSubstr); got != tc.wantRepoIDPred {
 					t.Fatalf("query[%d] has repo_id predicate = %v, want %v:\n%s", i, got, tc.wantRepoIDPred, q)
@@ -228,7 +250,7 @@ func TestListActivePackageManifestDependencyFactsByScopesWiring961(t *testing.T)
 		t.Fatalf("ListActivePackageManifestDependencyFactsByScopes: %v", err)
 	}
 
-	seen := make(map[string][]bool)
+	seen := make(map[string][]string)
 	for _, c := range rec.calls {
 		if !strings.Contains(c.query, "FROM fact_records AS fact") {
 			continue
@@ -243,25 +265,50 @@ func TestListActivePackageManifestDependencyFactsByScopesWiring961(t *testing.T)
 		if scopeArg == "" {
 			t.Fatalf("missing scope arg in call args: %#v", c.args)
 		}
-		seen[scopeArg] = append(seen[scopeArg], strings.Contains(c.query, repoIDPredicateSubstr))
+		seen[scopeArg] = append(seen[scopeArg], c.query)
+	}
+
+	legacyActive, legacyBase, err := store.prepareRepositoryManifestQueries(listActiveRepositoryManifestDependencyFactsQuery)
+	if err != nil {
+		t.Fatalf("prepareRepositoryManifestQueries(legacy): %v", err)
+	}
+	canonActive, canonBase, err := store.prepareRepositoryManifestQueries(listActiveRepositoryManifestDependencyFactsByRepoIDQuery)
+	if err != nil {
+		t.Fatalf("prepareRepositoryManifestQueries(canon): %v", err)
 	}
 
 	want := map[string]struct {
 		calls      int
 		wantRepoID bool
+		activeSQL  string
+		baseSQL    string
 	}{
-		"git-repository-scope:repository:r_example":      {calls: 2, wantRepoID: true},
-		"git-repository-scope:repository:r_example@main": {calls: 1, wantRepoID: true},
-		"git-repository-scope:org/repo":                  {calls: 1, wantRepoID: false},
-		"repo-manifest-full":                             {calls: 2, wantRepoID: false},
+		"git-repository-scope:repository:r_example":      {calls: 2, wantRepoID: true, activeSQL: canonActive, baseSQL: canonBase},
+		"git-repository-scope:repository:r_example@main": {calls: 1, wantRepoID: true, activeSQL: canonActive},
+		"git-repository-scope:org/repo":                  {calls: 1, wantRepoID: false, activeSQL: legacyActive},
+		"repo-manifest-full":                             {calls: 2, wantRepoID: false, activeSQL: legacyActive, baseSQL: legacyBase},
 	}
 	for scope, exp := range want {
 		got := seen[scope]
 		if len(got) != exp.calls {
 			t.Fatalf("scope %q query calls = %d, want %d", scope, len(got), exp.calls)
 		}
-		for i, hasRepoID := range got {
-			if hasRepoID != exp.wantRepoID {
+		if got[0] != exp.activeSQL {
+			t.Fatalf("scope %q active query mismatch:\ngot:\n%s\nwant:\n%s", scope, got[0], exp.activeSQL)
+		}
+		if !strings.Contains(got[0], "AND scope.active_generation_id = fact.generation_id") || strings.Contains(got[0], "active_delta") {
+			t.Fatalf("scope %q active query has wrong shape:\n%s", scope, got[0])
+		}
+		if exp.calls == 2 {
+			if got[1] != exp.baseSQL {
+				t.Fatalf("scope %q base query mismatch:\ngot:\n%s\nwant:\n%s", scope, got[1], exp.baseSQL)
+			}
+			if !strings.Contains(got[1], "active_delta") || !strings.Contains(got[1], "fact.generation_id = ANY($6::text[])") {
+				t.Fatalf("scope %q base query missing active_delta/ANY($6):\n%s", scope, got[1])
+			}
+		}
+		for i, q := range got {
+			if hasRepoID := strings.Contains(q, repoIDPredicateSubstr); hasRepoID != exp.wantRepoID {
 				t.Fatalf("scope %q call[%d] hasRepoID = %v, want %v", scope, i, hasRepoID, exp.wantRepoID)
 			}
 		}
