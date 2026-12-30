@@ -107,6 +107,9 @@ func ResolveConfig(
 	if err != nil || ok {
 		return target, ok, err
 	}
+	if strings.TrimSpace(getenv(PrometheusMimirCollectorInstanceIDVar)) != "" {
+		return metrics.PrometheusTimeSeriesConfig{}, false, nil
+	}
 	return directPrometheusConfig(getenv)
 }
 

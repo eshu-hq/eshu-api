@@ -77,6 +77,7 @@ func TestCodeFlowEmptyEvidenceNamesOptInPrerequisite(t *testing.T) {
 		"past_offset":           {body: `{"repo_id":"repo-1","offset":10,"limit":5}`, freshness: FreshnessFresh},
 		"stale_scope":           {body: `{"repo_id":"repo-1","limit":5}`, freshness: FreshnessStale, wantCoverageReason: "active generation freshness is not fresh"},
 		"unavailable_freshness": {body: `{"repo_id":"repo-1","limit":5}`, freshness: querycontract.FreshnessUnavailable},
+		"empty_freshness":       {body: `{"repo_id":"repo-1","limit":5}`, freshness: ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

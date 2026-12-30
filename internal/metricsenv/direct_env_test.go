@@ -123,6 +123,18 @@ func TestResolveConfigPinnedDisabledInstanceDoesNotFallBack(t *testing.T) {
 	if ok {
 		t.Fatal("ResolveConfig ok = true, want false when explicitly pinned collector instance is disabled")
 	}
+
+	_, ok, err = ResolveConfig(envLookup(map[string]string{
+		"ESHU_COLLECTOR_INSTANCES_JSON":               `[{"instance_id":"mimir-no-targets","collector_kind":"prometheus_mimir","enabled":true,"configuration":{"targets":[{"name":"t1","base_url":"http://mimir:9009","enabled":false}]}}]`,
+		"ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID": "mimir-no-targets",
+		"ESHU_METRICS_PROMETHEUS_BASE_URL":            "http://direct:9090",
+	}))
+	if err != nil {
+		t.Fatalf("ResolveConfig (pinned disabled targets) error = %v, want nil", err)
+	}
+	if ok {
+		t.Fatal("ResolveConfig ok = true, want false when explicitly pinned collector instance has all targets disabled")
+	}
 }
 
 // TestNewSourceDirectPrometheusFallback pins that the direct variables

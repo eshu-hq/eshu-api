@@ -222,15 +222,16 @@ func buildCodeFlowPayload(kind codemodel.CodeFlowKind, req codeFlowRequest, mode
 	}
 	if emptyEvidence {
 		unfilteredFreshFirstPage := req.Symbol == "" && req.FilePath == "" && req.Language == "" && req.Line == 0 && req.Offset == 0 &&
-			model.Freshness != FreshnessStale && model.Freshness != FreshnessBuilding && model.Freshness != querycontract.FreshnessUnavailable
+			model.Freshness == FreshnessFresh
 		reasonCode := "code_flow_no_matching_evidence"
 		detail := "no active code-flow evidence matched the requested filter, offset, or freshness window"
 		if unfilteredFreshFirstPage {
 			// Code-flow facts are opt-in on git ingestion, so an unfiltered
-			// first-page empty read on a fresh scope indicates the producer
-			// never emitted code-flow evidence (#13600).
+			// first-page empty read on a fresh scope indicates either no active
+			// code-flow generation exists yet or git ingestion ran without
+			// ESHU_EMIT_DATAFLOW=true (#13600).
 			reasonCode = codeFlowEvidenceNotEmittedReason
-			detail = "code-flow emission is opt-in: set ESHU_EMIT_DATAFLOW=true on git ingestion and re-ingest the repository to populate code-flow evidence"
+			detail = "no active code-flow evidence was emitted for this scope (either the repository has no active code-flow generation yet, or git ingestion ran without ESHU_EMIT_DATAFLOW=true)"
 		}
 		omissions := []map[string]any{{
 			"code":   reasonCode,
