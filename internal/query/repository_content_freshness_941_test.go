@@ -19,8 +19,10 @@ import (
 )
 
 // TestRepositoryContentFreshnessPolicy941 proves GET /api/v0/repositories/{id}/content
-// stamps truth.freshness.observed_at from file.IndexedAt and marks snapshots
-// older than DefaultSnapshotStaleAfter stale with missing_collector_completion.
+// stamps truth.freshness.observed_at from file.IndexedAt without fabricating
+// stale/missing_collector_completion solely from commit/index age (#941, #13681),
+// agreeing with /freshness, /stats, /story, /context, /content/files/*, and
+// /code/symbols/search for quiet completed Git repositories.
 // It lives in root package query where code_search.content_search is registered.
 func TestRepositoryContentFreshnessPolicy941(t *testing.T) {
 	t.Parallel()
@@ -75,11 +77,17 @@ func TestRepositoryContentFreshnessPolicy941(t *testing.T) {
 		t.Fatalf("recent content freshness invented cause: %v", fresh)
 	}
 
-	stale := call(makeMux(indexedAt.Add(60 * 24 * time.Hour)))
-	if stale["state"] != "stale" || stale["observed_at"] != "2026-05-29T12:00:00Z" || stale["cause"] != "missing_collector_completion" {
-		t.Fatalf("stale content freshness = %v, want stale + missing_collector_completion", stale)
+	// Quiet completed Git repository whose file was last indexed 60 days ago
+	// must stamp observed_at and remain fresh without fabricating
+	// missing_collector_completion solely from index age (#13681).
+	quiet := call(makeMux(indexedAt.Add(60 * 24 * time.Hour)))
+	if quiet["state"] != "fresh" || quiet["observed_at"] != "2026-05-29T12:00:00Z" {
+		t.Fatalf("quiet aged content freshness = %v, want fresh at observed_at", quiet)
 	}
-	if stale["next_check"] == nil {
-		t.Fatalf("stale content freshness missing next_check: %v", stale)
+	if _, ok := quiet["cause"]; ok {
+		t.Fatalf("quiet aged content freshness invented cause: %v", quiet)
+	}
+	if _, ok := quiet["next_check"]; ok {
+		t.Fatalf("quiet aged content freshness attached next_check to fresh answer: %v", quiet)
 	}
 }

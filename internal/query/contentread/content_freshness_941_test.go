@@ -73,22 +73,31 @@ func TestContentReadFileAndLinesFreshnessPolicy941(t *testing.T) {
 			t.Fatalf("%s fresh = %v, want fresh at indexed_at", tc.path, fresh)
 		}
 
-		staleMux := http.NewServeMux()
-		(&ContentHandler{Content: store, Now: func() time.Time { return indexedAt.Add(60 * 24 * time.Hour) }}).Mount(staleMux)
+		// Quiet completed Git repository whose file was last indexed 60 days
+		// ago must stamp observed_at and remain fresh without fabricating
+		// missing_collector_completion solely from index age (#13681).
+		quietMux := http.NewServeMux()
+		(&ContentHandler{Content: store, Now: func() time.Time { return indexedAt.Add(60 * 24 * time.Hour) }}).Mount(quietMux)
 		req2 := httptest.NewRequest(http.MethodPost, tc.path, bytes.NewBufferString(tc.body))
 		req2.Header.Set("Accept", querycontract.EnvelopeMIMEType)
 		rec2 := httptest.NewRecorder()
-		staleMux.ServeHTTP(rec2, req2)
+		quietMux.ServeHTTP(rec2, req2)
 		if rec2.Code != http.StatusOK {
-			t.Fatalf("%s stale status = %d; body = %s", tc.path, rec2.Code, rec2.Body.String())
+			t.Fatalf("%s quiet aged status = %d; body = %s", tc.path, rec2.Code, rec2.Body.String())
 		}
 		var env2 map[string]any
 		if err := json.Unmarshal(rec2.Body.Bytes(), &env2); err != nil {
 			t.Fatalf("decode: %v", err)
 		}
-		stale := env2["truth"].(map[string]any)["freshness"].(map[string]any)
-		if stale["state"] != "stale" || stale["observed_at"] != "2026-10-30T20:13:20Z" || stale["cause"] != "missing_collector_completion" {
-			t.Fatalf("%s stale = %v, want stale + missing_collector_completion", tc.path, stale)
+		quiet := env2["truth"].(map[string]any)["freshness"].(map[string]any)
+		if quiet["state"] != "fresh" || quiet["observed_at"] != "2026-10-30T20:13:20Z" {
+			t.Fatalf("%s quiet aged = %v, want fresh at indexed_at", tc.path, quiet)
+		}
+		if _, ok := quiet["cause"]; ok {
+			t.Fatalf("%s quiet aged invented cause: %v", tc.path, quiet)
+		}
+		if _, ok := quiet["next_check"]; ok {
+			t.Fatalf("%s quiet aged attached next_check to fresh answer: %v", tc.path, quiet)
 		}
 	}
 }

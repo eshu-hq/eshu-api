@@ -62,9 +62,18 @@ func TestFindSymbolFreshnessPolicy941(t *testing.T) {
 		t.Fatalf("fresh = %v, want fresh at newest entity indexed_at", fresh)
 	}
 
-	stale := call(newest.Add(60 * 24 * time.Hour))
-	if stale["state"] != "stale" || stale["observed_at"] != "2026-10-30T20:13:20Z" || stale["cause"] != "missing_collector_completion" || stale["next_check"] == nil {
-		t.Fatalf("stale = %v, want stale + missing_collector_completion + next_check", stale)
+	// Quiet completed Git repository whose newest entity was indexed 60 days
+	// ago must stamp observed_at and remain fresh without fabricating
+	// missing_collector_completion solely from index age (#13681).
+	quiet := call(newest.Add(60 * 24 * time.Hour))
+	if quiet["state"] != "fresh" || quiet["observed_at"] != "2026-10-30T20:13:20Z" {
+		t.Fatalf("quiet aged = %v, want fresh at newest entity indexed_at", quiet)
+	}
+	if _, ok := quiet["cause"]; ok {
+		t.Fatalf("quiet aged invented cause: %v", quiet)
+	}
+	if _, ok := quiet["next_check"]; ok {
+		t.Fatalf("quiet aged attached next_check to fresh answer: %v", quiet)
 	}
 }
 
@@ -112,8 +121,14 @@ func TestFindSymbolNameFallbackFreshnessPolicy941(t *testing.T) {
 		t.Fatalf("fallback fresh = %v, want fresh at indexed_at", fresh)
 	}
 
-	stale := call(indexedAt.Add(60 * 24 * time.Hour))
-	if stale["state"] != "stale" || stale["observed_at"] != "2026-10-30T20:13:20Z" || stale["cause"] != "missing_collector_completion" || stale["next_check"] == nil {
-		t.Fatalf("fallback stale = %v, want stale + missing_collector_completion + next_check", stale)
+	quiet := call(indexedAt.Add(60 * 24 * time.Hour))
+	if quiet["state"] != "fresh" || quiet["observed_at"] != "2026-10-30T20:13:20Z" {
+		t.Fatalf("fallback quiet aged = %v, want fresh at indexed_at", quiet)
+	}
+	if _, ok := quiet["cause"]; ok {
+		t.Fatalf("fallback quiet aged invented cause: %v", quiet)
+	}
+	if _, ok := quiet["next_check"]; ok {
+		t.Fatalf("fallback quiet aged attached next_check to fresh answer: %v", quiet)
 	}
 }

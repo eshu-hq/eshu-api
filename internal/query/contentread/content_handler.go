@@ -46,20 +46,6 @@ type ContentHandler struct {
 	SnapshotStaleAfter time.Duration
 }
 
-func (h *ContentHandler) now() time.Time {
-	if h != nil && h.Now != nil {
-		return h.Now().UTC()
-	}
-	return time.Now().UTC()
-}
-
-func (h *ContentHandler) snapshotStaleAfter() time.Duration {
-	if h != nil && h.SnapshotStaleAfter > 0 {
-		return h.SnapshotStaleAfter
-	}
-	return querycontract.DefaultSnapshotStaleAfter
-}
-
 func (h *ContentHandler) profile() querycontract.QueryProfile {
 	if h == nil {
 		return querycontract.ProfileProduction
@@ -144,7 +130,7 @@ func (h *ContentHandler) readFile(w http.ResponseWriter, r *http.Request) {
 
 	resp := boundFileContentRead(*fc, req.ByteOffset, maxBytes)
 	truth := querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact file content lookup")
-	querycontract.ApplyObservedAtFreshness(truth, fc.IndexedAt, h.now(), h.snapshotStaleAfter(), querycontract.FreshnessCauseMissingCollectorCompletion)
+	querycontract.ApplyIndexedAtFreshness(truth, fc.IndexedAt)
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
 }
 
@@ -195,7 +181,7 @@ func (h *ContentHandler) readFileLines(w http.ResponseWriter, r *http.Request) {
 
 	resp := boundFileLinesRead(*fc, effectiveStart, clamped)
 	truth := querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact file line lookup")
-	querycontract.ApplyObservedAtFreshness(truth, fc.IndexedAt, h.now(), h.snapshotStaleAfter(), querycontract.FreshnessCauseMissingCollectorCompletion)
+	querycontract.ApplyIndexedAtFreshness(truth, fc.IndexedAt)
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
 }
 

@@ -31,15 +31,19 @@ func (r fixedRawStatusReader) ReadStatusSnapshotFiltered(ctx context.Context, as
 	return r.ReadStatusSnapshot(ctx, asOf)
 }
 
-// TestIndexStatusHealthAfterFilteringSupersededAndStalePending13681 verifies
-// getIndexStatus end-to-end health states for #13681:
+// TestIndexStatusHealthClassificationForFilteredSnapshots is a health-classifier
+// unit test over pre-constructed status.RawSnapshot values verifying how
+// GET /api/v0/status/index classifies snapshots (#13681):
 //   - healthy when active queue has zero dead letters and coordinator has zero
-//     active pending items (e.g. after superseded projector dead letters and
-//     deactivated/abandoned pending workflow rows are excluded),
-//   - degraded when an active-generation projector dead letter IS present,
-//   - stalled when a live non-expired pending workflow item exceeds StallAfter
-//     with zero active claims.
-func TestIndexStatusHealthAfterFilteringSupersededAndStalePending13681(t *testing.T) {
+//     active pending items,
+//   - degraded when an active-generation projector dead letter is present,
+//   - stalled when a live pending workflow item exceeds StallAfter with zero
+//     active claims.
+//
+// End-to-end SQL predicate filtering of deactivated/abandoned pending workflow
+// items is tested against readCoordinatorSnapshot in
+// internal/pgstore/status/status_freshness_13681_test.go.
+func TestIndexStatusHealthClassificationForFilteredSnapshots(t *testing.T) {
 	t.Parallel()
 
 	asOf := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)

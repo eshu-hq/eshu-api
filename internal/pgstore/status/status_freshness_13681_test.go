@@ -7,11 +7,13 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	statuspkg "github.com/eshu-hq/eshu-sdk/runtimecontract/status"
 )
 
 // TestActiveWorkSupersededGenerationExcludesProjectorAndReducer pins #13681:
@@ -184,10 +186,180 @@ func TestCoordinatorPendingQueriesExcludeDeactivatedAndAbandonedItems(t *testing
 	}
 }
 
-// TestSummarySourceSHA256MatchesCore pins both stored-summary source SHA-256
-// digests against eshu core so eshu-api reads snapshots written by
-// eshu-resolution-engine-maintenance without silently falling back (#13681).
-func TestSummarySourceSHA256MatchesCore(t *testing.T) {
+// TestReadCoordinatorSnapshotFiltersDeactivatedAndAbandonedPending drives
+// readCoordinatorSnapshot through an in-memory SQL-predicate-evaluating fake
+// queryer and feeds the resulting CoordinatorSnapshot into status.BuildReport
+// (#13681). Reverting any of the pending SQL guards in workflow_status.go
+// (7-day TTL, NOT inst.enabled, NOT inst.claims_enabled, or
+// inst.deactivated_at IS NOT NULL) allows the corresponding excluded pending
+// row into WorkItemStatusCounts and OldestPendingAge and flips health from
+// healthy to stalled, causing this test to fail.
+func TestReadCoordinatorSnapshotFiltersDeactivatedAndAbandonedPending(t *testing.T) {
+	t.Parallel()
+
+	asOf := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+
+	type fakeInstance struct {
+		enabled       bool
+		claimsEnabled bool
+		deactivated   bool
+	}
+	type fakeWorkItem struct {
+		status     string
+		instanceID string
+		visibleAt  time.Time
+	}
+
+	instances := map[string]fakeInstance{
+		"inst-active":      {enabled: true, claimsEnabled: true, deactivated: false},
+		"inst-disabled":    {enabled: false, claimsEnabled: true, deactivated: false},
+		"inst-claims-off":  {enabled: true, claimsEnabled: false, deactivated: false},
+		"inst-deactivated": {enabled: true, claimsEnabled: true, deactivated: true},
+	}
+
+	baseItems := []fakeWorkItem{
+		{status: "completed", instanceID: "inst-active", visibleAt: asOf.Add(-time.Hour)},
+		{status: "pending", instanceID: "inst-disabled", visibleAt: asOf.Add(-20 * time.Minute)},
+		{status: "pending", instanceID: "inst-claims-off", visibleAt: asOf.Add(-20 * time.Minute)},
+		{status: "pending", instanceID: "inst-deactivated", visibleAt: asOf.Add(-20 * time.Minute)},
+		{status: "pending", instanceID: "inst-active", visibleAt: asOf.Add(-10 * 24 * time.Hour)},
+	}
+
+	evalPendingVisible := func(sqlText string, args []any, item fakeWorkItem) bool {
+		if item.status != "pending" {
+			return true
+		}
+		if strings.Contains(sqlText, "COALESCE(visible_at, created_at) >= $1::timestamptz - INTERVAL '7 days'") && len(args) >= 1 {
+			if clock, ok := args[0].(time.Time); ok && item.visibleAt.Before(clock.Add(-7*24*time.Hour)) {
+				return false
+			}
+		}
+		if strings.Contains(sqlText, "FROM collector_instances AS inst") {
+			inst := instances[item.instanceID]
+			if strings.Contains(sqlText, "NOT inst.enabled") && !inst.enabled {
+				return false
+			}
+			if strings.Contains(sqlText, "OR NOT inst.claims_enabled") && !inst.claimsEnabled {
+				return false
+			}
+			if strings.Contains(sqlText, "OR inst.deactivated_at IS NOT NULL") && inst.deactivated {
+				return false
+			}
+		}
+		return true
+	}
+
+	runSnapshot := func(items []fakeWorkItem) (*statuspkg.CoordinatorSnapshot, statuspkg.Report) {
+		queryer := &predicateEvaluatingCoordinatorQueryer{
+			eval: func(sqlText string, args []any) [][]any {
+				switch {
+				case strings.Contains(sqlText, "WITH workflow_collector_backpressure AS"):
+					return nil
+				case strings.Contains(sqlText, "FROM workflow_work_items") && strings.Contains(sqlText, "GROUP BY") &&
+					!strings.Contains(sqlText, "last_failure_class"):
+					counts := map[string]int64{}
+					for _, item := range items {
+						if evalPendingVisible(sqlText, args, item) {
+							counts[item.status]++
+						}
+					}
+					names := make([]string, 0, len(counts))
+					for name := range counts {
+						names = append(names, name)
+					}
+					sort.Strings(names)
+					out := make([][]any, 0, len(names))
+					for _, name := range names {
+						out = append(out, []any{name, counts[name]})
+					}
+					return out
+				case strings.Contains(sqlText, "AS oldest_pending_age_seconds") && strings.Contains(sqlText, "FROM workflow_claims"):
+					var oldest time.Time
+					for _, item := range items {
+						if item.status != "pending" || !evalPendingVisible(sqlText, args, item) {
+							continue
+						}
+						if oldest.IsZero() || item.visibleAt.Before(oldest) {
+							oldest = item.visibleAt
+						}
+					}
+					var ageSec float64
+					if !oldest.IsZero() && len(args) >= 1 {
+						if clock, ok := args[0].(time.Time); ok && clock.After(oldest) {
+							ageSec = clock.Sub(oldest).Seconds()
+						}
+					}
+					return [][]any{{0, 0, ageSec}}
+				case strings.Contains(sqlText, "AS recent_failed_runs"):
+					return [][]any{{int64(0), int64(0), int64(0)}}
+				default:
+					return nil
+				}
+			},
+		}
+		snap, err := readCoordinatorSnapshot(context.Background(), queryer, asOf, SourceBackpressureConfig{})
+		if err != nil {
+			t.Fatalf("readCoordinatorSnapshot() error = %v", err)
+		}
+		if snap == nil {
+			t.Fatal("readCoordinatorSnapshot() = nil, want non-nil snapshot")
+		}
+		report := statuspkg.BuildReport(statuspkg.RawSnapshot{
+			AsOf:        asOf,
+			Coordinator: snap,
+		}, statuspkg.DefaultOptions())
+		return snap, report
+	}
+
+	// 1. All pending rows are disabled, claims-disabled, deactivated, or >7d old:
+	// every pending row must be filtered out and health must stay healthy.
+	filteredSnap, filteredReport := runSnapshot(baseItems)
+	if len(filteredSnap.WorkItemStatusCounts) != 1 ||
+		filteredSnap.WorkItemStatusCounts[0].Name != "completed" ||
+		filteredSnap.WorkItemStatusCounts[0].Count != 1 {
+		t.Fatalf("filtered WorkItemStatusCounts = %+v, want [{completed 1}]", filteredSnap.WorkItemStatusCounts)
+	}
+	if filteredSnap.OldestPendingAge != 0 {
+		t.Fatalf("filtered OldestPendingAge = %s, want 0", filteredSnap.OldestPendingAge)
+	}
+	if filteredReport.Health.State != "healthy" {
+		t.Fatalf("filtered Health = %+v, want healthy", filteredReport.Health)
+	}
+
+	// 2. Positive contrast: a live active-instance pending row past StallAfter
+	// MUST remain counted, set OldestPendingAge, and classify health as stalled.
+	withLivePending := append(slices.Clone(baseItems), fakeWorkItem{
+		status:     "pending",
+		instanceID: "inst-active",
+		visibleAt:  asOf.Add(-20 * time.Minute),
+	})
+	stalledSnap, stalledReport := runSnapshot(withLivePending)
+	if len(stalledSnap.WorkItemStatusCounts) != 2 ||
+		stalledSnap.WorkItemStatusCounts[1].Name != "pending" ||
+		stalledSnap.WorkItemStatusCounts[1].Count != 1 {
+		t.Fatalf("live pending WorkItemStatusCounts = %+v, want completed=1 and pending=1", stalledSnap.WorkItemStatusCounts)
+	}
+	if stalledSnap.OldestPendingAge != 20*time.Minute {
+		t.Fatalf("live pending OldestPendingAge = %s, want 20m", stalledSnap.OldestPendingAge)
+	}
+	if stalledReport.Health.State != "stalled" {
+		t.Fatalf("live pending Health = %+v, want stalled", stalledReport.Health)
+	}
+}
+
+type predicateEvaluatingCoordinatorQueryer struct {
+	eval func(sqlText string, args []any) [][]any
+}
+
+func (q *predicateEvaluatingCoordinatorQueryer) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	return &fakeCoordinatorRows{rows: q.eval(query, args)}, nil
+}
+
+// TestSummarySourceSHA256DriftGuard is a local drift guard pinning the exact
+// stored-summary statement digests (8e0ce234... and 882225cd...) synchronized
+// with core eshu PR #13717, so any accidental SQL edit here forces an explicit
+// cross-repo review rather than silent snapshot fallback (#13681).
+func TestSummarySourceSHA256DriftGuard(t *testing.T) {
 	t.Parallel()
 
 	const wantActiveWorkSHA256 = "8e0ce234af2968852262c697f62bdea91b9a82c213ab9adbf9de535f73239ce7"

@@ -164,6 +164,26 @@ func WithFreshnessCause(truth *TruthEnvelope, cause FreshnessCause) {
 // repository last indexed months ago) must not be presented as fresh.
 const DefaultSnapshotStaleAfter = 24 * time.Hour
 
+// ApplyIndexedAtFreshness stamps truth.Freshness.ObservedAt (RFC3339 UTC) from
+// a content-index timestamp (content_files.indexed_at or
+// content_entities.indexed_at) without fabricating staleness or
+// missing_collector_completion solely from commit/index age (#13681).
+//
+// Content-index timestamps reflect when a repository's last committed
+// generation was indexed rather than when the Git collector last polled an
+// unchanged HEAD, so age past DefaultSnapshotStaleAfter (24h) is normal on a
+// quiet, current Git repository. Proven staleness (not_selected, behind,
+// unobserved, building, retiring, retired) is surfaced via
+// ApplyRepositoryFreshnessVerdict wherever a freshness reader is available;
+// index-only readers that hold only indexed_at stamp observed_at and keep the
+// envelope's existing state without inventing a cause they cannot prove.
+func ApplyIndexedAtFreshness(truth *TruthEnvelope, indexedAt time.Time) {
+	if truth == nil || indexedAt.IsZero() {
+		return
+	}
+	truth.Freshness.ObservedAt = indexedAt.UTC().Format(time.RFC3339)
+}
+
 // ApplyObservedAtFreshness enforces the shared snapshot freshness policy (#941):
 // it stamps truth.Freshness.ObservedAt (RFC3339 UTC) whenever observedAt is
 // non-zero. If truth.Freshness.State is FreshnessFresh, staleAfter > 0, and

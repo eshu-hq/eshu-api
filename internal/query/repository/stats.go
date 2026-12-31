@@ -102,23 +102,33 @@ func (h *Handler) snapshotStaleAfter() time.Duration {
 }
 
 // applyCoverageFreshness stamps truth.freshness.observed_at from the content
-// coverage timestamps already loaded for the response (#941, #13681).
+// coverage timestamps already loaded for /stats (get_repo_summary), /story,
+// and /context via querycontract.ApplyIndexedAtFreshness (#941, #13681).
 //
 // Content coverage timestamps (content_files.indexed_at,
 // content_entities.indexed_at) reflect when the repository's last committed
 // generation was indexed rather than when the Git collector last polled an
-// unchanged HEAD, so age past DefaultSnapshotStaleAfter does not indicate
-// missing_collector_completion for quiet completed Git repositories. Proven
-// freshness lag (not_selected, behind, unobserved, building, retired) is
-// enforced by GET /api/v0/repositories/{id}/freshness via
-// ApplyRepositoryFreshnessVerdict. No extra reads are issued.
-func (h *Handler) applyCoverageFreshness(envelope *querycontract.TruthEnvelope, coverage *querycontract.RepositoryContentCoverage) {
-	if envelope == nil || coverage == nil {
+// unchanged HEAD, so age past DefaultSnapshotStaleAfter (24h) does not prove
+// missing_collector_completion for quiet completed Git repositories. All
+// index-only repository, content, and symbol readers (/stats, /story, /context,
+// /content, /content/files/read, /content/files/lines, /code/symbols/search)
+// share ApplyIndexedAtFreshness and issue zero extra store reads, keeping every
+// route inside its declared capability store-audit budget, sealed admission
+// contract, and L4/L6 statement-dispatch count. Proven non-current verdicts
+// (not_selected, behind, unobserved, building, retiring, retired) are enforced
+// by GET /api/v0/repositories/{id}/freshness via
+// ApplyRepositoryFreshnessVerdict.
+func (h *Handler) applyCoverageFreshness(
+	envelope *querycontract.TruthEnvelope,
+	coverage *querycontract.RepositoryContentCoverage,
+) {
+	if coverage == nil {
 		return
 	}
-	if latest := latestCoverageTimestamp(coverage.FileIndexedAt, coverage.EntityIndexedAt); !latest.IsZero() {
-		envelope.Freshness.ObservedAt = latest.UTC().Format(time.RFC3339)
-	}
+	querycontract.ApplyIndexedAtFreshness(
+		envelope,
+		latestCoverageTimestamp(coverage.FileIndexedAt, coverage.EntityIndexedAt),
+	)
 }
 
 func (h *Handler) resolveRepositoryStatsPathSelector(

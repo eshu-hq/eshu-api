@@ -22,7 +22,7 @@ import (
 // the statement budget.
 func stalledRunner(t *testing.T, readTimeout time.Duration) (*QueryRunner, *fakeFactory) {
 	t.Helper()
-	fake := &fakeFactory{block: make(chan struct{})}
+	fake := &fakeFactory{block: make(chan struct{}), entered: make(chan struct{}, 1)}
 	q := newTestQueryRunner(t, fake)
 	if readTimeout > 0 {
 		q = q.WithReadTimeout(readTimeout)
@@ -58,42 +58,53 @@ func TestQueryRunner_CoreCallerDeadlineTable(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		readTimeout time.Duration
-		ctx         func() (context.Context, context.CancelFunc)
+		ctx         func(entered <-chan struct{}) (context.Context, context.CancelFunc)
 		check       func(*testing.T, error)
 	}{
 		{
 			name: "default runner keeps a plain caller deadline raw",
-			ctx: func() (context.Context, context.CancelFunc) {
-				return context.WithTimeout(context.Background(), 20*time.Millisecond)
+			ctx: func(<-chan struct{}) (context.Context, context.CancelFunc) {
+				return context.WithTimeout(context.Background(), 50*time.Millisecond)
 			},
 			check: wantRawDeadline,
 		},
 		{
 			name:        "default runner bridges its own statement budget",
 			readTimeout: 20 * time.Millisecond,
-			ctx:         func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) },
-			check:       wantDeadlineFace,
+			ctx: func(<-chan struct{}) (context.Context, context.CancelFunc) {
+				return context.WithCancel(context.Background())
+			},
+			check: wantDeadlineFace,
 		},
 		{
 			name:        "default runner bridges its budget inside a live caller deadline",
 			readTimeout: 20 * time.Millisecond,
-			ctx: func() (context.Context, context.CancelFunc) {
+			ctx: func(<-chan struct{}) (context.Context, context.CancelFunc) {
 				return context.WithTimeout(context.Background(), 5*time.Second)
 			},
 			check: wantDeadlineFace,
 		},
 		{
 			name: "default runner bridges core's bounded graph read budget",
-			ctx: func() (context.Context, context.CancelFunc) {
-				return context.WithTimeoutCause(context.Background(), 20*time.Millisecond, errors.New(coreTextBoundedBudget))
+			ctx: func(<-chan struct{}) (context.Context, context.CancelFunc) {
+				return context.WithTimeoutCause(context.Background(), 50*time.Millisecond, errors.New(coreTextBoundedBudget))
 			},
 			check: wantDeadlineFace,
 		},
 		{
 			name: "default runner keeps a caller cancel a cancel",
-			ctx: func() (context.Context, context.CancelFunc) {
+			ctx: func(entered <-chan struct{}) (context.Context, context.CancelFunc) {
 				ctx, cancel := context.WithCancel(context.Background())
-				time.AfterFunc(20*time.Millisecond, cancel)
+				// Wait for the statement to enter the fake session before
+				// canceling so heavy -race scheduling cannot fire cancel
+				// prior to session acquisition.
+				go func() {
+					select {
+					case <-entered:
+						cancel()
+					case <-ctx.Done():
+					}
+				}()
 				return ctx, cancel
 			},
 			check: func(t *testing.T, err error) {
@@ -107,12 +118,12 @@ func TestQueryRunner_CoreCallerDeadlineTable(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			q, fake := stalledRunner(t, tc.readTimeout)
-			ctx, cancel := tc.ctx()
+			ctx, cancel := tc.ctx(fake.entered)
 			defer cancel()
 			start := time.Now()
 			_, err := q.Run(ctx, stmt, nil)
 			if elapsed := time.Since(start); elapsed > 3*time.Second {
-				t.Fatalf("Run took %v, want the 20ms bound", elapsed)
+				t.Fatalf("Run took %v, want the bounded timeout", elapsed)
 			}
 			tc.check(t, err)
 			if got := fake.sessionsOpened(); got != 1 {

@@ -23,6 +23,32 @@ func TestFreshnessCauseNextCheckCoversEveryEnumValue(t *testing.T) {
 	}
 }
 
+func TestApplyIndexedAtFreshnessPolicy(t *testing.T) {
+	t.Parallel()
+	indexedAt := time.Date(2026, 5, 29, 12, 0, 0, 0, time.UTC)
+
+	env := &TruthEnvelope{Freshness: TruthFreshness{State: FreshnessFresh}}
+	ApplyIndexedAtFreshness(env, indexedAt)
+	if env.Freshness.State != FreshnessFresh || env.Freshness.ObservedAt != "2026-05-29T12:00:00Z" || env.Freshness.Cause != "" || env.Freshness.NextCheck != nil {
+		t.Fatalf("indexedAt freshness = %+v, want fresh at observed_at without cause or next_check", env.Freshness)
+	}
+
+	zeroEnv := &TruthEnvelope{Freshness: TruthFreshness{State: FreshnessFresh}}
+	ApplyIndexedAtFreshness(zeroEnv, time.Time{})
+	if zeroEnv.Freshness.State != FreshnessFresh || zeroEnv.Freshness.ObservedAt != "" || zeroEnv.Freshness.Cause != "" {
+		t.Fatalf("zero indexedAt = %+v, want untouched fresh", zeroEnv.Freshness)
+	}
+
+	alreadyBuilding := &TruthEnvelope{Freshness: TruthFreshness{State: FreshnessBuilding}}
+	ApplyIndexedAtFreshness(alreadyBuilding, indexedAt)
+	if alreadyBuilding.Freshness.State != FreshnessBuilding || alreadyBuilding.Freshness.ObservedAt != "2026-05-29T12:00:00Z" || alreadyBuilding.Freshness.Cause != "" {
+		t.Fatalf("already non-fresh envelope = %+v, want state preserved with observed_at stamped", alreadyBuilding.Freshness)
+	}
+
+	// Nil envelope must be a no-op.
+	ApplyIndexedAtFreshness(nil, indexedAt)
+}
+
 func TestApplyObservedAtFreshnessPolicy(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)

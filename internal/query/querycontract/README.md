@@ -335,6 +335,16 @@ or timed-out reader fenced. A bare `""` literal fails the sweep.
 Family code must preserve absent, present-empty, and present-nonempty states
 when converting it into matcher input.
 
+Freshness helpers split by evidence strength: `ApplyRepositoryFreshnessVerdict`
+maps proven per-repository verdicts (`current`, `building`, `behind`,
+`unobserved`, `not_selected`, `retiring`, `retired`, `unknown`) without
+penalizing quiet `current` Git repositories for older commit/mint timestamps;
+`ApplyIndexedAtFreshness` stamps `truth.freshness.observed_at` on content-index
+and symbol readers without inventing `missing_collector_completion` from
+`indexed_at` age alone; `ApplyObservedAtFreshness` remains for live-poll
+surfaces (such as live Kubernetes resource snapshots) where `observed_at` age
+reflects missed collector polls.
+
 ## Verification
 
 From `go/`, run `go test./internal/query/... -count=1`, `go build./...`, and
