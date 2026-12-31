@@ -43,28 +43,30 @@ FROM workflow_runs
 GROUP BY status
 ORDER BY status
 `
-	// workflowPendingActiveInstanceGuardSQL excludes pending workflow_work_items
-	// owned by disabled or deactivated collector_instances rows (#13681). Rows
-	// whose instance is enabled and not deactivated (or has no matching
-	// collector_instances row) pass the guard; abandoned unclaimed rows are
-	// bounded separately by defaultCoordinatorPendingTTL.
-	workflowPendingActiveInstanceGuardSQL = `NOT EXISTS (
-      SELECT 1
-      FROM collector_instances AS inst
-      WHERE inst.instance_id = work.collector_instance_id
-        AND inst.collector_kind = work.collector_kind
-        AND (NOT inst.enabled OR inst.deactivated_at IS NOT NULL)
-    )`
+	// workflowPendingItemActivePredicateSQL excludes pending workflow_work_items
+	// that are older than 7 days or owned by disabled, claims-disabled, or
+	// deactivated collector_instances rows (#13681).
+	workflowPendingItemActivePredicateSQL = `COALESCE(visible_at, created_at) >= $1::timestamptz - INTERVAL '7 days'
+        AND NOT EXISTS (
+          SELECT 1
+          FROM collector_instances AS inst
+          WHERE inst.instance_id = workflow_work_items.collector_instance_id
+            AND inst.collector_kind = workflow_work_items.collector_kind
+            AND (
+              NOT inst.enabled
+              OR NOT inst.claims_enabled
+              OR inst.deactivated_at IS NOT NULL
+            )
+        )`
 	workflowCoordinatorWorkItemStatusCountsQuery = `
-SELECT work.status, COUNT(*) AS count
-FROM workflow_work_items AS work
-WHERE work.status <> 'pending'
+SELECT status, COUNT(*) AS count
+FROM workflow_work_items
+WHERE status <> 'pending'
    OR (
-     COALESCE(work.visible_at, work.created_at) >= $1
-     AND ` + workflowPendingActiveInstanceGuardSQL + `
-   )
-GROUP BY work.status
-ORDER BY work.status
+        ` + workflowPendingItemActivePredicateSQL + `
+      )
+GROUP BY status
+ORDER BY status
 `
 	workflowCoordinatorCompletenessCountsQuery = `
 SELECT status, COUNT(*) AS count
@@ -86,11 +88,10 @@ SELECT
         EXTRACT(
           EPOCH FROM (
             $1 - (
-              SELECT MIN(COALESCE(work.visible_at, work.created_at))
-              FROM workflow_work_items AS work
-              WHERE work.status = 'pending'
-                AND COALESCE(work.visible_at, work.created_at) >= $2
-                AND ` + workflowPendingActiveInstanceGuardSQL + `
+              SELECT MIN(COALESCE(visible_at, created_at))
+              FROM workflow_work_items
+              WHERE status = 'pending'
+                AND ` + workflowPendingItemActivePredicateSQL + `
             )
           )
         ),
@@ -126,13 +127,6 @@ SELECT
 // treated as aged history and surfaced only as cumulative detail.
 const defaultCoordinatorRecentFailureWindow = 30 * time.Minute
 
-// defaultCoordinatorPendingTTL bounds how old an unclaimed pending workflow
-// work item may be (by COALESCE(visible_at, created_at)) before it is treated
-// as abandoned rather than active backlog (#13681). Seven days exceeds a full
-// weekend outage and 3x a daily scan interval while preventing orphaned
-// pending rows from permanently locking coordinator status in stalled.
-const defaultCoordinatorPendingTTL = 7 * 24 * time.Hour
-
 // sourceBackpressure carries the per-source slowdown thresholds (#10882)
 // the source_pacing rows evaluate the stuck flag from. Callers without
 // operator configuration pass the zero value, which leaves stuck
@@ -147,8 +141,7 @@ func readCoordinatorSnapshot(ctx context.Context, queryer db.Queryer, asOf time.
 	if err != nil {
 		return nil, err
 	}
-	pendingCutoff := asOf.UTC().Add(-defaultCoordinatorPendingTTL)
-	workItemCounts, err := listNamedCounts(ctx, queryer, workflowCoordinatorWorkItemStatusCountsQuery, "list workflow work-item status counts", pendingCutoff)
+	workItemCounts, err := listNamedCounts(ctx, queryer, workflowCoordinatorWorkItemStatusCountsQuery, "list workflow work-item status counts", asOf.UTC())
 	if err != nil {
 		return nil, err
 	}
@@ -308,9 +301,7 @@ func readWorkflowCoordinatorClaimSnapshot(
 	queryer db.Queryer,
 	asOf time.Time,
 ) (int, int, time.Duration, error) {
-	asOfUTC := asOf.UTC()
-	pendingCutoff := asOfUTC.Add(-defaultCoordinatorPendingTTL)
-	rows, err := queryer.QueryContext(ctx, workflowCoordinatorClaimSnapshotQuery, asOfUTC, pendingCutoff)
+	rows, err := queryer.QueryContext(ctx, workflowCoordinatorClaimSnapshotQuery, asOf.UTC())
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("read workflow coordinator claim snapshot: %w", err)
 	}
@@ -364,7 +355,6 @@ func coordinatorSummaryStatements() []string {
 		sourceClaimableSignalQuery,
 		sourceBackpressureLatchQuery,
 		defaultCoordinatorRecentFailureWindow.String(),
-		defaultCoordinatorPendingTTL.String(),
 		fmt.Sprint(terminalFailureWindowCycles),
 	}
 }

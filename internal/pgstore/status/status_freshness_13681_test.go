@@ -111,16 +111,15 @@ func (q *recordingCoordinatorQueryer) QueryContext(_ context.Context, query stri
 }
 
 // TestCoordinatorPendingQueriesExcludeDeactivatedAndAbandonedItems pins #13681:
-// pending workflow_work_items owned by disabled/deactivated collector_instances
-// (NOT enabled OR deactivated_at IS NOT NULL) or unclaimed past the bounded TTL
-// must be excluded from work-item status counts, oldest_pending_age_seconds,
-// and collector backpressure, while keeping non-pending statuses and live
-// pending rows intact.
+// pending workflow_work_items owned by disabled, claims-disabled, or
+// deactivated collector_instances or unclaimed past the 7-day window must be
+// excluded from work-item status counts, oldest_pending_age_seconds, and
+// collector backpressure, while keeping non-pending statuses and live pending
+// rows intact.
 func TestCoordinatorPendingQueriesExcludeDeactivatedAndAbandonedItems(t *testing.T) {
 	t.Parallel()
 
 	asOf := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
-	wantCutoff := asOf.Add(-defaultCoordinatorPendingTTL)
 
 	queryer := &recordingCoordinatorQueryer{
 		respond: func(query string) [][]any {
@@ -150,51 +149,79 @@ func TestCoordinatorPendingQueriesExcludeDeactivatedAndAbandonedItems(t *testing
 		t.Fatalf("OldestPendingAge = %s, want 0", snap.OldestPendingAge)
 	}
 
-	var sawCounts, sawClaimSnap, sawBackpressure bool
+	var sawCounts, sawClaimSnap, sawBackpressure, sawFailureClasses bool
 	for _, rec := range queryer.queries {
 		switch {
 		case strings.Contains(rec.sql, "FROM workflow_work_items") && strings.Contains(rec.sql, "GROUP BY") && !strings.Contains(rec.sql, "workflow_collector_backpressure") && !strings.Contains(rec.sql, "last_failure_class"):
 			sawCounts = true
 			assertPendingFilterSQL(t, "work_item_status_counts", rec.sql)
-			if len(rec.args) != 1 || !rec.args[0].(time.Time).Equal(wantCutoff) {
-				t.Fatalf("work_item_status_counts args = %v, want [%v]", rec.args, wantCutoff)
+			if len(rec.args) != 1 || !rec.args[0].(time.Time).Equal(asOf) {
+				t.Fatalf("work_item_status_counts args = %v, want [%v]", rec.args, asOf)
 			}
 		case strings.Contains(rec.sql, "WITH workflow_collector_backpressure AS"):
 			sawBackpressure = true
 			assertPendingFilterSQL(t, "collector_backpressure", rec.sql)
-			if len(rec.args) != 2 || !rec.args[0].(time.Time).Equal(asOf) || !rec.args[1].(time.Time).Equal(wantCutoff) {
-				t.Fatalf("collector_backpressure args = %v, want [%v %v]", rec.args, asOf, wantCutoff)
+			if len(rec.args) != 1 || !rec.args[0].(time.Time).Equal(asOf) {
+				t.Fatalf("collector_backpressure args = %v, want [%v]", rec.args, asOf)
+			}
+		case strings.Contains(rec.sql, "last_failure_class"):
+			sawFailureClasses = true
+			assertPendingInstanceGuardSQL(t, "collector_backpressure_failure_classes", rec.sql)
+			if len(rec.args) != 1 || !rec.args[0].(time.Time).Equal(asOf) {
+				t.Fatalf("collector_backpressure_failure_classes args = %v, want [%v]", rec.args, asOf)
 			}
 		case strings.Contains(rec.sql, "AS oldest_pending_age_seconds") && strings.Contains(rec.sql, "FROM workflow_claims"):
 			sawClaimSnap = true
 			assertPendingFilterSQL(t, "claim_snapshot", rec.sql)
-			if len(rec.args) != 2 || !rec.args[0].(time.Time).Equal(asOf) || !rec.args[1].(time.Time).Equal(wantCutoff) {
-				t.Fatalf("claim_snapshot args = %v, want [%v %v]", rec.args, asOf, wantCutoff)
+			if len(rec.args) != 1 || !rec.args[0].(time.Time).Equal(asOf) {
+				t.Fatalf("claim_snapshot args = %v, want [%v]", rec.args, asOf)
 			}
 		}
 	}
-	if !sawCounts || !sawClaimSnap || !sawBackpressure {
-		t.Fatalf("expected all three coordinator pending queries to run: counts=%v claimSnap=%v backpressure=%v",
-			sawCounts, sawClaimSnap, sawBackpressure)
+	if !sawCounts || !sawClaimSnap || !sawBackpressure || !sawFailureClasses {
+		t.Fatalf("expected all four coordinator pending queries to run: counts=%v claimSnap=%v backpressure=%v failureClasses=%v",
+			sawCounts, sawClaimSnap, sawBackpressure, sawFailureClasses)
 	}
+}
 
-	// Changing the TTL must rotate CoordinatorSummarySourceSHA256.
-	if !slices.Contains(coordinatorSummaryStatements(), defaultCoordinatorPendingTTL.String()) {
-		t.Fatalf("coordinatorSummaryStatements() must include defaultCoordinatorPendingTTL (%s)", defaultCoordinatorPendingTTL)
+// TestSummarySourceSHA256MatchesCore pins both stored-summary source SHA-256
+// digests against eshu core so eshu-api reads snapshots written by
+// eshu-resolution-engine-maintenance without silently falling back (#13681).
+func TestSummarySourceSHA256MatchesCore(t *testing.T) {
+	t.Parallel()
+
+	const wantActiveWorkSHA256 = "8e0ce234af2968852262c697f62bdea91b9a82c213ab9adbf9de535f73239ce7"
+	const wantCoordinatorSHA256 = "882225cd12f85a64bca41efe24d8d48738bc0e3ae1ad0491f1c56128aa757a2d"
+
+	if got := ActiveWorkSummarySourceSHA256(); got != wantActiveWorkSHA256 {
+		t.Errorf("ActiveWorkSummarySourceSHA256() = %q, want %q", got, wantActiveWorkSHA256)
+	}
+	if got := CoordinatorSummarySourceSHA256(); got != wantCoordinatorSHA256 {
+		t.Errorf("CoordinatorSummarySourceSHA256() = %q, want %q", got, wantCoordinatorSHA256)
 	}
 }
 
 func assertPendingFilterSQL(t *testing.T, label, sqlText string) {
 	t.Helper()
+	assertPendingInstanceGuardSQL(t, label, sqlText)
+	const wantTTL = "COALESCE(visible_at, created_at) >= $1::timestamptz - INTERVAL '7 days'"
+	if !strings.Contains(sqlText, wantTTL) {
+		t.Fatalf("%s SQL missing 7-day pending TTL predicate %q:\n%s", label, wantTTL, sqlText)
+	}
+}
+
+func assertPendingInstanceGuardSQL(t *testing.T, label, sqlText string) {
+	t.Helper()
 	for _, want := range []string{
 		"FROM collector_instances AS inst",
-		"inst.instance_id = work.collector_instance_id",
-		"inst.collector_kind = work.collector_kind",
-		"NOT inst.enabled OR inst.deactivated_at IS NOT NULL",
-		"COALESCE(work.visible_at, work.created_at) >=",
+		"inst.instance_id = workflow_work_items.collector_instance_id",
+		"inst.collector_kind = workflow_work_items.collector_kind",
+		"NOT inst.enabled",
+		"OR NOT inst.claims_enabled",
+		"OR inst.deactivated_at IS NOT NULL",
 	} {
 		if !strings.Contains(sqlText, want) {
-			t.Fatalf("%s SQL missing active-pending predicate %q:\n%s", label, want, sqlText)
+			t.Fatalf("%s SQL missing active-pending instance guard %q:\n%s", label, want, sqlText)
 		}
 	}
 }
