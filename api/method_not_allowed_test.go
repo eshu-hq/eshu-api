@@ -188,3 +188,49 @@ func TestRouter_DisallowedMethodReturns405WithAllow(t *testing.T) {
 		}
 	})
 }
+
+// TestRouter_DisallowedMethodTelemetry pins the /api/ fallback telemetry
+// contract documented in docs/reference/telemetry.md: a 405 Method Not
+// Allowed response on a registered path records via="relay" with
+// outcome="local_ok" (and status class 4xx), whereas an unmounted /api/
+// path records via="relay" with outcome="local_503".
+func TestRouter_DisallowedMethodTelemetry(t *testing.T) {
+	t.Parallel()
+
+	tel := NewTelemetry(discardLogger())
+	srv := NewServer(skeletonTestKey)
+	srv.telemetry = tel
+	handler := srv.Handler(DefaultV0Sunset)
+
+	rec405 := httptest.NewRecorder()
+	handler.ServeHTTP(rec405, authedRequest(http.MethodGet, "/api/v0/code/complexity"))
+	if rec405.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET /api/v0/code/complexity status = %d, want 405", rec405.Code)
+	}
+	if got := rec405.Header().Get("Allow"); got != http.MethodPost {
+		t.Fatalf("Allow = %q, want POST", got)
+	}
+
+	rec503 := httptest.NewRecorder()
+	handler.ServeHTTP(rec503, authedRequest(http.MethodGet, "/api/v0/completely-unregistered-path"))
+	if rec503.Code != http.StatusServiceUnavailable {
+		t.Fatalf("GET /api/v0/completely-unregistered-path status = %d, want 503", rec503.Code)
+	}
+
+	snap := tel.snapshot()
+	if got := snap.dispatches["code_scan"][viaFallback][outcomeLocalOK]; got != 1 {
+		t.Errorf("dispatches[code_scan][relay][local_ok] = %d, want 1", got)
+	}
+	if got := snap.dispatches["code_scan"][viaFallback][outcomeLocal503]; got != 0 {
+		t.Errorf("dispatches[code_scan][relay][local_503] = %d, want 0", got)
+	}
+	if got := snap.requests["code_scan"]["4xx"]; got != 1 {
+		t.Errorf("requests[code_scan][4xx] = %d, want 1", got)
+	}
+	if got := snap.dispatches["other"][viaFallback][outcomeLocal503]; got != 1 {
+		t.Errorf("dispatches[other][relay][local_503] = %d, want 1", got)
+	}
+	if got := snap.dispatches["other"][viaFallback][outcomeLocalOK]; got != 0 {
+		t.Errorf("dispatches[other][relay][local_ok] = %d, want 0", got)
+	}
+}

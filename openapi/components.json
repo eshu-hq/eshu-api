@@ -1111,6 +1111,20 @@
           }
         }
       },
+      "MethodNotAllowed": {
+        "description": "HTTP method is not allowed for this registered route. Answers with error_code \"method_not_allowed\" (or error.code \"method_not_allowed\" when the response envelope is negotiated) and a sorted Allow header listing the permitted HTTP methods.",
+        "headers": {
+          "Allow": {
+            "description": "Comma-separated sorted list of HTTP methods permitted for the target path (for example \"GET, HEAD\" or \"POST\").",
+            "schema": {"type": "string"}
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorResponse"}
+          }
+        }
+      },
       "Forbidden": {
         "description": "Permission denied",
         "content": {
