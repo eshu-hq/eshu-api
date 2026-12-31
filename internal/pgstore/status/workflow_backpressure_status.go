@@ -19,24 +19,24 @@ import (
 const workflowCollectorBackpressureQuery = `
 WITH workflow_collector_backpressure AS (
   SELECT
-      collector_kind,
-      collector_instance_id,
-      source_system,
-      COUNT(*) FILTER (WHERE status = 'pending') AS pending_count,
-      COUNT(*) FILTER (WHERE status = 'claimed') AS claimed_count,
+      work.collector_kind,
+      work.collector_instance_id,
+      work.source_system,
+      COUNT(*) FILTER (WHERE work.status = 'pending') AS pending_count,
+      COUNT(*) FILTER (WHERE work.status = 'claimed') AS claimed_count,
       COUNT(*) FILTER (
-        WHERE status = 'failed_retryable'
-           OR (status = 'pending' AND visible_at > $1)
+        WHERE work.status = 'failed_retryable'
+           OR (work.status = 'pending' AND work.visible_at > $1)
       ) AS retrying_count,
-      COUNT(*) FILTER (WHERE status = 'failed_terminal') AS terminal_failed_count,
-      COUNT(*) FILTER (WHERE status = 'expired') AS expired_count,
+      COUNT(*) FILTER (WHERE work.status = 'failed_terminal') AS terminal_failed_count,
+      COUNT(*) FILTER (WHERE work.status = 'expired') AS expired_count,
       GREATEST(
         COALESCE(
           EXTRACT(
             EPOCH FROM (
               $1 - (
-                MIN(COALESCE(visible_at, created_at))
-                  FILTER (WHERE status = 'pending')
+                MIN(COALESCE(work.visible_at, work.created_at))
+                  FILTER (WHERE work.status = 'pending')
               )
             )
           ),
@@ -49,10 +49,10 @@ WITH workflow_collector_backpressure AS (
           EXTRACT(
             EPOCH FROM (
               $1 - (
-                MIN(updated_at)
+                MIN(work.updated_at)
                   FILTER (
-                    WHERE status = 'failed_retryable'
-                       OR (status = 'pending' AND visible_at > $1)
+                    WHERE work.status = 'failed_retryable'
+                       OR (work.status = 'pending' AND work.visible_at > $1)
                   )
               )
             )
@@ -66,10 +66,10 @@ WITH workflow_collector_backpressure AS (
           EXTRACT(
             EPOCH FROM (
               (
-                MIN(visible_at)
+                MIN(work.visible_at)
                   FILTER (
-                    WHERE (status = 'failed_retryable' AND visible_at > $1)
-                       OR (status = 'pending' AND visible_at > $1)
+                    WHERE (work.status = 'failed_retryable' AND work.visible_at > $1)
+                       OR (work.status = 'pending' AND work.visible_at > $1)
                   )
               ) - $1
             )
@@ -78,9 +78,14 @@ WITH workflow_collector_backpressure AS (
         ),
         0
       ) AS next_retry_delay_seconds
-  FROM workflow_work_items
-  WHERE status IN ('pending', 'claimed', 'failed_retryable', 'failed_terminal', 'expired')
-  GROUP BY collector_kind, collector_instance_id, source_system
+  FROM workflow_work_items AS work
+  WHERE work.status IN ('claimed', 'failed_retryable', 'failed_terminal', 'expired')
+     OR (
+       work.status = 'pending'
+       AND COALESCE(work.visible_at, work.created_at) >= $2
+       AND ` + workflowPendingActiveInstanceGuardSQL + `
+     )
+  GROUP BY work.collector_kind, work.collector_instance_id, work.source_system
 ),
 collector_generation_dead_letter_backpressure AS (
   SELECT
@@ -142,18 +147,23 @@ ORDER BY collector_kind ASC, collector_instance_id ASC, source_system ASC
 
 const workflowCollectorBackpressureFailureClassQuery = `
 SELECT
-    collector_kind,
-    collector_instance_id,
-    source_system,
-    last_failure_class,
+    work.collector_kind,
+    work.collector_instance_id,
+    work.source_system,
+    work.last_failure_class,
     COUNT(*) AS count
-FROM workflow_work_items
+FROM workflow_work_items AS work
 WHERE (
-    status IN ('failed_retryable', 'failed_terminal', 'expired')
-    OR (status = 'pending' AND visible_at IS NOT NULL AND visible_at > $1)
+    work.status IN ('failed_retryable', 'failed_terminal', 'expired')
+    OR (
+      work.status = 'pending'
+      AND work.visible_at IS NOT NULL
+      AND work.visible_at > $1
+      AND ` + workflowPendingActiveInstanceGuardSQL + `
+    )
   )
-  AND COALESCE(last_failure_class, '') <> ''
-GROUP BY collector_kind, collector_instance_id, source_system, last_failure_class
+  AND COALESCE(work.last_failure_class, '') <> ''
+GROUP BY work.collector_kind, work.collector_instance_id, work.source_system, work.last_failure_class
 UNION ALL
 SELECT
     collector_kind,
@@ -173,7 +183,9 @@ func readWorkflowCollectorBackpressureStatus(
 	queryer db.Queryer,
 	asOf time.Time,
 ) ([]collector.BackpressureSnapshot, error) {
-	rows, err := queryer.QueryContext(ctx, workflowCollectorBackpressureQuery, asOf.UTC())
+	asOfUTC := asOf.UTC()
+	pendingCutoff := asOfUTC.Add(-defaultCoordinatorPendingTTL)
+	rows, err := queryer.QueryContext(ctx, workflowCollectorBackpressureQuery, asOfUTC, pendingCutoff)
 	if err != nil {
 		return nil, fmt.Errorf("read workflow collector backpressure: %w", err)
 	}

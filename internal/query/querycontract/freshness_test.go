@@ -79,7 +79,12 @@ func TestApplyRepositoryFreshnessVerdictPolicy(t *testing.T) {
 		wantObs    string
 	}{
 		{"current recent", "current", recent, FreshnessFresh, "", recent.Format(time.RFC3339)},
-		{"current stale", "current", old, FreshnessStale, FreshnessCauseMissingCollectorCompletion, old.Format(time.RFC3339)},
+		// #13681: a proven "current" verdict means the active generation
+		// drained all stages, selection is not excluded, and zero unobserved
+		// pushes exist. An older observed_at on a quiet Git repo records the
+		// last commit/generation mint, not a missed collector run, so it stays
+		// fresh without inventing missing_collector_completion.
+		{"current quiet aged", "current", old, FreshnessFresh, "", old.Format(time.RFC3339)},
 		{"building", "building", recent, FreshnessBuilding, FreshnessCausePendingRepoGeneration, recent.Format(time.RFC3339)},
 		{"behind", "behind", recent, FreshnessStale, FreshnessCauseMissingCollectorCompletion, recent.Format(time.RFC3339)},
 		{"unobserved", "unobserved", time.Time{}, FreshnessStale, FreshnessCauseMissingCollectorCompletion, ""},

@@ -102,17 +102,22 @@ func (h *Handler) snapshotStaleAfter() time.Duration {
 }
 
 // applyCoverageFreshness stamps truth.freshness.observed_at from the content
-// coverage timestamps already loaded for the response and enforces the shared
-// staleness policy (#941). No extra reads are issued.
+// coverage timestamps already loaded for the response (#941, #13681).
+//
+// Content coverage timestamps (content_files.indexed_at,
+// content_entities.indexed_at) reflect when the repository's last committed
+// generation was indexed rather than when the Git collector last polled an
+// unchanged HEAD, so age past DefaultSnapshotStaleAfter does not indicate
+// missing_collector_completion for quiet completed Git repositories. Proven
+// freshness lag (not_selected, behind, unobserved, building, retired) is
+// enforced by GET /api/v0/repositories/{id}/freshness via
+// ApplyRepositoryFreshnessVerdict. No extra reads are issued.
 func (h *Handler) applyCoverageFreshness(envelope *querycontract.TruthEnvelope, coverage *querycontract.RepositoryContentCoverage) {
 	if envelope == nil || coverage == nil {
 		return
 	}
 	if latest := latestCoverageTimestamp(coverage.FileIndexedAt, coverage.EntityIndexedAt); !latest.IsZero() {
-		querycontract.ApplyObservedAtFreshness(
-			envelope, latest, h.now(), h.snapshotStaleAfter(),
-			querycontract.FreshnessCauseMissingCollectorCompletion,
-		)
+		envelope.Freshness.ObservedAt = latest.UTC().Format(time.RFC3339)
 	}
 }
 

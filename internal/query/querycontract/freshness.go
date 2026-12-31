@@ -198,7 +198,11 @@ func ApplyObservedAtFreshness(
 //   - "building": state=building, cause=pending_repo_generation
 //   - "behind", "unobserved", "not_selected": state=stale, cause=missing_collector_completion
 //   - "retiring", "retired": state=stale, cause=retention_expired
-//   - "current": stays fresh within staleAfter; transitions to stale past staleAfter
+//   - "current": stays fresh with observedAt stamped — a proven "current"
+//     verdict means the active generation drained all stages, selection is not
+//     excluded, and zero unobserved pushes exist, so an older commit/mint
+//     timestamp on a quiet Git repository is not missing_collector_completion
+//     (#13681)
 //   - "unknown" / empty: stamps observedAt if non-zero and transitions aged
 //     snapshots (> staleAfter) to stale without inventing a cause
 func ApplyRepositoryFreshnessVerdict(
@@ -225,7 +229,12 @@ func ApplyRepositoryFreshnessVerdict(
 		truth.Freshness.State = FreshnessStale
 		WithFreshnessCause(truth, FreshnessCauseRetentionExpired)
 	case "current":
-		ApplyObservedAtFreshness(truth, observedAt, now, staleAfter, FreshnessCauseMissingCollectorCompletion)
+		// A "current" verdict already proves the active generation drained all
+		// stages, selection is not excluded, and zero unobserved pushes exist.
+		// For a quiet Git repository whose collector runs cleanly and sees no
+		// new commits, observedAt is the last commit/mint timestamp rather than
+		// the last collector poll, so age past staleAfter must not report
+		// stale/missing_collector_completion (#13681).
 	default:
 		ApplyObservedAtFreshness(truth, observedAt, now, staleAfter, "")
 	}

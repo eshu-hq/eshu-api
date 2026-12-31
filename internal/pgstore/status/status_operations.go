@@ -81,12 +81,12 @@ LIMIT $1
 // consuming retry budget) while letting the console render it dimmed.
 //
 // Stage scope is a deliberate choice, not a mirror of activeFactWorkItemsCTE:
-// that CTE's carve-out only ever excludes stage='reducer' rows (see its own
-// WHERE), but this CASE has no stage predicate -- it labels a stale-generation
-// retrying row of ANY stage (reducer, projector, ...), because the operations
-// board is a cross-stage view and a stale projector-stage retry is just as
-// misleading to an operator as a stale reducer-stage one. Only the
-// claimed/running-stays-"active" behavior mirrors that CTE.
+// that CTE's carve-out excludes superseded reducer and projector rows (see its
+// own WHERE), whereas this CASE has no stage predicate -- it labels a
+// stale-generation retrying row of ANY stage (reducer, projector, ...), because
+// the operations board is a cross-stage view and a stale retry in any stage is
+// misleading to an operator. Only the claimed/running-stays-"active" behavior
+// mirrors that CTE.
 //
 // The two LEFT JOINs resolve by (scope_id, generation_id) equality, the exact
 // key scope_generations_scope_generation_idx (#4446, migration 002) covers,
