@@ -262,9 +262,12 @@ VALUES ('w-live-stuck-9d', 'git', 'inst-active', 'github', 'pending', $1::timest
 //   - never-activated failed generations older than 7 days with no live work
 //     are excluded for one-shot vulnerability_intelligence scopes and for
 //     non-selected repository scopes
-//   - recent (<=7d) failures, >7d failures that still have live work, and >7d
-//     failures on selected or unobserved repositories remain counted so live
-//     degradation is never hidden
+//   - recent (<=7d) failures, >7d failures that still have live work, >7d
+//     failures that were previously activated (activated_at IS NOT NULL), >7d
+//     failures on scopes that have an older active generation (not superseded),
+//     >7d failures on non-VI/non-repository scopes, >7d failures on selected or
+//     unobserved repositories, and failed work items whose generation status is
+//     not 'failed' all remain counted so live degradation is never hidden
 func TestGenerationAndWorkItemFilters13681Live(t *testing.T) {
 	t.Parallel()
 
@@ -411,6 +414,7 @@ INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domai
 VALUES
   ('wi-pkg-old', 'pkg-superseded', 'gen-pkg-old-failed', 'projector', 'source_local', 'dead_letter', $1, $1, 'admission_timeout'),
   ('wi-vi-old', 'vi-old-abandoned', 'gen-vi-old', 'projector', 'source_local', 'dead_letter', $1, $1, 'admission_timeout'),
+  ('wi-vi-old-reducer-failed', 'vi-old-abandoned', 'gen-vi-old', 'reducer', 'source_local', 'failed', $1, $1, 'admission_timeout'),
   ('wi-repo-unlisted', 'repo-unlisted-old', 'gen-repo-unlisted', 'projector', 'source_local', 'dead_letter', $1, $1, 'admission_timeout')`,
 		asOf.Add(-40*24*time.Hour))
 
@@ -429,6 +433,9 @@ VALUES
 	if aw1.Queue.DeadLetter != 0 {
 		t.Fatalf("phase 1 Queue.DeadLetter = %d, want 0", aw1.Queue.DeadLetter)
 	}
+	if aw1.Queue.Failed != 0 {
+		t.Fatalf("phase 1 Queue.Failed = %d, want 0", aw1.Queue.Failed)
+	}
 
 	// Phase 2: positive controls MUST remain visible and count as failed/dead_letter.
 	exec("seed live scopes", `
@@ -437,15 +444,24 @@ VALUES
   ('vi-recent', 'vulnerability_intelligence', 'failed', NULL),
   ('vi-old-live', 'vulnerability_intelligence', 'failed', NULL),
   ('repo-selected-old', 'repository', 'failed', NULL),
-  ('repo-unobserved-old', 'repository', 'failed', NULL)`)
+  ('repo-unobserved-old', 'repository', 'failed', NULL),
+  ('vi-old-activated', 'vulnerability_intelligence', 'failed', NULL),
+  ('vi-old-active-scope', 'vulnerability_intelligence', 'active', 'gen-vi-older-active'),
+  ('vi-old-nonfailed-gen', 'vulnerability_intelligence', 'pending', NULL),
+  ('pkg-old-failed', 'package_registry', 'failed', NULL)`)
 	exec("seed live generations", `
 INSERT INTO scope_generations (generation_id, scope_id, status, ingested_at, activated_at)
 VALUES
   ('gen-vi-recent', 'vi-recent', 'failed', $1, NULL),
   ('gen-vi-old-live', 'vi-old-live', 'failed', $2, NULL),
   ('gen-repo-selected', 'repo-selected-old', 'failed', $2, NULL),
-  ('gen-repo-unobserved', 'repo-unobserved-old', 'failed', $2, NULL)`,
-		asOf.Add(-2*24*time.Hour), asOf.Add(-40*24*time.Hour))
+  ('gen-repo-unobserved', 'repo-unobserved-old', 'failed', $2, NULL),
+  ('gen-vi-old-activated', 'vi-old-activated', 'failed', $2, $2),
+  ('gen-vi-older-active', 'vi-old-active-scope', 'active', $3, $3),
+  ('gen-vi-newer-failed', 'vi-old-active-scope', 'failed', $2, NULL),
+  ('gen-vi-old-pending', 'vi-old-nonfailed-gen', 'pending', $2, NULL),
+  ('gen-pkg-old-only', 'pkg-old-failed', 'failed', $2, NULL)`,
+		asOf.Add(-2*24*time.Hour), asOf.Add(-40*24*time.Hour), asOf.Add(-45*24*time.Hour))
 	exec("seed live selection", `
 INSERT INTO repository_selection_observations (scope_id, selector_id, state)
 VALUES ('repo-selected-old', 'sel-1', 'selected')`)
@@ -456,21 +472,28 @@ VALUES
   ('wi-vi-old-live-dl', 'vi-old-live', 'gen-vi-old-live', 'projector', 'source_local', 'dead_letter', $2, $2, 'admission_timeout'),
   ('wi-vi-old-live-retry', 'vi-old-live', 'gen-vi-old-live', 'reducer', 'source_local', 'retrying', $3, $3, 'transient'),
   ('wi-repo-selected', 'repo-selected-old', 'gen-repo-selected', 'projector', 'source_local', 'dead_letter', $2, $2, 'admission_timeout'),
-  ('wi-repo-unobserved', 'repo-unobserved-old', 'gen-repo-unobserved', 'projector', 'source_local', 'dead_letter', $2, $2, 'admission_timeout')`,
+  ('wi-repo-unobserved', 'repo-unobserved-old', 'gen-repo-unobserved', 'projector', 'source_local', 'dead_letter', $2, $2, 'admission_timeout'),
+  ('wi-vi-old-activated', 'vi-old-activated', 'gen-vi-old-activated', 'projector', 'source_local', 'dead_letter', $2, $2, 'admission_timeout'),
+  ('wi-vi-newer-failed', 'vi-old-active-scope', 'gen-vi-newer-failed', 'reducer', 'source_local', 'failed', $2, $2, 'admission_timeout'),
+  ('wi-vi-old-nonfailed-gen', 'vi-old-nonfailed-gen', 'gen-vi-old-pending', 'reducer', 'source_local', 'failed', $2, $2, 'admission_timeout'),
+  ('wi-pkg-old-only', 'pkg-old-failed', 'gen-pkg-old-only', 'projector', 'source_local', 'dead_letter', $2, $2, 'admission_timeout')`,
 		asOf.Add(-2*24*time.Hour), asOf.Add(-40*24*time.Hour), asOf.Add(-1*time.Minute))
 
 	genCounts2, err := listNamedCounts(ctx, queryer, generationCountsQuery, "list generation counts", asOf.UTC())
 	if err != nil {
 		t.Fatalf("phase 2 listNamedCounts(generationCountsQuery): %v", err)
 	}
-	if got := generationHistoryFromCounts(genCounts2).Failed; got != 4 {
-		t.Fatalf("phase 2 GenerationHistory.Failed = %d, want 4 (counts=%+v)", got, genCounts2)
+	if got := generationHistoryFromCounts(genCounts2).Failed; got != 7 {
+		t.Fatalf("phase 2 GenerationHistory.Failed = %d, want 7 (counts=%+v)", got, genCounts2)
 	}
 	aw2, err := readActiveWorkSummary(ctx, queryer, asOf.UTC())
 	if err != nil {
 		t.Fatalf("phase 2 readActiveWorkSummary: %v", err)
 	}
-	if aw2.Queue.DeadLetter != 4 {
-		t.Fatalf("phase 2 Queue.DeadLetter = %d, want 4", aw2.Queue.DeadLetter)
+	if aw2.Queue.DeadLetter != 6 {
+		t.Fatalf("phase 2 Queue.DeadLetter = %d, want 6", aw2.Queue.DeadLetter)
+	}
+	if aw2.Queue.Failed != 2 {
+		t.Fatalf("phase 2 Queue.Failed = %d, want 2", aw2.Queue.Failed)
 	}
 }
