@@ -86,10 +86,11 @@ func coverageHandler941(indexedAt, now time.Time, available bool) *Handler {
 	}
 }
 
-// TestRepositoryStatsAndStoryFreshnessObservedAt proves #941: stats, story,
-// context, and file content envelopes stamp truth.freshness.observed_at and
-// report fresh within 24h vs stale with closed cause missing_collector_completion
-// when the snapshot is older than DefaultSnapshotStaleAfter (e.g. 2 months).
+// TestRepositoryStatsAndStoryFreshnessObservedAt proves #941 and #13681:
+// stats (get_repo_summary), story, and context envelopes stamp
+// truth.freshness.observed_at from the loaded content coverage timestamps and
+// stay fresh without inventing missing_collector_completion for quiet Git
+// repositories whose last commit/index happened more than 24h ago.
 func TestRepositoryStatsAndStoryFreshnessObservedAt(t *testing.T) {
 	t.Parallel()
 	indexedAt := time.Date(2026, 5, 29, 12, 0, 0, 0, time.UTC)
@@ -109,14 +110,20 @@ func TestRepositoryStatsAndStoryFreshnessObservedAt(t *testing.T) {
 			t.Fatalf("%s recent freshness carries an invented cause: %v", path, fresh)
 		}
 
-		staleMux := http.NewServeMux()
-		coverageHandler941(indexedAt, indexedAt.Add(60*24*time.Hour), true).Mount(staleMux)
-		stale := serveEnvelope941(t, staleMux, path)
-		if stale["state"] != "stale" || stale["observed_at"] != "2026-05-29T12:00:00Z" || stale["cause"] != "missing_collector_completion" {
-			t.Fatalf("%s stale freshness = %v, want stale + missing_collector_completion", path, stale)
+		// Quiet completed repo whose last commit/index was 23 days ago must
+		// report observed_at while remaining fresh with no false
+		// missing_collector_completion cause (#13681).
+		quietMux := http.NewServeMux()
+		coverageHandler941(indexedAt, indexedAt.Add(23*24*time.Hour), true).Mount(quietMux)
+		quiet := serveEnvelope941(t, quietMux, path)
+		if quiet["state"] != "fresh" || quiet["observed_at"] != "2026-05-29T12:00:00Z" {
+			t.Fatalf("%s quiet aged freshness = %v, want fresh at observed_at", path, quiet)
 		}
-		if stale["next_check"] == nil {
-			t.Fatalf("%s stale freshness missing next_check: %v", path, stale)
+		if _, ok := quiet["cause"]; ok {
+			t.Fatalf("%s quiet aged freshness invented cause: %v", path, quiet)
+		}
+		if _, ok := quiet["next_check"]; ok {
+			t.Fatalf("%s quiet aged freshness attached next_check to fresh answer: %v", path, quiet)
 		}
 	}
 }
@@ -138,12 +145,46 @@ func TestRepositoryStatsFreshnessOmitsObservedAtWithoutCoverage(t *testing.T) {
 	}
 }
 
-// TestRepositoryFreshnessRouteEnforcesVerdictPolicy proves #941 item 2 on
-// GET /api/v0/repositories/{repo_id}/freshness: an unselected or retired
-// repository never claims truth.freshness.state="fresh".
+// TestRepositoryFreshnessRouteEnforcesVerdictPolicy proves #941 item 2 and
+// #13681 on GET /api/v0/repositories/{repo_id}/freshness: a quiet completed
+// repository with verdict="current" stays fresh even when its last commit was
+// >24h ago, while unselected, behind, unobserved, retiring, or retired
+// repositories never claim truth.freshness.state="fresh".
 func TestRepositoryFreshnessRouteEnforcesVerdictPolicy(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+
+	quietCurrent := testutil.FullyBuiltRepositoryFreshnessSnapshot()
+	quietCurrent.ObservedAt = now.Add(-23 * 24 * time.Hour)
+	quietCurrent.Selection = status.RepositoryFreshnessSelection{
+		State:             selection.AggregateSelected,
+		LiveSelectorCount: 1,
+	}
+	hQuiet := repositoryFreshnessTestHandler(&testutil.FakeRepositoryFreshnessReader{Snapshot: quietCurrent})
+	hQuiet.Now = func() time.Time { return now }
+	muxQuiet := http.NewServeMux()
+	hQuiet.Mount(muxQuiet)
+	gotQuiet := serveEnvelope941(t, muxQuiet, "/api/v0/repositories/repo-1/freshness")
+	if gotQuiet["state"] != "fresh" || gotQuiet["observed_at"] != quietCurrent.ObservedAt.Format(time.RFC3339) {
+		t.Fatalf("quiet current freshness = %v, want fresh at observed_at", gotQuiet)
+	}
+	if _, hasCause := gotQuiet["cause"]; hasCause {
+		t.Fatalf("quiet current freshness invented cause: %v", gotQuiet)
+	}
+
+	unobserved := testutil.FullyBuiltRepositoryFreshnessSnapshot()
+	unobserved.ObservedAt = now.Add(-time.Hour)
+	unobserved.UnobservedPush = &status.RepositoryFreshnessUnobservedPush{
+		TargetSHA: "def456", Ref: "refs/heads/main", ReceivedAt: now.Add(-5 * time.Minute),
+	}
+	hUnobs := repositoryFreshnessTestHandler(&testutil.FakeRepositoryFreshnessReader{Snapshot: unobserved})
+	hUnobs.Now = func() time.Time { return now }
+	muxUnobs := http.NewServeMux()
+	hUnobs.Mount(muxUnobs)
+	gotUnobs := serveEnvelope941(t, muxUnobs, "/api/v0/repositories/repo-1/freshness")
+	if gotUnobs["state"] != "stale" || gotUnobs["cause"] != "missing_collector_completion" {
+		t.Fatalf("unobserved freshness = %v, want stale + missing_collector_completion", gotUnobs)
+	}
 
 	unselected := testutil.FullyBuiltRepositoryFreshnessSnapshot()
 	unselected.ObservedAt = now.Add(-60 * 24 * time.Hour)

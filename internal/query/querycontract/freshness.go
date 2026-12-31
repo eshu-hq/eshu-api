@@ -158,11 +158,34 @@ func WithFreshnessCause(truth *TruthEnvelope, cause FreshnessCause) {
 	}
 }
 
-// DefaultSnapshotStaleAfter is the maximum age of an observed read-model
-// snapshot before truth.freshness transitions from fresh to stale (#941).
-// Snapshots older than 24 hours (for example, an unselected or stalled
-// repository last indexed months ago) must not be presented as fresh.
+// DefaultSnapshotStaleAfter is the maximum age of a live-poll read-model
+// snapshot (such as Kubernetes live resource snapshots) or an unknown
+// repository freshness verdict before truth.freshness transitions from fresh
+// to stale (#941). Quiet, current Git repository and content/symbol readers
+// stamp content_files/content_entities indexed_at via ApplyIndexedAtFreshness
+// without aging into stale after 24 hours; proven repository lag or exclusion
+// is surfaced through ApplyRepositoryFreshnessVerdict (#13681).
 const DefaultSnapshotStaleAfter = 24 * time.Hour
+
+// ApplyIndexedAtFreshness stamps truth.Freshness.ObservedAt (RFC3339 UTC) from
+// a content-index timestamp (content_files.indexed_at or
+// content_entities.indexed_at) without fabricating staleness or
+// missing_collector_completion solely from commit/index age (#13681).
+//
+// Content-index timestamps reflect when a repository's last committed
+// generation was indexed rather than when the Git collector last polled an
+// unchanged HEAD, so age past DefaultSnapshotStaleAfter (24h) is normal on a
+// quiet, current Git repository. Proven staleness (not_selected, behind,
+// unobserved, building, retiring, retired) is surfaced via
+// ApplyRepositoryFreshnessVerdict wherever a freshness reader is available;
+// index-only readers that hold only indexed_at stamp observed_at and keep the
+// envelope's existing state without inventing a cause they cannot prove.
+func ApplyIndexedAtFreshness(truth *TruthEnvelope, indexedAt time.Time) {
+	if truth == nil || indexedAt.IsZero() {
+		return
+	}
+	truth.Freshness.ObservedAt = indexedAt.UTC().Format(time.RFC3339)
+}
 
 // ApplyObservedAtFreshness enforces the shared snapshot freshness policy (#941):
 // it stamps truth.Freshness.ObservedAt (RFC3339 UTC) whenever observedAt is
@@ -198,7 +221,11 @@ func ApplyObservedAtFreshness(
 //   - "building": state=building, cause=pending_repo_generation
 //   - "behind", "unobserved", "not_selected": state=stale, cause=missing_collector_completion
 //   - "retiring", "retired": state=stale, cause=retention_expired
-//   - "current": stays fresh within staleAfter; transitions to stale past staleAfter
+//   - "current": stays fresh with observedAt stamped — a proven "current"
+//     verdict means the active generation drained all stages, selection is not
+//     excluded, and zero unobserved pushes exist, so an older commit/mint
+//     timestamp on a quiet Git repository is not missing_collector_completion
+//     (#13681)
 //   - "unknown" / empty: stamps observedAt if non-zero and transitions aged
 //     snapshots (> staleAfter) to stale without inventing a cause
 func ApplyRepositoryFreshnessVerdict(
@@ -225,7 +252,12 @@ func ApplyRepositoryFreshnessVerdict(
 		truth.Freshness.State = FreshnessStale
 		WithFreshnessCause(truth, FreshnessCauseRetentionExpired)
 	case "current":
-		ApplyObservedAtFreshness(truth, observedAt, now, staleAfter, FreshnessCauseMissingCollectorCompletion)
+		// A "current" verdict already proves the active generation drained all
+		// stages, selection is not excluded, and zero unobserved pushes exist.
+		// For a quiet Git repository whose collector runs cleanly and sees no
+		// new commits, observedAt is the last commit/mint timestamp rather than
+		// the last collector poll, so age past staleAfter must not report
+		// stale/missing_collector_completion (#13681).
 	default:
 		ApplyObservedAtFreshness(truth, observedAt, now, staleAfter, "")
 	}

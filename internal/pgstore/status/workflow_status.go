@@ -43,9 +43,40 @@ FROM workflow_runs
 GROUP BY status
 ORDER BY status
 `
+	// workflowPendingItemActivePredicateSQL excludes pending workflow_work_items
+	// owned by disabled, claims-disabled, or deactivated collector_instances
+	// rows, while keeping pending items on live enabled, claims-enabled
+	// instances visible at any age so a genuine >7-day backlog still surfaces as
+	// stalled. Pending rows whose collector_instance_id is absent from
+	// collector_instances stay visible for a 7-day startup grace window and are
+	// excluded once orphaned beyond 7 days (#13681).
+	workflowPendingItemActivePredicateSQL = `(
+        EXISTS (
+          SELECT 1
+          FROM collector_instances AS inst
+          WHERE inst.instance_id = workflow_work_items.collector_instance_id
+            AND inst.collector_kind = workflow_work_items.collector_kind
+            AND inst.enabled
+            AND inst.claims_enabled
+            AND inst.deactivated_at IS NULL
+        )
+        OR (
+          COALESCE(visible_at, created_at) >= $1::timestamptz - INTERVAL '7 days'
+          AND NOT EXISTS (
+            SELECT 1
+            FROM collector_instances AS inst
+            WHERE inst.instance_id = workflow_work_items.collector_instance_id
+              AND inst.collector_kind = workflow_work_items.collector_kind
+          )
+        )
+      )`
 	workflowCoordinatorWorkItemStatusCountsQuery = `
 SELECT status, COUNT(*) AS count
 FROM workflow_work_items
+WHERE status <> 'pending'
+   OR (
+        ` + workflowPendingItemActivePredicateSQL + `
+      )
 GROUP BY status
 ORDER BY status
 `
@@ -72,6 +103,7 @@ SELECT
               SELECT MIN(COALESCE(visible_at, created_at))
               FROM workflow_work_items
               WHERE status = 'pending'
+                AND ` + workflowPendingItemActivePredicateSQL + `
             )
           )
         ),
@@ -121,7 +153,7 @@ func readCoordinatorSnapshot(ctx context.Context, queryer db.Queryer, asOf time.
 	if err != nil {
 		return nil, err
 	}
-	workItemCounts, err := listNamedCounts(ctx, queryer, workflowCoordinatorWorkItemStatusCountsQuery, "list workflow work-item status counts")
+	workItemCounts, err := listNamedCounts(ctx, queryer, workflowCoordinatorWorkItemStatusCountsQuery, "list workflow work-item status counts", asOf.UTC())
 	if err != nil {
 		return nil, err
 	}

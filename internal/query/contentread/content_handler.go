@@ -41,23 +41,7 @@ type ContentHandler struct {
 	// BM25+vector relevance over the already-authorized lexical rows. It is gated
 	// on the semantic-search embedder being enabled; when nil the lexical
 	// content-index order is served unchanged.
-	HybridRanker       ContentResultReranker
-	Now                func() time.Time
-	SnapshotStaleAfter time.Duration
-}
-
-func (h *ContentHandler) now() time.Time {
-	if h != nil && h.Now != nil {
-		return h.Now().UTC()
-	}
-	return time.Now().UTC()
-}
-
-func (h *ContentHandler) snapshotStaleAfter() time.Duration {
-	if h != nil && h.SnapshotStaleAfter > 0 {
-		return h.SnapshotStaleAfter
-	}
-	return querycontract.DefaultSnapshotStaleAfter
+	HybridRanker ContentResultReranker
 }
 
 func (h *ContentHandler) profile() querycontract.QueryProfile {
@@ -144,7 +128,7 @@ func (h *ContentHandler) readFile(w http.ResponseWriter, r *http.Request) {
 
 	resp := boundFileContentRead(*fc, req.ByteOffset, maxBytes)
 	truth := querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact file content lookup")
-	querycontract.ApplyObservedAtFreshness(truth, fc.IndexedAt, h.now(), h.snapshotStaleAfter(), querycontract.FreshnessCauseMissingCollectorCompletion)
+	querycontract.ApplyIndexedAtFreshness(truth, fc.IndexedAt)
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
 }
 
@@ -195,7 +179,7 @@ func (h *ContentHandler) readFileLines(w http.ResponseWriter, r *http.Request) {
 
 	resp := boundFileLinesRead(*fc, effectiveStart, clamped)
 	truth := querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact file line lookup")
-	querycontract.ApplyObservedAtFreshness(truth, fc.IndexedAt, h.now(), h.snapshotStaleAfter(), querycontract.FreshnessCauseMissingCollectorCompletion)
+	querycontract.ApplyIndexedAtFreshness(truth, fc.IndexedAt)
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
 }
 

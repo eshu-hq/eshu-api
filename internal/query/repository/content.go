@@ -90,10 +90,7 @@ func (h *Handler) getRepositoryContent(w http.ResponseWriter, r *http.Request) {
 		querycontract.TruthBasisContentIndex,
 		"resolved from exact repository file content lookup",
 	)
-	querycontract.ApplyObservedAtFreshness(
-		truth, fc.IndexedAt, h.now(), h.snapshotStaleAfter(),
-		querycontract.FreshnessCauseMissingCollectorCompletion,
-	)
+	querycontract.ApplyIndexedAtFreshness(truth, fc.IndexedAt)
 	querycontract.WriteSuccess(w, r, http.StatusOK, repositoryContentResponse(fc), truth)
 }
 

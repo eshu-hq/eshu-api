@@ -158,25 +158,8 @@ func (h *CodeHandler) handleSymbolSearch(w http.ResponseWriter, r *http.Request)
 	querycontract.AddDocstringClipMarkers(data, clippedDocstrings)
 
 	truth := BuildTruthEnvelope(h.profile(), capability, truthBasis, "resolved from bounded symbol definition lookup")
-	querycontract.ApplyObservedAtFreshness(
-		truth, observedAt, h.now(), h.snapshotStaleAfter(),
-		querycontract.FreshnessCauseMissingCollectorCompletion,
-	)
+	querycontract.ApplyIndexedAtFreshness(truth, observedAt)
 	WriteSuccess(w, r, http.StatusOK, data, truth)
-}
-
-func (h *CodeHandler) now() time.Time {
-	if h != nil && h.Now != nil {
-		return h.Now().UTC()
-	}
-	return time.Now().UTC()
-}
-
-func (h *CodeHandler) snapshotStaleAfter() time.Duration {
-	if h != nil && h.SnapshotStaleAfter > 0 {
-		return h.SnapshotStaleAfter
-	}
-	return querycontract.DefaultSnapshotStaleAfter
 }
 
 func newestEntityIndexedAt(entities []EntityContent) time.Time {

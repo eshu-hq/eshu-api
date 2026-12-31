@@ -36,35 +36,34 @@ func TestFindSymbolFreshnessPolicy941(t *testing.T) {
 		},
 	}
 
-	call := func(now time.Time) map[string]any {
-		mux := http.NewServeMux()
-		(&CodeHandler{
-			Content: store,
-			Profile: ProfileLocalAuthoritative,
-			Now:     func() time.Time { return now },
-		}).Mount(mux)
-		req := httptest.NewRequest(http.MethodPost, "/api/v0/code/symbols/search", bytes.NewBufferString(`{"symbol":"Foo","repo_id":"repo-1","match_mode":"exact"}`))
-		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
-		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d; body = %s", rec.Code, rec.Body.String())
-		}
-		var env map[string]any
-		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
-		return env["truth"].(map[string]any)["freshness"].(map[string]any)
+	// Symbol search stamps the newest entity's indexed_at directly and remains
+	// fresh without fabricating missing_collector_completion from commit/index
+	// age (#13681).
+	mux := http.NewServeMux()
+	(&CodeHandler{
+		Content: store,
+		Profile: ProfileLocalAuthoritative,
+	}).Mount(mux)
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/code/symbols/search", bytes.NewBufferString(`{"symbol":"Foo","repo_id":"repo-1","match_mode":"exact"}`))
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; body = %s", rec.Code, rec.Body.String())
 	}
-
-	fresh := call(newest.Add(2 * time.Hour))
+	var env map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	fresh := env["truth"].(map[string]any)["freshness"].(map[string]any)
 	if fresh["state"] != "fresh" || fresh["observed_at"] != "2026-10-30T20:13:20Z" {
-		t.Fatalf("fresh = %v, want fresh at newest entity indexed_at", fresh)
+		t.Fatalf("freshness = %v, want fresh at newest entity indexed_at", fresh)
 	}
-
-	stale := call(newest.Add(60 * 24 * time.Hour))
-	if stale["state"] != "stale" || stale["observed_at"] != "2026-10-30T20:13:20Z" || stale["cause"] != "missing_collector_completion" || stale["next_check"] == nil {
-		t.Fatalf("stale = %v, want stale + missing_collector_completion + next_check", stale)
+	if _, ok := fresh["cause"]; ok {
+		t.Fatalf("invented cause: %v", fresh)
+	}
+	if _, ok := fresh["next_check"]; ok {
+		t.Fatalf("attached next_check to fresh answer: %v", fresh)
 	}
 }
 
@@ -86,34 +85,30 @@ func TestFindSymbolNameFallbackFreshnessPolicy941(t *testing.T) {
 		},
 	}
 
-	call := func(now time.Time) map[string]any {
-		mux := http.NewServeMux()
-		(&CodeHandler{
-			Content: store,
-			Profile: ProfileLocalAuthoritative,
-			Now:     func() time.Time { return now },
-		}).Mount(mux)
-		req := httptest.NewRequest(http.MethodPost, "/api/v0/code/symbols/search", bytes.NewBufferString(`{"symbol":"Foo","repo_id":"repo-1","match_mode":"exact"}`))
-		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
-		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d; body = %s", rec.Code, rec.Body.String())
-		}
-		var env map[string]any
-		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
-		return env["truth"].(map[string]any)["freshness"].(map[string]any)
+	mux := http.NewServeMux()
+	(&CodeHandler{
+		Content: store,
+		Profile: ProfileLocalAuthoritative,
+	}).Mount(mux)
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/code/symbols/search", bytes.NewBufferString(`{"symbol":"Foo","repo_id":"repo-1","match_mode":"exact"}`))
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; body = %s", rec.Code, rec.Body.String())
 	}
-
-	fresh := call(indexedAt.Add(time.Hour))
-	if fresh["state"] != "fresh" || fresh["observed_at"] != "2026-10-30T20:13:20Z" {
-		t.Fatalf("fallback fresh = %v, want fresh at indexed_at", fresh)
+	var env map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode: %v", err)
 	}
-
-	stale := call(indexedAt.Add(60 * 24 * time.Hour))
-	if stale["state"] != "stale" || stale["observed_at"] != "2026-10-30T20:13:20Z" || stale["cause"] != "missing_collector_completion" || stale["next_check"] == nil {
-		t.Fatalf("fallback stale = %v, want stale + missing_collector_completion + next_check", stale)
+	quiet := env["truth"].(map[string]any)["freshness"].(map[string]any)
+	if quiet["state"] != "fresh" || quiet["observed_at"] != "2026-10-30T20:13:20Z" {
+		t.Fatalf("fallback quiet aged = %v, want fresh at indexed_at", quiet)
+	}
+	if _, ok := quiet["cause"]; ok {
+		t.Fatalf("fallback quiet aged invented cause: %v", quiet)
+	}
+	if _, ok := quiet["next_check"]; ok {
+		t.Fatalf("fallback quiet aged attached next_check to fresh answer: %v", quiet)
 	}
 }

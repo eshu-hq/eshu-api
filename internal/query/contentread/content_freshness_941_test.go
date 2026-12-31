@@ -55,14 +55,17 @@ func TestContentReadFileAndLinesFreshnessPolicy941(t *testing.T) {
 	}
 
 	for _, tc := range routes {
-		freshMux := http.NewServeMux()
-		(&ContentHandler{Content: store, Now: func() time.Time { return indexedAt.Add(time.Hour) }}).Mount(freshMux)
+		// Content file/line reads stamp content_files.indexed_at directly and
+		// keep fresh without fabricating missing_collector_completion solely
+		// from commit/index age (#13681).
+		mux := http.NewServeMux()
+		(&ContentHandler{Content: store}).Mount(mux)
 		req := httptest.NewRequest(http.MethodPost, tc.path, bytes.NewBufferString(tc.body))
 		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
 		rec := httptest.NewRecorder()
-		freshMux.ServeHTTP(rec, req)
+		mux.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
-			t.Fatalf("%s fresh status = %d; body = %s", tc.path, rec.Code, rec.Body.String())
+			t.Fatalf("%s status = %d; body = %s", tc.path, rec.Code, rec.Body.String())
 		}
 		var env map[string]any
 		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
@@ -70,25 +73,13 @@ func TestContentReadFileAndLinesFreshnessPolicy941(t *testing.T) {
 		}
 		fresh := env["truth"].(map[string]any)["freshness"].(map[string]any)
 		if fresh["state"] != "fresh" || fresh["observed_at"] != "2026-10-30T20:13:20Z" {
-			t.Fatalf("%s fresh = %v, want fresh at indexed_at", tc.path, fresh)
+			t.Fatalf("%s freshness = %v, want fresh at indexed_at", tc.path, fresh)
 		}
-
-		staleMux := http.NewServeMux()
-		(&ContentHandler{Content: store, Now: func() time.Time { return indexedAt.Add(60 * 24 * time.Hour) }}).Mount(staleMux)
-		req2 := httptest.NewRequest(http.MethodPost, tc.path, bytes.NewBufferString(tc.body))
-		req2.Header.Set("Accept", querycontract.EnvelopeMIMEType)
-		rec2 := httptest.NewRecorder()
-		staleMux.ServeHTTP(rec2, req2)
-		if rec2.Code != http.StatusOK {
-			t.Fatalf("%s stale status = %d; body = %s", tc.path, rec2.Code, rec2.Body.String())
+		if _, ok := fresh["cause"]; ok {
+			t.Fatalf("%s invented cause: %v", tc.path, fresh)
 		}
-		var env2 map[string]any
-		if err := json.Unmarshal(rec2.Body.Bytes(), &env2); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
-		stale := env2["truth"].(map[string]any)["freshness"].(map[string]any)
-		if stale["state"] != "stale" || stale["observed_at"] != "2026-10-30T20:13:20Z" || stale["cause"] != "missing_collector_completion" {
-			t.Fatalf("%s stale = %v, want stale + missing_collector_completion", tc.path, stale)
+		if _, ok := fresh["next_check"]; ok {
+			t.Fatalf("%s attached next_check to fresh answer: %v", tc.path, fresh)
 		}
 	}
 }

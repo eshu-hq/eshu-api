@@ -143,11 +143,11 @@ const (
     "collector_backpressure_truncated": {"type": "boolean", "description": "Present and true only when collector_backpressure was cut to coordinatorCollectorBackpressureLimit (200) rows in (collector_kind, collector_instance_id, source_system) order. Owner: status_mappers.go coordinatorToMap."},
     "source_pacing_truncated": {"type": "boolean", "description": "Present and true only when source_pacing was cut to coordinatorSourcePacingLimit (200) rows in source_system order. Owner: status_mappers.go coordinatorToMap."},
     "run_status_counts": {"type": "array", "description": "Run rows by status. Owner: status_mappers.go coordinatorToMap over namedCountsToSlice.", "items": ` + namedCountItemSchema + `},
-    "work_item_status_counts": {"type": "array", "description": "Work items by status. Owner: status_mappers.go coordinatorToMap over namedCountsToSlice.", "items": ` + namedCountItemSchema + `},
+    "work_item_status_counts": {"type": "array", "description": "Work items by status. Pending counts exclude rows owned by disabled, claims-disabled, or deactivated collector instances and orphaned pending rows unclaimed for more than 7 days with no collector_instances record (live claiming instances remain counted at any age). Owner: status_mappers.go coordinatorToMap over namedCountsToSlice.", "items": ` + namedCountItemSchema + `},
     "completeness_counts": {"type": "array", "description": "Completeness rows by state. Owner: status_mappers.go coordinatorToMap over namedCountsToSlice.", "items": ` + namedCountItemSchema + `},
     "active_claims": {"type": "integer", "description": "Claims under an active claim or lease. Owner: status_mappers.go coordinatorToMap."},
     "overdue_claims": {"type": "integer", "description": "Claims past their claim_until without a terminal update. Owner: status_mappers.go coordinatorToMap."},
-    "oldest_pending_age": {"type": "number", "description": "Age in seconds of the oldest pending claim."},
+    "oldest_pending_age": {"type": "number", "description": "Age in seconds of the oldest active pending workflow item, excluding rows owned by disabled, claims-disabled, or deactivated collector instances and orphaned pending rows older than 7 days with no collector_instances record."},
     "recent_failures": {"type": "object", "description": "Recent failure window; absent when the snapshot carries none.", "properties": {
       "window_seconds": {"type": "number", "description": "Failure window length in seconds. Owner: status_mappers.go coordinatorToMap."},
       "failed_runs": {"type": "integer", "description": "Runs that failed inside the window. Owner: status_mappers.go coordinatorToMap."},
