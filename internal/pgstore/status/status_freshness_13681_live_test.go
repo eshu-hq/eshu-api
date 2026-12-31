@@ -243,3 +243,214 @@ VALUES ('w-live-stuck-9d', 'git', 'inst-active', 'github', 'pending', $1::timest
 		t.Fatalf("phase 3 CollectorBackpressure = %+v, want inst-active failure class timeout=1", snap3.CollectorBackpressure)
 	}
 }
+
+// TestGenerationAndWorkItemFilters13681Live proves the real PostgreSQL dialect
+// semantics of generationCountsQuery and activeWorkSummaryQuery together
+// (#13681):
+//   - superseded failed generations (scope has a newer active_generation_id)
+//     are excluded from both generationCounts["failed"] and queue.dead_letter
+//   - never-activated failed generations older than 7 days with no live work
+//     are excluded for one-shot vulnerability_intelligence scopes and for
+//     non-selected repository scopes
+//   - recent (<=7d) failures, >7d failures that still have live work, and >7d
+//     failures on selected or unobserved repositories remain counted so live
+//     degradation is never hidden
+func TestGenerationAndWorkItemFilters13681Live(t *testing.T) {
+	t.Parallel()
+
+	rawDSN := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
+	if rawDSN == "" {
+		t.Skip("set ESHU_TEST_PG_DSN to run the live generation/work-item filter proof")
+	}
+
+	ctx := context.Background()
+	adminDB, err := sql.Open("pgx", rawDSN)
+	if err != nil {
+		t.Fatalf("open admin db: %v", err)
+	}
+	defer func() { _ = adminDB.Close() }()
+
+	schema := fmt.Sprintf("gen_failed_13681_%d", time.Now().UTC().UnixNano())
+	if _, err := adminDB.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = adminDB.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS `+schema+` CASCADE`)
+	})
+
+	u, err := url.Parse(rawDSN)
+	if err != nil {
+		t.Fatalf("parse dsn: %v", err)
+	}
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+
+	testDB, err := sql.Open("pgx", u.String())
+	if err != nil {
+		t.Fatalf("open schema db: %v", err)
+	}
+	defer func() { _ = testDB.Close() }()
+
+	ddl := `
+CREATE TABLE ingestion_scopes (
+	scope_id TEXT PRIMARY KEY,
+	scope_kind TEXT NOT NULL,
+	status TEXT NOT NULL,
+	active_generation_id TEXT
+);
+CREATE TABLE scope_generations (
+	generation_id TEXT PRIMARY KEY,
+	scope_id TEXT NOT NULL,
+	status TEXT NOT NULL,
+	ingested_at TIMESTAMPTZ NOT NULL,
+	activated_at TIMESTAMPTZ
+);
+CREATE TABLE repository_selection_observations (
+	scope_id TEXT NOT NULL,
+	selector_id TEXT NOT NULL,
+	state TEXT NOT NULL,
+	PRIMARY KEY (scope_id, selector_id)
+);
+CREATE TABLE fact_work_items (
+	work_item_id TEXT PRIMARY KEY,
+	scope_id TEXT NOT NULL,
+	generation_id TEXT NOT NULL,
+	stage TEXT NOT NULL,
+	domain TEXT NOT NULL,
+	status TEXT NOT NULL,
+	conflict_domain TEXT,
+	conflict_key TEXT,
+	visible_at TIMESTAMPTZ,
+	claim_until TIMESTAMPTZ,
+	created_at TIMESTAMPTZ NOT NULL,
+	reopened_at TIMESTAMPTZ,
+	updated_at TIMESTAMPTZ NOT NULL,
+	payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+	failure_class TEXT,
+	failure_message TEXT,
+	failure_details TEXT,
+	provenance_edge_identity_upgrade_required BOOLEAN NOT NULL DEFAULT FALSE
+);
+CREATE TABLE shared_projection_intents (
+	intent_id TEXT PRIMARY KEY,
+	projection_domain TEXT NOT NULL,
+	created_at TIMESTAMPTZ NOT NULL,
+	reopened_at TIMESTAMPTZ,
+	completed_at TIMESTAMPTZ
+);
+CREATE TABLE shared_projection_partition_leases (
+	projection_domain TEXT NOT NULL,
+	partition_key TEXT NOT NULL,
+	lease_owner TEXT,
+	lease_expires_at TIMESTAMPTZ
+);
+CREATE TABLE graph_projection_phase_state (
+	scope_id TEXT NOT NULL,
+	acceptance_unit_id TEXT NOT NULL,
+	source_run_id TEXT NOT NULL,
+	generation_id TEXT NOT NULL,
+	keyspace TEXT NOT NULL,
+	phase TEXT NOT NULL
+);
+CREATE TABLE cross_scope_completion_upgrade_markers (
+	marker_name TEXT PRIMARY KEY
+);
+`
+	if _, err := testDB.ExecContext(ctx, ddl); err != nil {
+		t.Fatalf("create schema tables: %v", err)
+	}
+
+	exec := func(label, stmt string, args ...any) {
+		t.Helper()
+		if _, err := testDB.ExecContext(ctx, stmt, args...); err != nil {
+			t.Fatalf("%s: %v", label, err)
+		}
+	}
+
+	asOf := time.Date(2026, 12, 31, 14, 0, 0, 0, time.UTC)
+	exec("seed historical scopes", `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, status, active_generation_id)
+VALUES
+  ('pkg-superseded', 'package_registry', 'active', 'gen-pkg-active'),
+  ('vi-old-abandoned', 'vulnerability_intelligence', 'failed', NULL),
+  ('repo-unlisted-old', 'repository', 'failed', NULL)`)
+	exec("seed historical generations", `
+INSERT INTO scope_generations (generation_id, scope_id, status, ingested_at, activated_at)
+VALUES
+  ('gen-pkg-old-failed', 'pkg-superseded', 'failed', $1, $1),
+  ('gen-pkg-active', 'pkg-superseded', 'active', $2, $2),
+  ('gen-vi-old', 'vi-old-abandoned', 'failed', $1, NULL),
+  ('gen-repo-unlisted', 'repo-unlisted-old', 'failed', $1, NULL)`,
+		asOf.Add(-40*24*time.Hour), asOf.Add(-2*24*time.Hour))
+	exec("seed historical selection", `
+INSERT INTO repository_selection_observations (scope_id, selector_id, state)
+VALUES ('repo-unlisted-old', 'sel-1', 'not_listed')`)
+	exec("seed historical work items", `
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at, failure_class)
+VALUES
+  ('wi-pkg-old', 'pkg-superseded', 'gen-pkg-old-failed', 'projector', 'source_local', 'dead_letter', $1, $1, 'admission_timeout'),
+  ('wi-vi-old', 'vi-old-abandoned', 'gen-vi-old', 'projector', 'source_local', 'dead_letter', $1, $1, 'admission_timeout'),
+  ('wi-repo-unlisted', 'repo-unlisted-old', 'gen-repo-unlisted', 'projector', 'source_local', 'dead_letter', $1, $1, 'admission_timeout')`,
+		asOf.Add(-40*24*time.Hour))
+
+	queryer := sqlDBQueryer{db: testDB}
+	genCounts1, err := listNamedCounts(ctx, queryer, generationCountsQuery, "list generation counts", asOf.UTC())
+	if err != nil {
+		t.Fatalf("phase 1 listNamedCounts(generationCountsQuery): %v", err)
+	}
+	if got := generationHistoryFromCounts(genCounts1).Failed; got != 0 {
+		t.Fatalf("phase 1 GenerationHistory.Failed = %d, want 0 (counts=%+v)", got, genCounts1)
+	}
+	aw1, err := readActiveWorkSummary(ctx, queryer, asOf.UTC())
+	if err != nil {
+		t.Fatalf("phase 1 readActiveWorkSummary: %v", err)
+	}
+	if aw1.Queue.DeadLetter != 0 {
+		t.Fatalf("phase 1 Queue.DeadLetter = %d, want 0", aw1.Queue.DeadLetter)
+	}
+
+	// Phase 2: positive controls MUST remain visible and count as failed/dead_letter.
+	exec("seed live scopes", `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, status, active_generation_id)
+VALUES
+  ('vi-recent', 'vulnerability_intelligence', 'failed', NULL),
+  ('vi-old-live', 'vulnerability_intelligence', 'failed', NULL),
+  ('repo-selected-old', 'repository', 'failed', NULL),
+  ('repo-unobserved-old', 'repository', 'failed', NULL)`)
+	exec("seed live generations", `
+INSERT INTO scope_generations (generation_id, scope_id, status, ingested_at, activated_at)
+VALUES
+  ('gen-vi-recent', 'vi-recent', 'failed', $1, NULL),
+  ('gen-vi-old-live', 'vi-old-live', 'failed', $2, NULL),
+  ('gen-repo-selected', 'repo-selected-old', 'failed', $2, NULL),
+  ('gen-repo-unobserved', 'repo-unobserved-old', 'failed', $2, NULL)`,
+		asOf.Add(-2*24*time.Hour), asOf.Add(-40*24*time.Hour))
+	exec("seed live selection", `
+INSERT INTO repository_selection_observations (scope_id, selector_id, state)
+VALUES ('repo-selected-old', 'sel-1', 'selected')`)
+	exec("seed live work items", `
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at, failure_class)
+VALUES
+  ('wi-vi-recent', 'vi-recent', 'gen-vi-recent', 'projector', 'source_local', 'dead_letter', $1, $1, 'admission_timeout'),
+  ('wi-vi-old-live-dl', 'vi-old-live', 'gen-vi-old-live', 'projector', 'source_local', 'dead_letter', $2, $2, 'admission_timeout'),
+  ('wi-vi-old-live-retry', 'vi-old-live', 'gen-vi-old-live', 'reducer', 'source_local', 'retrying', $3, $3, 'transient'),
+  ('wi-repo-selected', 'repo-selected-old', 'gen-repo-selected', 'projector', 'source_local', 'dead_letter', $2, $2, 'admission_timeout'),
+  ('wi-repo-unobserved', 'repo-unobserved-old', 'gen-repo-unobserved', 'projector', 'source_local', 'dead_letter', $2, $2, 'admission_timeout')`,
+		asOf.Add(-2*24*time.Hour), asOf.Add(-40*24*time.Hour), asOf.Add(-1*time.Minute))
+
+	genCounts2, err := listNamedCounts(ctx, queryer, generationCountsQuery, "list generation counts", asOf.UTC())
+	if err != nil {
+		t.Fatalf("phase 2 listNamedCounts(generationCountsQuery): %v", err)
+	}
+	if got := generationHistoryFromCounts(genCounts2).Failed; got != 4 {
+		t.Fatalf("phase 2 GenerationHistory.Failed = %d, want 4 (counts=%+v)", got, genCounts2)
+	}
+	aw2, err := readActiveWorkSummary(ctx, queryer, asOf.UTC())
+	if err != nil {
+		t.Fatalf("phase 2 readActiveWorkSummary: %v", err)
+	}
+	if aw2.Queue.DeadLetter != 4 {
+		t.Fatalf("phase 2 Queue.DeadLetter = %d, want 4", aw2.Queue.DeadLetter)
+	}
+}

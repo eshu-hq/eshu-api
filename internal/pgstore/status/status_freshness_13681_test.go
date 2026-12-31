@@ -378,7 +378,7 @@ func (q *predicateEvaluatingCoordinatorQueryer) QueryContext(_ context.Context, 
 func TestSummarySourceSHA256DriftGuard(t *testing.T) {
 	t.Parallel()
 
-	const wantActiveWorkSHA256 = "8e0ce234af2968852262c697f62bdea91b9a82c213ab9adbf9de535f73239ce7"
+	const wantActiveWorkSHA256 = "785acf2f3f2ab843522ef8b0b9af9d44e4da330850416bf7135ca381143d47fe"
 	const wantCoordinatorSHA256 = "9780f04b0211a4dc471b7774286b1f7083eb8480f4ea3d182766f53b0310f8ea"
 
 	if got := ActiveWorkSummarySourceSHA256(); got != wantActiveWorkSHA256 {
