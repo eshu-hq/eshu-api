@@ -50,14 +50,20 @@ func TestCoordinatorPendingFilters13681Live(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open admin db: %v", err)
 	}
-	defer func() { _ = adminDB.Close() }()
+	t.Cleanup(func() {
+		if closeErr := adminDB.Close(); closeErr != nil {
+			t.Errorf("close admin db: %v", closeErr)
+		}
+	})
 
 	schema := fmt.Sprintf("coord_pending_13681_%d", time.Now().UTC().UnixNano())
 	if _, err := adminDB.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
 		t.Fatalf("create schema: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = adminDB.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS `+schema+` CASCADE`)
+		if _, dropErr := adminDB.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS `+schema+` CASCADE`); dropErr != nil {
+			t.Errorf("drop schema %s: %v", schema, dropErr)
+		}
 	})
 
 	u, err := url.Parse(rawDSN)
@@ -72,7 +78,11 @@ func TestCoordinatorPendingFilters13681Live(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open schema db: %v", err)
 	}
-	defer func() { _ = testDB.Close() }()
+	t.Cleanup(func() {
+		if closeErr := testDB.Close(); closeErr != nil {
+			t.Errorf("close schema db: %v", closeErr)
+		}
+	})
 
 	ddl := `
 CREATE TABLE collector_instances (
@@ -268,14 +278,20 @@ func TestGenerationAndWorkItemFilters13681Live(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open admin db: %v", err)
 	}
-	defer func() { _ = adminDB.Close() }()
+	t.Cleanup(func() {
+		if closeErr := adminDB.Close(); closeErr != nil {
+			t.Errorf("close admin db: %v", closeErr)
+		}
+	})
 
 	schema := fmt.Sprintf("gen_failed_13681_%d", time.Now().UTC().UnixNano())
 	if _, err := adminDB.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
 		t.Fatalf("create schema: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = adminDB.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS `+schema+` CASCADE`)
+		if _, dropErr := adminDB.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS `+schema+` CASCADE`); dropErr != nil {
+			t.Errorf("drop schema %s: %v", schema, dropErr)
+		}
 	})
 
 	u, err := url.Parse(rawDSN)
@@ -290,7 +306,11 @@ func TestGenerationAndWorkItemFilters13681Live(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open schema db: %v", err)
 	}
-	defer func() { _ = testDB.Close() }()
+	t.Cleanup(func() {
+		if closeErr := testDB.Close(); closeErr != nil {
+			t.Errorf("close schema db: %v", closeErr)
+		}
+	})
 
 	ddl := `
 CREATE TABLE ingestion_scopes (
