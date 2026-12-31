@@ -174,8 +174,8 @@ func TestAdminSignInPolicyWriteBenchmarks_ServeShapes(t *testing.T) {
 	relay := authedRequest(http.MethodPatch, "/api/v0/code/bundles")
 	relayRec := httptest.NewRecorder()
 	handler.ServeHTTP(relayRec, relay)
-	if relayRec.Code != http.StatusServiceUnavailable {
-		t.Errorf("relay PATCH status = %d, want fail-closed 503", relayRec.Code)
+	if relayRec.Code != http.StatusMethodNotAllowed || relayRec.Header().Get("Allow") != http.MethodPost {
+		t.Errorf("disallowed PATCH /api/v0/code/bundles = %d Allow=%q, want 405 POST", relayRec.Code, relayRec.Header().Get("Allow"))
 	}
 
 	if core.hits != 0 {

@@ -253,14 +253,14 @@ func TestServiceReportPathAndMethodConfinement(t *testing.T) {
 		t.Fatalf("direct GET status=%d libHits=%d, want 404 and 0", recWrongMethod.Code, libHits.Load())
 	}
 
-	// Wired HTTP mux: non-POST methods fail closed locally without touching library.
+	// Wired HTTP mux: non-POST methods answer 405 with Allow: POST without touching library.
 	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodOptions} {
 		before := core.calls.Load()
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, g2AuthedReq(method, serviceReportComposePath, ""))
-		if rec.Code != http.StatusServiceUnavailable || core.calls.Load() != before || libHits.Load() != 0 {
-			t.Fatalf("wired %s %s status=%d coreDelta=%d libHits=%d, want 503/0/0",
-				method, serviceReportComposePath, rec.Code, core.calls.Load()-before, libHits.Load())
+		if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != http.MethodPost || core.calls.Load() != before || libHits.Load() != 0 {
+			t.Fatalf("wired %s %s status=%d Allow=%q coreDelta=%d libHits=%d, want 405/POST/0/0",
+				method, serviceReportComposePath, rec.Code, rec.Header().Get("Allow"), core.calls.Load()-before, libHits.Load())
 		}
 	}
 }

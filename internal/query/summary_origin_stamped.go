@@ -210,21 +210,6 @@ func stampedStateMultiCloudGuard(raw string) string {
 	return "btrim(COALESCE(owner.winning_row->>'arn', '')) = '' AND ((" + raw + ") LIKE '/subscriptions/%' OR (" + raw + ") LIKE '//%')"
 }
 
-// buildStampedGroupOriginCTEs emits live_origin_stamps plus the three
-// group-path leg reductions: the two identity legs reduced newest-wins per
-// match_key plus the distinct tfstate_scan keys, preserving the legacy group
-// path's scan-key match set (#12444/#12554). Resolving active stamps once into
-// a materialized JSONB map avoids per-row correlated EXISTS(SubPlan) scope
-// probes while keeping each pick MATERIALIZED so owners hash-join in one pass.
-func buildStampedGroupOriginCTEs(allScopes bool, repoArg, scopeArg string) []string {
-	return []string{
-		buildStampedLiveOriginStampsCTE(allScopes, repoArg, scopeArg),
-		stampedIdentityLegCTE("identity_uid", "active_origin_by_uid", stampedEstimatedLiveOriginPredicate(allScopes, repoArg, false)),
-		stampedIdentityLegCTE("identity_raw", "active_origin_by_raw", stampedEstimatedLiveOriginPredicate(allScopes, repoArg, false)),
-		stampedStateKeysCTE("tfstate_scan", "active_origin_state", "state_key", stampedEstimatedLiveOriginPredicate(allScopes, repoArg, true)),
-	}
-}
-
 // stampedIdentityLegCTE reduces one identity leg newest-wins per match_key
 // over the rows livePredicate (a live_origin_stamps check on alias inp)
 // admits. With the predicate stampedIdentityLateral uses, it picks the same

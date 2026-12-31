@@ -293,7 +293,7 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	if canUseNeo4jCloudResourceSummary(h.Neo4j, access, groupBy, filter) {
+	if canUseNeo4jCloudResourceSummary(h.Neo4j, h.CloudResources, access, groupBy, filter) {
 		span.SetAttributes(attribute.String("eshu.cloud_resource_summary.source", "neo4j"))
 		h.summarizeCloudResourcesFromNeo4j(w, r, start, groupBy, filter, limit, offset)
 		return

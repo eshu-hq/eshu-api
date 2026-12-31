@@ -6,6 +6,7 @@ package openapi
 import (
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/eshu-hq/eshu-api/openapi/paths/auth"
 	"github.com/eshu-hq/eshu-api/openapi/paths/catalog"
@@ -95,7 +96,7 @@ const specPrefix = `{
   "paths": {
 `
 
-// familyPaths renders the landed path fragments and closes the open
+// rawFamilyPaths renders the landed path fragments before closing the open
 // "paths" object. Every fragment file ends its last entry with a
 // separator comma for the next fragment in concatenation order (the core
 // convention), so only the final fragment in landing order has its
@@ -129,7 +130,7 @@ const specPrefix = `{
 // ServiceCatalog, the remaining Status reads, and the remaining
 // SupplyChain reads), and the served-spec self entry keeps the trim
 // last.
-func familyPaths() string {
+func rawFamilyPaths() string {
 	return strings.TrimSpace(auth.SignInPolicy) + "\n" +
 		strings.TrimSpace(status.RepositoryRetirement) + "\n" +
 		strings.TrimSpace(status.ScopeRetirement) + "\n" +
@@ -290,6 +291,24 @@ func familyPaths() string {
 		strings.TrimSpace(supplychain.Images) + "\n" +
 		strings.TrimSpace(supplychain.TagHistory) + "\n" +
 		strings.TrimSuffix(strings.TrimSpace(status.OpenAPISpec), ",") + "\n"
+}
+
+var (
+	assembledFamilyPathsOnce sync.Once
+	assembledFamilyPaths     string
+)
+
+// familyPaths returns the assembled OpenAPI paths entries with the shared
+// 405 MethodNotAllowed response reference attached to every operation.
+func familyPaths() string {
+	assembledFamilyPathsOnce.Do(func() {
+		out, err := attachMethodNotAllowedResponses(rawFamilyPaths())
+		if err != nil {
+			panic("openapi: assemble family paths: " + err.Error())
+		}
+		assembledFamilyPaths = out
+	})
+	return assembledFamilyPaths
 }
 
 // Spec returns the dest-assembled OpenAPI 3.0 document for the landed

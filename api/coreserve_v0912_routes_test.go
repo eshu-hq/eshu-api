@@ -198,13 +198,13 @@ func TestV0912ReadRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 			assertBackendUnavailable(t, rec)
 		}
 
-		// Bad HTTP method on eshu-api never reaches impactLibrary (401 unauth, local 503 authed);
-		// on standalone coreserve it answers 405 Method Not Allowed.
+		// Bad HTTP method on eshu-api never reaches impactLibrary (401 unauth,
+		// 405 Method Not Allowed with Allow header authed), matching standalone coreserve.
 		if rec := v0912DoReq(armedGraphOnly, rt.badMethod, rt.path, "", "", ""); rec.Code != http.StatusUnauthorized {
 			t.Fatalf("bad method unauth %s %s = %d, want 401", rt.badMethod, rt.path, rec.Code)
 		}
-		if rec := v0912DoReq(armedGraphOnly, rt.badMethod, rt.path, "", skeletonTestKey, ""); rec.Code != http.StatusServiceUnavailable {
-			t.Fatalf("bad method authed %s %s = %d, want 503", rt.badMethod, rt.path, rec.Code)
+		if rec := v0912DoReq(armedGraphOnly, rt.badMethod, rt.path, "", skeletonTestKey, ""); rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") == "" {
+			t.Fatalf("bad method authed %s %s = %d Allow=%q, want 405 with Allow", rt.badMethod, rt.path, rec.Code, rec.Header().Get("Allow"))
 		}
 		if rec := v0912DoReq(coreMux, rt.badMethod, rt.path, "", skeletonTestKey, ""); rec.Code != http.StatusMethodNotAllowed {
 			t.Fatalf("standalone coreserve bad method %s %s = %d, want 405", rt.badMethod, rt.path, rec.Code)

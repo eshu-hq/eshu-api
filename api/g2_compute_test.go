@@ -297,26 +297,27 @@ func TestG2PurePathAndMethodConfinement(t *testing.T) {
 			recHead.Code, seen, core.calls.Load())
 	}
 
-	// Wired HTTP mux: non-registered methods fail closed locally 503
+	// Wired HTTP mux: non-registered methods answer 405 with Allow
 	// (no core contact, never invoking the local library).
 	for _, tc := range []struct {
-		method string
-		path   string
-		body   string
+		method    string
+		path      string
+		body      string
+		wantAllow string
 	}{
-		{http.MethodPost, g2SurfaceInventoryPath, `{}`},
-		{http.MethodPut, g2SurfaceInventoryPath, `{}`},
-		{http.MethodOptions, g2SurfaceInventoryPath, ""},
-		{http.MethodGet, g2VisualizationsDerivePath, ""},
-		{http.MethodHead, g2VisualizationsDerivePath, ""},
-		{http.MethodPut, g2VisualizationsDerivePath, `{}`},
-		{http.MethodOptions, g2VisualizationsDerivePath, ""},
+		{http.MethodPost, g2SurfaceInventoryPath, `{}`, "GET, HEAD"},
+		{http.MethodPut, g2SurfaceInventoryPath, `{}`, "GET, HEAD"},
+		{http.MethodOptions, g2SurfaceInventoryPath, "", "GET, HEAD"},
+		{http.MethodGet, g2VisualizationsDerivePath, "", "POST"},
+		{http.MethodHead, g2VisualizationsDerivePath, "", "POST"},
+		{http.MethodPut, g2VisualizationsDerivePath, `{}`, "POST"},
+		{http.MethodOptions, g2VisualizationsDerivePath, "", "POST"},
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, g2AuthedReq(tc.method, tc.path, tc.body))
-		if rec.Code != http.StatusServiceUnavailable || core.calls.Load() != 0 || len(seen) != 0 {
-			t.Fatalf("wired %s %s status=%d core=%d seen=%v, want 503/0/0",
-				tc.method, tc.path, rec.Code, core.calls.Load(), seen)
+		if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != tc.wantAllow || core.calls.Load() != 0 || len(seen) != 0 {
+			t.Fatalf("wired %s %s status=%d Allow=%q core=%d seen=%v, want 405/%q/0/0",
+				tc.method, tc.path, rec.Code, rec.Header().Get("Allow"), core.calls.Load(), seen, tc.wantAllow)
 		}
 	}
 

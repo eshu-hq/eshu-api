@@ -65,14 +65,14 @@ func TestWorkItemAndServiceCatalog_WiredMethodSubpathConfinement(t *testing.T) {
 			}))
 			handler := srv.Handler("")
 
-			// Non-GET/non-HEAD (POST) fails closed locally without touching library.
+			// Non-GET/non-HEAD (POST) answers 405 with Allow: GET, HEAD without touching library.
 			postReq := httptest.NewRequest(http.MethodPost, rt.path, nil)
 			postReq.Header.Set("Authorization", "Bearer "+apiKey)
 			postRec := httptest.NewRecorder()
 			handler.ServeHTTP(postRec, postReq)
-			if postRec.Code != http.StatusServiceUnavailable || coreHits.Load() != 0 || libHits.Load() != 0 {
-				t.Fatalf("wired POST: code=%d coreHits=%d libHits=%d, want 503/0/0",
-					postRec.Code, coreHits.Load(), libHits.Load())
+			if postRec.Code != http.StatusMethodNotAllowed || postRec.Header().Get("Allow") != "GET, HEAD" || coreHits.Load() != 0 || libHits.Load() != 0 {
+				t.Fatalf("wired POST: code=%d Allow=%q coreHits=%d libHits=%d, want 405/GET, HEAD/0/0",
+					postRec.Code, postRec.Header().Get("Allow"), coreHits.Load(), libHits.Load())
 			}
 
 			// HEAD with shared key matches Go's GET pattern on w8bNarrowWave and serves through the library like core.

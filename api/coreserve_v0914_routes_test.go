@@ -213,8 +213,8 @@ func TestV0914ReadRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 		if rec := v0912DoReq(armed, http.MethodPost, target, "", "", ""); rec.Code != http.StatusUnauthorized {
 			t.Fatalf("bad method unauth POST %s = %d, want 401", target, rec.Code)
 		}
-		if rec := v0912DoReq(armed, http.MethodPost, target, "", skeletonTestKey, ""); rec.Code != http.StatusServiceUnavailable {
-			t.Fatalf("bad method authed POST %s = %d, want 503", target, rec.Code)
+		if rec := v0912DoReq(armed, http.MethodPost, target, "", skeletonTestKey, ""); rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" {
+			t.Fatalf("bad method authed POST %s = %d Allow=%q, want 405 GET, HEAD", target, rec.Code, rec.Header().Get("Allow"))
 		}
 	}
 
