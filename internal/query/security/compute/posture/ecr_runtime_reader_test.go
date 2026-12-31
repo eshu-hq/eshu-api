@@ -104,7 +104,7 @@ func TestGraphECRRuntimeReaderBatchesScopesAndDecodes(t *testing.T) {
 		if strings.Contains(call.cypher, "KubernetesWorkload") {
 			for _, guard := range []string{
 				"rel.evidence_source = $evidence_source",
-				"rel.resolution_mode = $resolution_mode",
+				"rel.resolution_mode IN $resolution_modes",
 				"rel.source_digest = img.digest",
 			} {
 				if !strings.Contains(call.cypher, guard) {
@@ -114,8 +114,10 @@ func TestGraphECRRuntimeReaderBatchesScopesAndDecodes(t *testing.T) {
 			if strings.Contains(call.cypher, "wi:WorkloadInstance") || strings.Contains(call.cypher, "wi.repo_id") {
 				t.Fatalf("kubernetes cypher must not include dead WorkloadInstance/repo_id branch")
 			}
-			if call.params["evidence_source"] != ecrRuntimeK8sEvidenceSource || call.params["resolution_mode"] != ecrRuntimeK8sResolutionMode {
-				t.Fatalf("kubernetes guard params = (%v, %v), want (%q, %q)", call.params["evidence_source"], call.params["resolution_mode"], ecrRuntimeK8sEvidenceSource, ecrRuntimeK8sResolutionMode)
+			gotModes, _ := call.params["resolution_modes"].([]string)
+			wantModes := ecrRuntimeK8sResolutionModes()
+			if call.params["evidence_source"] != ecrRuntimeK8sEvidenceSource || strings.Join(gotModes, ",") != strings.Join(wantModes, ",") {
+				t.Fatalf("kubernetes guard params = (%v, %v), want (%q, %v)", call.params["evidence_source"], call.params["resolution_modes"], ecrRuntimeK8sEvidenceSource, wantModes)
 			}
 		}
 	}
@@ -176,4 +178,124 @@ func TestGraphECRRuntimeReaderUnscopedErrorsAndNilGraph(t *testing.T) {
 	if graph.calls[0].params["scoped"] != false {
 		t.Fatalf("unscoped scoped param = %#v, want false", graph.calls[0].params["scoped"])
 	}
+}
+
+func TestGraphECRRuntimeReaderIncludesOwnedPodCRIDigestControllerAndExcludesNonExactModes(t *testing.T) {
+	t.Parallel()
+
+	type syntheticK8sEdge struct {
+		uid            string
+		digest         string
+		sourceDigest   string
+		evidenceSource string
+		resolutionMode string
+		scopeID        string
+	}
+	edges := []syntheticK8sEdge{
+		{
+			uid: "k8s:deployment/api", digest: readerDigestA, sourceDigest: readerDigestA,
+			evidenceSource: ecrRuntimeK8sEvidenceSource, resolutionMode: "owned_pod_cri_digest", scopeID: "scope-a",
+		},
+		{
+			uid: "k8s:pod/api-0", digest: readerDigestA, sourceDigest: readerDigestA,
+			evidenceSource: ecrRuntimeK8sEvidenceSource, resolutionMode: "digest", scopeID: "scope-a",
+		},
+		{
+			uid: "k8s:deployment/disagreeing", digest: readerDigestA, sourceDigest: readerDigestA,
+			evidenceSource: ecrRuntimeK8sEvidenceSource, resolutionMode: "owned_pod_cri_digest_disagreement", scopeID: "scope-a",
+		},
+		{
+			uid: "k8s:deployment/tag-only", digest: readerDigestA, sourceDigest: readerDigestA,
+			evidenceSource: ecrRuntimeK8sEvidenceSource, resolutionMode: "tag_only", scopeID: "scope-a",
+		},
+		{
+			uid: "k8s:deployment/unconfirmed", digest: readerDigestA, sourceDigest: readerDigestA,
+			evidenceSource: ecrRuntimeK8sEvidenceSource, resolutionMode: "unconfirmed", scopeID: "scope-a",
+		},
+		{
+			uid: "k8s:deployment/other-scope", digest: readerDigestA, sourceDigest: readerDigestA,
+			evidenceSource: ecrRuntimeK8sEvidenceSource, resolutionMode: "owned_pod_cri_digest", scopeID: "scope-denied",
+		},
+	}
+
+	var calls []fakeGraphCall
+	graph := &paramAwareFakeGraphQuery{run: func(cypher string, params map[string]any) ([]map[string]any, error) {
+		calls = append(calls, fakeGraphCall{cypher: cypher, params: params})
+		if !strings.Contains(cypher, "KubernetesWorkload") {
+			return nil, nil
+		}
+		var allowedModes []string
+		if strings.Contains(cypher, "rel.resolution_mode IN $resolution_modes") {
+			allowedModes, _ = params["resolution_modes"].([]string)
+		} else if strings.Contains(cypher, "rel.resolution_mode = $resolution_mode") {
+			if m, ok := params["resolution_mode"].(string); ok && m != "" {
+				allowedModes = []string{m}
+			}
+		}
+		evidenceSource, _ := params["evidence_source"].(string)
+		scoped, _ := params["scoped"].(bool)
+		scopeIDs, _ := params["scope_ids"].([]string)
+		digests, _ := params["digests"].([]string)
+
+		var rows []map[string]any
+		for _, edge := range edges {
+			if !containsString(digests, edge.digest) || edge.evidenceSource != evidenceSource || edge.sourceDigest != edge.digest {
+				continue
+			}
+			if !containsString(allowedModes, edge.resolutionMode) {
+				continue
+			}
+			if scoped && !containsString(scopeIDs, edge.scopeID) {
+				continue
+			}
+			rows = append(rows, map[string]any{
+				"kind": "WorkloadInstance", "workload_uid": edge.uid, "image_digest": edge.digest,
+				"exposure_tier": "PRIVATE", "open_internet_ports": nil, "state": "", "retracted": false,
+			})
+		}
+		return rows, nil
+	}}
+
+	reader := NewGraphECRRuntimeReferenceReader(graph, nil)
+	got, err := reader.ListECRRuntimeReferences(context.Background(), []string{"scope-a"}, []string{readerDigestA})
+	if err != nil {
+		t.Fatalf("ListECRRuntimeReferences() error = %v", err)
+	}
+	if len(calls) != 2 {
+		t.Fatalf("graph calls = %d, want 2", len(calls))
+	}
+	refs := got[readerDigestA]
+	gotUIDs := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		gotUIDs = append(gotUIDs, ref.WorkloadUID)
+	}
+	wantUIDs := []string{"k8s:deployment/api", "k8s:pod/api-0"}
+	if strings.Join(gotUIDs, ",") != strings.Join(wantUIDs, ",") {
+		t.Fatalf("kubernetes runtime refs = %v, want %v", gotUIDs, wantUIDs)
+	}
+}
+
+type paramAwareFakeGraphQuery struct {
+	run func(cypher string, params map[string]any) ([]map[string]any, error)
+}
+
+func (f *paramAwareFakeGraphQuery) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	return f.run(cypher, params)
+}
+
+func (f *paramAwareFakeGraphQuery) RunSingle(ctx context.Context, cypher string, params map[string]any) (map[string]any, error) {
+	rows, err := f.Run(ctx, cypher, params)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+func containsString(items []string, target string) bool {
+	for _, item := range items {
+		if item == target {
+			return true
+		}
+	}
+	return false
 }

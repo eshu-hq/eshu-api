@@ -47,6 +47,9 @@ func TestWorkloadContextLimitationEnumListsEveryDeploymentArtifactBound(t *testi
 	t.Parallel()
 
 	enum := workloadContextLimitationEnum(t)
+	if !slices.Contains(enum, LimitationRuntimeTopologyWithheldForScopedToken) {
+		t.Errorf("WorkloadContext.limitations enum = %v, missing emitted reason %q", enum, LimitationRuntimeTopologyWithheldForScopedToken)
+	}
 	for _, reason := range querycontract.DeploymentArtifactBoundReasons() {
 		if !slices.Contains(enum, reason) {
 			t.Errorf("WorkloadContext.limitations enum = %v, missing emitted reason %q", enum, reason)

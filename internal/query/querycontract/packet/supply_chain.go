@@ -300,14 +300,39 @@ func supplyChainPacketSummary(result ExplanationResult) string {
 }
 
 // supplyChainPacketLimitations surfaces readiness constraints as packet
-// limitations. The upstream readiness envelope only populates IncompleteReasons
-// for the target-incomplete state, so a non-ready state is also recorded by name
-// to ensure the packet always explains why the investigation is constrained.
+// limitations. Both non-ready states and ready_with_findings envelopes that
+// still carry coverage gaps (incomplete reasons, incomplete or stale snapshots,
+// or unsupported targets) emit limitations so a positive result never reads as
+// complete collection coverage.
 func supplyChainPacketLimitations(readiness ReadinessEnvelope) []string {
 	limitations := []string{}
 	for _, reason := range readiness.IncompleteReasons {
 		if r := strings.TrimSpace(reason); r != "" {
 			limitations = append(limitations, "readiness: "+r)
+		}
+	}
+	for _, snap := range readiness.SourceSnapshots {
+		if !snap.Complete || snap.Freshness == FreshnessLabelStale {
+			src := strings.TrimSpace(snap.Source)
+			if src == "" {
+				src = "source"
+			}
+			if !snap.Complete {
+				limitations = append(limitations, "readiness: "+src+":snapshot_incomplete")
+			}
+			if snap.Freshness == FreshnessLabelStale {
+				limitations = append(limitations, "readiness: "+src+":snapshot_stale")
+			}
+		}
+	}
+	for _, target := range readiness.UnsupportedTargets {
+		kind := strings.TrimSpace(target.TargetKind)
+		reason := strings.TrimSpace(target.Reason)
+		switch {
+		case kind != "" && reason != "":
+			limitations = append(limitations, "readiness: unsupported:"+kind+":"+reason)
+		case reason != "":
+			limitations = append(limitations, "readiness: unsupported:"+reason)
 		}
 	}
 	if state := strings.TrimSpace(string(readiness.State)); state != "" && !supplyChainReadinessIsReady(readiness.State) {

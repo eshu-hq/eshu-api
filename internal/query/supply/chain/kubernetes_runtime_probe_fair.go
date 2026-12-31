@@ -172,10 +172,10 @@ func queryKubernetesRuntimeCandidates(
 				current := active.Add(1)
 				updateKubernetesRuntimeProbeMaximum(&maximum, current)
 				graphRows, err := graph.Run(workerCtx, KubernetesRuntimeProbeCypher, map[string]any{
-					"subject_digests": []string{plan.Digest},
-					"evidence_source": KubernetesRuntimeEvidenceSource,
-					"resolution_mode": KubernetesRuntimeResolutionMode,
-					"limit":           plan.QueryLimit,
+					"subject_digests":  []string{plan.Digest},
+					"evidence_source":  KubernetesRuntimeEvidenceSource,
+					"resolution_modes": KubernetesRuntimeResolutionModes(),
+					"limit":            plan.QueryLimit,
 				})
 				active.Add(-1)
 				if err != nil {

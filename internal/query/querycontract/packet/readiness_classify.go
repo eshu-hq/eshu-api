@@ -27,9 +27,7 @@ func classifyReadinessState(
 	// exists: advisory presence does not prove this configured NVD target ran.
 	// Keep the legacy target_incomplete flag advisory-guarded for unrelated
 	// in-flight sources.
-	if snapshot.TargetIncomplete && (advisoryCount == 0 ||
-		committedNVDCoverageMissing(snapshot) ||
-		sourceStatesIncomplete(snapshot.SourceStates) || sourceSnapshotsIncomplete(snapshot.SourceSnapshots)) {
+	if targetCollectionIncomplete(sources, snapshot) {
 		return ReadinessStateTargetIncomplete
 	}
 	// A planner skip is a terminal coverage verdict, not in-flight work: every
@@ -79,10 +77,7 @@ func classifyMissingEvidence(
 	snapshot ReadinessSnapshot,
 ) []string {
 	var missing []string
-	if snapshot.TargetIncomplete &&
-		(evidenceFactCount(sources, EvidenceFamilyVulnerabilityAdvisory) == 0 ||
-			committedNVDCoverageMissing(snapshot) ||
-			sourceStatesIncomplete(snapshot.SourceStates) || sourceSnapshotsIncomplete(snapshot.SourceSnapshots)) {
+	if targetCollectionIncomplete(sources, snapshot) {
 		missing = append(missing, MissingEvidenceTargetCollection)
 	}
 	if evidenceFactCount(sources, EvidenceFamilyVulnerabilityAdvisory) == 0 &&
@@ -136,6 +131,13 @@ func classifyMissingEvidence(
 		missing = append(missing, MissingEvidenceUnsupportedTargets)
 	}
 	return UniqueSortedReadinessStrings(missing)
+}
+
+func targetCollectionIncomplete(sources []EvidenceFamily, snapshot ReadinessSnapshot) bool {
+	return snapshot.TargetIncomplete && (evidenceFactCount(sources, EvidenceFamilyVulnerabilityAdvisory) == 0 ||
+		committedNVDCoverageMissing(snapshot) ||
+		sourceStatesIncomplete(snapshot.SourceStates) ||
+		sourceSnapshotsIncomplete(snapshot.SourceSnapshots))
 }
 
 func committedNVDCoverageMissing(snapshot ReadinessSnapshot) bool {

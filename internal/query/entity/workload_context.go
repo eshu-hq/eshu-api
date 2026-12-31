@@ -180,6 +180,9 @@ func (h *Handler) fetchWorkloadContextDecision(ctx context.Context, whereClause 
 	if deploymentEvidence := querycontract.MapValue(row, "deployment_evidence"); len(deploymentEvidence) > 0 {
 		result["deployment_evidence"] = deploymentEvidence
 	}
+	if len(topology.limitations) > 0 {
+		result["limitations"] = append(querycontract.StringSliceVal(result, "limitations"), topology.limitations...)
+	}
 
 	if repoID != "" {
 		repoParams := map[string]any{"repo_id": repoID}

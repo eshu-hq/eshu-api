@@ -5,7 +5,7 @@
   "mounted": 343,
   "disclosed_absent": 5,
   "served": 338,
-  "spec_sha256": "76b8bb8fd9882931cc4bb17b6e75f4b964942d246c55fa17e412ea93ab366c8c",
+  "spec_sha256": "ce4c9c0acf523cbb46b3e485b6c2c62c64e65a9edd953f083fb485ceb2cbf5d2",
   "served_operations": [
     "DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}",
     "DELETE /api/v0/auth/browser-session",

@@ -63,7 +63,7 @@ func TestKubernetesRuntimeProbeCypherIsPortableBoundedThreeArmQuery(t *testing.T
 	}
 	for _, want := range []string{
 		"rel.evidence_source = $evidence_source",
-		"rel.resolution_mode = $resolution_mode",
+		"rel.resolution_mode IN $resolution_modes",
 		"rel.source_digest = candidate_digest",
 		"ORDER BY matched_digest, workload_uid, edge_scope_id, edge_generation_id",
 		"LIMIT $limit",

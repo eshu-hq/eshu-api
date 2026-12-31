@@ -175,20 +175,31 @@ const (
 	ReadinessStateUnsupported ReadinessState = "unsupported"
 )
 
+const (
+	// RepositoryDependencyInventoryPresent reports that active dependency
+	// inventory exists for the requested repository even when zero package
+	// consumption facts matched a target-anchored CVE or package check.
+	RepositoryDependencyInventoryPresent = "present"
+	// RepositoryDependencyInventoryMissing reports that no active dependency
+	// inventory exists for the requested repository.
+	RepositoryDependencyInventoryMissing = "missing"
+)
+
 // ReadinessEnvelope is the readiness payload attached to a
 // vulnerability impact response so a UI, MCP client, or operator can tell
 // "nothing matched" from "Eshu has not collected the evidence yet."
 type ReadinessEnvelope struct {
-	State              ReadinessState      `json:"readiness_state"`
-	TargetScope        TargetScope         `json:"target_scope"`
-	EvidenceSources    []EvidenceFamily    `json:"evidence_sources"`
-	SourceSnapshots    []SourceSnapshot    `json:"source_snapshots,omitempty"`
-	SourceStates       []SourceState       `json:"source_states,omitempty"`
-	UnsupportedTargets []UnsupportedTarget `json:"unsupported_targets,omitempty"`
-	MissingEvidence    []string            `json:"missing_evidence,omitempty"`
-	IncompleteReasons  []string            `json:"incomplete_reasons,omitempty"`
-	Freshness          string              `json:"freshness"`
-	Counts             ReadinessCounts     `json:"counts"`
+	State                         ReadinessState      `json:"readiness_state"`
+	TargetScope                   TargetScope         `json:"target_scope"`
+	EvidenceSources               []EvidenceFamily    `json:"evidence_sources"`
+	SourceSnapshots               []SourceSnapshot    `json:"source_snapshots,omitempty"`
+	SourceStates                  []SourceState       `json:"source_states,omitempty"`
+	UnsupportedTargets            []UnsupportedTarget `json:"unsupported_targets,omitempty"`
+	MissingEvidence               []string            `json:"missing_evidence,omitempty"`
+	IncompleteReasons             []string            `json:"incomplete_reasons,omitempty"`
+	RepositoryDependencyInventory string              `json:"repository_dependency_inventory,omitempty"`
+	Freshness                     string              `json:"freshness"`
+	Counts                        ReadinessCounts     `json:"counts"`
 }
 
 // TargetScope echoes the bounded anchors the caller used so

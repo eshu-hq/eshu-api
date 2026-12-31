@@ -22,6 +22,7 @@ var ListReadinessQuery = ListReadinessQueryCore +
 // package ID, repository ID, image digest, or image ref, in any combination.
 var ListReadinessQueryCore = listSupplyChainImpactReadinessQueryCoreBeforePackageManifest +
 	listSupplyChainImpactReadinessPackageManifestQuery +
+	readinessRepositoryDependencyInventoryCTE +
 	listSupplyChainImpactReadinessQueryCoreAfterPackageManifest
 
 // listSupplyChainImpactReadinessQueryCoreBeforePackageManifest splices the

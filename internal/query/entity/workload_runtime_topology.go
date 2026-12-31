@@ -12,10 +12,18 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
 
+// LimitationRuntimeTopologyWithheldForScopedToken is emitted when
+// FetchWorkloadRuntimeTopology withholds global WorkloadInstance and
+// INSTANCE_OF topology from a scoped caller so empty topology arrays cannot
+// be mistaken for "nothing is running".
+// #nosec G101 -- static limitation identifier whose name contains "Token", not a credential literal
+const LimitationRuntimeTopologyWithheldForScopedToken = "runtime_topology_withheld_for_scoped_token"
+
 type workloadRuntimeTopologyResult struct {
 	instances     []map[string]any
 	topologyEdges []map[string]any
 	limits        map[string]any
+	limitations   []string
 }
 
 // Instances returns the selected runtime instances. Exported as an accessor
@@ -25,6 +33,12 @@ func (r workloadRuntimeTopologyResult) Instances() []map[string]any {
 	return r.instances
 }
 
+// Limitations returns explicit limitations recorded when runtime topology was
+// withheld or otherwise constrained.
+func (r workloadRuntimeTopologyResult) Limitations() []string {
+	return append([]string(nil), r.limitations...)
+}
+
 type workloadDeploymentTopologyResult struct {
 	instances                 []map[string]any
 	topologyEdges             []map[string]any
@@ -32,6 +46,7 @@ type workloadDeploymentTopologyResult struct {
 	instanceLimits            map[string]any
 	platformLimits            map[string]any
 	provisionedPlatformLimits map[string]any
+	limitations               []string
 }
 
 // FetchWorkloadDeploymentTopology reads the workload's deployment topology
@@ -47,6 +62,11 @@ func (h *Handler) FetchWorkloadDeploymentTopology(
 	runtimeResult, err := FetchWorkloadRuntimeTopology(ctx, h.Neo4j, whereClause, params, repoID)
 	if err != nil {
 		return workloadDeploymentTopologyResult{}, err
+	}
+	for _, reason := range runtimeResult.limitations {
+		if reason == LimitationRuntimeTopologyWithheldForScopedToken {
+			h.Instruments.RecordServiceStorySectionWithheld(ctx, "runtime_topology", reason)
+		}
 	}
 	platformResult, err := h.FetchWorkloadPlatformResult(
 		ctx, repoID, querycontract.StringVal(params, "workload_id"), runtimeResult.instances,
@@ -72,6 +92,7 @@ func (h *Handler) FetchWorkloadDeploymentTopology(
 		instanceLimits:            runtimeResult.limits,
 		platformLimits:            platformResult.limits,
 		provisionedPlatformLimits: provisionedResult.limits,
+		limitations:               runtimeResult.limitations,
 	}, nil
 }
 
@@ -98,6 +119,7 @@ func FetchWorkloadRuntimeTopology(
 		return workloadRuntimeTopologyResult{
 			instances:     []map[string]any{},
 			topologyEdges: []map[string]any{},
+			limitations:   []string{LimitationRuntimeTopologyWithheldForScopedToken},
 		}, nil
 	}
 	params = copyStringAnyMap(params)

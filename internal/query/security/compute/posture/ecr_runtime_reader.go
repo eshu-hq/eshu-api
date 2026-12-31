@@ -21,14 +21,22 @@ import (
 var ErrECRRuntimeReferencesTruncated = errors.New("ecr runtime references truncated")
 
 const (
-	ecrRuntimeDigestChunkSize   = 100
-	ecrRuntimeMaxRowsPerQuery   = 2000
-	ecrRuntimeGraphQueryName    = "security.compute_posture.ecr_runtime_references"
-	ecrRuntimeSpanName          = "security.compute_posture.ecr_runtime_references"
-	ecrRuntimeCloudResourceType = "aws_ecs_task"
-	ecrRuntimeK8sEvidenceSource = "reducer/kubernetes-correlation"
-	ecrRuntimeK8sResolutionMode = "digest"
+	ecrRuntimeDigestChunkSize                    = 100
+	ecrRuntimeMaxRowsPerQuery                    = 2000
+	ecrRuntimeGraphQueryName                     = "security.compute_posture.ecr_runtime_references"
+	ecrRuntimeSpanName                           = "security.compute_posture.ecr_runtime_references"
+	ecrRuntimeCloudResourceType                  = "aws_ecs_task"
+	ecrRuntimeK8sEvidenceSource                  = "reducer/kubernetes-correlation"
+	ecrRuntimeK8sResolutionMode                  = "digest"
+	ecrRuntimeK8sOwnedPodCRIDigestResolutionMode = "owned_pod_cri_digest"
 )
+
+func ecrRuntimeK8sResolutionModes() []string {
+	return []string{
+		ecrRuntimeK8sResolutionMode,
+		ecrRuntimeK8sOwnedPodCRIDigestResolutionMode,
+	}
+}
 
 // ecrRuntimeCloudCypher batch-resolves ECS task and Lambda references for a
 // whole digest chunk in one statement (never one query per digest).
@@ -75,7 +83,7 @@ const ecrRuntimeKubernetesCypher = `CALL {
   WITH img
   MATCH (img)<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
   WHERE rel.evidence_source = $evidence_source
-    AND rel.resolution_mode = $resolution_mode
+    AND rel.resolution_mode IN $resolution_modes
     AND rel.source_digest = img.digest
     AND (NOT $scoped OR rel.scope_id IN $scope_ids)
   RETURN 'WorkloadInstance' AS kind, w.uid AS workload_uid,
@@ -88,7 +96,7 @@ const ecrRuntimeKubernetesCypher = `CALL {
   WITH img
   MATCH (img)<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
   WHERE rel.evidence_source = $evidence_source
-    AND rel.resolution_mode = $resolution_mode
+    AND rel.resolution_mode IN $resolution_modes
     AND rel.source_digest = img.digest
     AND (NOT $scoped OR rel.scope_id IN $scope_ids)
   RETURN 'WorkloadInstance' AS kind, w.uid AS workload_uid,
@@ -101,7 +109,7 @@ const ecrRuntimeKubernetesCypher = `CALL {
   WITH img
   MATCH (img)<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
   WHERE rel.evidence_source = $evidence_source
-    AND rel.resolution_mode = $resolution_mode
+    AND rel.resolution_mode IN $resolution_modes
     AND rel.source_digest = img.digest
     AND (NOT $scoped OR rel.scope_id IN $scope_ids)
   RETURN 'WorkloadInstance' AS kind, w.uid AS workload_uid,
@@ -184,10 +192,10 @@ func (r *GraphECRRuntimeReferenceReader) ListECRRuntimeReferences(
 		chunk := digests[start:min(start+ecrRuntimeDigestChunkSize, len(digests))]
 		params := map[string]any{
 			"digests": chunk, "scope_ids": cleanScopes, "scoped": scoped,
-			"resource_types":  []string{ecrRuntimeCloudResourceType, "aws_lambda_function"},
-			"evidence_source": ecrRuntimeK8sEvidenceSource,
-			"resolution_mode": ecrRuntimeK8sResolutionMode,
-			"limit":           ecrRuntimeMaxRowsPerQuery,
+			"resource_types":   []string{ecrRuntimeCloudResourceType, "aws_lambda_function"},
+			"evidence_source":  ecrRuntimeK8sEvidenceSource,
+			"resolution_modes": ecrRuntimeK8sResolutionModes(),
+			"limit":            ecrRuntimeMaxRowsPerQuery,
 		}
 		for _, cypher := range queries {
 			rows, err := r.Graph.Run(ctx, cypher, params)
