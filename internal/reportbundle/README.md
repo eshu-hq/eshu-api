@@ -27,8 +27,8 @@ and validator.
 
 Redaction decides by key name, reusing the SAME rule
 `sdk/go/collector`'s fact emission path enforces
-(`collector.IsSensitiveKeyName`, a thin exported wrapper over the unexported `sensitiveQueryPattern` / `redactionSafePayloadKeys` / `validatePayloadKeys` in `sdk/go/collector/validation.go`), not a value-content scan — matching Ifá's
-established posture that eshu redacts by key name, never by masking value
+(`collector.IsSensitiveKeyName`, a thin exported wrapper over the unexported `sensitiveQueryPattern` / `redactionSafePayloadKeys` / `validatePayloadKeys` in `sdk/go/collector/validation.go`), not a value-content scan — matching Eshu's
+established posture that redaction decides by key name, never by masking value
 content.
 
 A sensitive-named key is **removed from the tree entirely**, not kept with a

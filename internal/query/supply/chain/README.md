@@ -199,7 +199,7 @@ same rule for its two guarded reads on the list, count, and inventory routes
 `TestRepositorySelectorReadsAnswerRetryable503` and
 `TestRepositorySelectorHandlerOwned500RecordsSpanError`.
 
-## Readiness snapshot budget (#930)
+## Readiness snapshot budget
 
 The findings route starts its `readiness_snapshot` read beside the findings
 query (it needs only the request scope) and waits for it before building the

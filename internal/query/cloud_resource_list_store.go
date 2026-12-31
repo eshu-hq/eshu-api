@@ -189,7 +189,7 @@ func buildCloudResourceRuntimeDigestQuery(
 	// cheaper and is wrong: a digest whose first ten (arn, uid) rows are stale,
 	// tombstoned, or outside the caller's grants would return nothing even
 	// though a later row is current and authorized, which is a genuinely
-	// running vulnerable image reported as not running (codex review).
+	// running vulnerable image reported as not running.
 	//
 	// The bound is the shared budget with a floor (see
 	// supplyChainCloudRuntimeProbePerDigestLimit), so a single-digest page keeps

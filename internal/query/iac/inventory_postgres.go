@@ -35,7 +35,7 @@ func NewPostgresIaCInventoryStoreWithReadStore(reader db.Queryer) PostgresIaCInv
 }
 
 // iacLegacyReadModelLabels is the three-label set served by the legacy Summary
-// contract (frozen by IaCReadAdmission v0 and the default B-7 golden snapshot).
+// contract (frozen by IaCReadAdmission v0 and the default Layer 5 Expected Snapshot).
 var iacLegacyReadModelLabels = []string{
 	resourceKindLabels[resourceKindResource],
 	resourceKindLabels[resourceKindModule],

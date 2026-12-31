@@ -117,7 +117,7 @@ const (
 
 // RejectionTally counts identity rejections by reason for one projection
 // build. The zero value is ready to use; a nil tally discards every note so
-// read-only rebuilds of the same rows (keep-lists, Ifa edges) share the
+// read-only rebuilds of the same rows (keep-lists, conformance edges) share the
 // builders without double-counting the write path's emission.
 type RejectionTally struct {
 	BlankSegment       int

@@ -32,7 +32,7 @@ plus the store alias/constructor stanza (both in the single compat bucket `compa
 deliberately: root owns the router and always links into the production
 binary.
 
-## GHSA newest-copy election scope (#930)
+## GHSA newest-copy election scope
 
 The evidence read ranks GHSA `vulnerability.cve` copies per advisory so a
 superseded copy never wins. It used to rank the whole corpus first and filter
@@ -43,7 +43,7 @@ keep predicate, so the winners are the same rows. The catalog read keeps the
 corpus-wide election on purpose. A superseded copy stored under an id spelling
 outside the probed forms (for example whitespace-padded) is not reached
 through the index; a functional index on the election norm would remove that
-limit (see the #930 handoff). Every `JOIN LATERAL ... ON TRUE` leg carries
+limit. Every `JOIN LATERAL ... ON TRUE` leg carries
 `OFFSET 0` so the planner keeps the index-driven nested loop.
 
 ## Exported surface

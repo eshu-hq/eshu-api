@@ -96,7 +96,7 @@ there is no runtime delta to measure.
 From `go/`, run `go test./internal/query/..../internal/mcp/... -count=1`,
 `go test./internal/queryplan/ -count=1`, `go build./...`, and
 `go vet./...`. From the repository root, run
-`scripts/verify-package-docs.sh` and the B-7 golden-corpus proof selected by
+`scripts/verify-package-docs.sh` and the Layer 5 End-to-End Integration Suite proof selected by
 the parent package instructions.
 
 ## Related docs
@@ -128,7 +128,7 @@ service identity and incomplete task enumeration omit the runtime count rather
 than turning an unknown into zero. The count never materializes
 `WorkloadInstance` nodes.
 
-## Provisioning chain reads (#930)
+## Provisioning chain reads
 
 `LoadProvisioningSourceChainsFromCandidates` reads each candidate repository's
 `TerraformModule`, `TerragruntConfig`, and `TerragruntDependency` entities with

@@ -1,7 +1,7 @@
 # Reference: configuring eshu-api
 
 There's not much required to boot standalone: `--addr` (optional) and
-your `ESHU_API_KEY`. `--core-base-url` was removed in ADR-0002 Phase P8
+your `ESHU_API_KEY`. `--core-base-url` was removed during the
 zero-relay cleanup (unknown flags fail closed), and the legacy
 `ESHU_API_*_COMPUTE` cutover flags were removed (see
 [Removed legacy compute cutover flags](#removed-legacy-compute-cutover-flags)). Every local compute lane is wired

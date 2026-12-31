@@ -12,9 +12,9 @@ import (
 )
 
 // reusablePin is the exact eshu-hq/.github commit the caller must pin (v3
-// with docs-check). A pin move fails the tests until the new reusable body is
-// re-verified.
-const reusablePin = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@84ec542767d3c917279e78f09f7a8b15092ce055"
+// with docs-check and public-hygiene). A pin move fails the tests until the
+// new reusable body is re-verified.
+const reusablePin = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@343f038577d14aee2ea588ee4b85827cc0467a9c"
 
 // actionlintSHA256 is the sha256 of actionlint 1.7.12's linux_amd64 tarball.
 const actionlintSHA256 = "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
@@ -23,8 +23,7 @@ const actionlintSHA256 = "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc3
 // separate job because the reusable cannot express scripts/check-parity.sh.
 const parityGate = "github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && (needs.changes.outputs.parity == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))"
 
-// satelliteCoverageGate is the required split-coverage lane's `if:`
-// (eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling).
+// satelliteCoverageGate is the required split-coverage lane's `if:`.
 const satelliteCoverageGate = "github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.shell == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))"
 
 // retiredGates pins every run-* input to the exact expression the retired
@@ -47,9 +46,9 @@ var retiredGates = map[string]string{
 var toolPins = map[string]string{
 	"module":          "eshu-api",
 	"go-version-file": "go.mod",
-	// Combined repo-wide floor: strict monotonic ratchet (may only rise)
-	// following eshu-hq/eshu-api#890 completion; SATELLITE_COVERAGE_FLOOR
-	// stays pinned at 96.5% by TestSatelliteCoverageFloorPinned.
+	// Combined repo-wide floor: strict monotonic ratchet (may only rise);
+	// SATELLITE_COVERAGE_FLOOR stays pinned at 96.5% by
+	// TestSatelliteCoverageFloorPinned.
 	"coverage-floor":         "78.3",
 	"golangci-lint-version":  "v2.13.0",
 	"govulncheck-version":    "v1.9.0",
@@ -217,13 +216,10 @@ func TestCallerCallsPinnedReusable(t *testing.T) {
 }
 
 // TestCallerKeepsFrozenJobNames keeps the org contract: the classifier, the
-// api-specific parity lane, the reusable call, the #446 external-consumer
-// proof lane, the #540 live-PostgreSQL
-// proof lanes (live-postgres and its three supply-chain siblings), the #514 auth-G2 fixture lane, the #557 auth-G3 fixture lane,
-// the #569 auth-G4 fixture lane, the #581 auth-G5a and #582 auth-G5b fixture lanes,
-// the #594 auth-G6a, #597 auth-G6b, #600 auth-G6c, #603 auth-G6d, #606 auth-G7a and #609
-// auth-G7b fixture lanes, the #543 live-Neo4j proof lane,
-// and the only ruleset-required context.
+// api-specific parity lane, the split-coverage lane, the reusable call, the
+// live-PostgreSQL proof lanes (live-postgres and its domain siblings), the
+// auth fixture lanes (G2 through G7b), the live-Neo4j proof lane, and the
+// only ruleset-required context.
 func TestCallerKeepsFrozenJobNames(t *testing.T) {
 	t.Parallel()
 
@@ -304,8 +300,8 @@ func TestParityStaysSeparate(t *testing.T) {
 	if !strings.Contains(body, "run: bash scripts/check-parity.sh") {
 		t.Error("parity no longer runs scripts/check-parity.sh")
 	}
-	// The apilib exemption self-test (eshu-hq/eshu-api#465) rides the same
-	// job: a dropped step would un-pin the exemption's red legs.
+	// The depguard self-test rides the same job: a dropped step would un-pin
+	// its negative checks.
 	if !strings.Contains(body, "run: bash scripts/check-parity-selftest.sh") {
 		t.Error("parity no longer runs scripts/check-parity-selftest.sh")
 	}
@@ -324,8 +320,7 @@ func TestParityStaysSeparate(t *testing.T) {
 	}
 }
 
-// TestSatelliteCoverageStaysSeparate pins the split-coverage gate job
-// mandated by the eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling.
+// TestSatelliteCoverageStaysSeparate pins the split-coverage gate job.
 func TestSatelliteCoverageStaysSeparate(t *testing.T) {
 	t.Parallel()
 
@@ -345,7 +340,7 @@ func TestSatelliteCoverageStaysSeparate(t *testing.T) {
 }
 
 // TestSatelliteCoverageFloorPinned proves Makefile never lowers the immutable
-// 96.5% satellite coverage floor (eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling).
+// 96.5% satellite coverage floor.
 func TestSatelliteCoverageFloorPinned(t *testing.T) {
 	t.Parallel()
 

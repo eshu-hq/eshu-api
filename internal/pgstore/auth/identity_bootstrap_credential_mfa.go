@@ -48,7 +48,7 @@ const localIdentityRecoveryCodeFactorKind = "recovery_code"
 // in identity_mfa_recovery_codes even though TOTP enrollment itself never
 // inserts there. Revoking recovery codes unscoped by owning factor_kind would
 // silently destroy that TOTP factor's backup codes on every bootstrap
-// credential reset (issue #5602 codex review).
+// credential reset.
 func reenrollBootstrapCredentialRecoveryFactor(
 	ctx context.Context,
 	tx db.Transaction,

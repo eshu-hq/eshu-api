@@ -190,13 +190,11 @@ const supportsListRankFilter = `  WHERE ($12 = '' OR severity_bucket = $12)
 
 // ListFindingsFromSupportsQuery is the granted list read of #10880 PR-B2a: the
 // legacy ListFindingsQuery with its fact_records reads swapped for reads of
-// supply_chain_impact_finding_supports. PR-B1 built it test-only and proved it
-// against the legacy read and the PR-B1 theory proof's plan shape; PR-B2a
-// serves it. It takes the SAME 32-parameter slice as ListFindingsQuery, so the
+// supply_chain_impact_finding_supports. It takes the SAME 32-parameter slice as ListFindingsQuery, so the
 // store swaps queries without rebuilding args.
 //
-// It implements the ruled rank-filter order (arbiter ruling for #10880 PR-B1,
-// Q2): the pick runs over the granted supports that pass the key and existence
+// It implements the rank-filter order:
+// the pick runs over the granted supports that pass the key and existence
 // filters, and the rank filters (severity, priority bucket, minimum priority
 // score) then apply to the picked row, before the suppression filters. The
 // legacy read filters first and picks after, so rank cases differ from it on

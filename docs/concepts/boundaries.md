@@ -2,8 +2,8 @@
 
 Think of `eshu-api` as Eshu's standalone HTTP surface. Callers talk to
 `eshu-api` over HTTP; it authenticates requests, validates contract
-shapes, and runs the configured compute lanes locally (zero core HTTP
-relay remains after ADR-0002 Phase P8). Keeping ownership boundaries clear
+shapes, and runs the configured compute lanes locally with no core HTTP
+relay (see [ADR-0002](../decisions/0002-eshu-api-owns-api-compute.md)). Keeping ownership boundaries clear
 still lets the API binary deploy and scale on its own schedule. The
 picture is in [Diagrams](../diagrams/README.md).
 

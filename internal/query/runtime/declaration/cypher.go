@@ -145,7 +145,7 @@ func decidedBelowConditions(n int) []string {
 // producer's digits-only parser (classify.go parseVersion) additionally emits
 // no negative part, while the payload schema itself types parts
 // integer-or-null with no minimum. The observed divergence is
-// specific to the bare form (golden-corpus differential 2026-10-26, run
+// specific to the bare form (End-to-End Integration Suite differential, run
 // 40254280683 failed differential job: identical bounded reads, digest
 // 64a3e2d212f5, on both backends in both pairings, yet the bare-form excluded
 // count read 1 row on NornicDB, digest 7f5ea56384b5, against 0 rows on Neo4j,

@@ -124,8 +124,8 @@ func BuildDeploymentSourceControllerEntity(entity querycontract.EntityContent) (
 //
 // ownRepoWorkloadCount is deliberately NOT how many controller ENTITIES are
 // indexed in workloadRepoID -- an earlier version of this gate counted
-// controllers instead of workloads and was itself a reachable leak (#5471
-// review round 3 P0): a shared repo can define workloads A and B while only
+// controllers instead of workloads and was itself a reachable leak:
+// a shared repo can define workloads A and B while only
 // B's controller has been indexed so far (ordinary partial discovery, not a
 // data error), so a controller-count of 1 does not prove there is only one
 // workload the lone indexed controller could belong to. Tracing A against

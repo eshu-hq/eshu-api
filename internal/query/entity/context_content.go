@@ -52,7 +52,7 @@ func (h *Handler) getEntityContextFromContent(ctx context.Context, entityID stri
 	// candidate scan actually truncated (see
 	// querycontract.ContentRelationshipSet.ScanTruncated and
 	// fetchK8sResourceCandidates), never unconditionally: every existing
-	// cassette and the B-12 20-repo snapshot stay byte-identical because no
+	// cassette and the Layer 5 Expected Snapshot stay byte-identical because no
 	// golden repo has more than RepositorySemanticEntityLimit K8sResource
 	// rows. #5367 tracks real pagination past the limit.
 	if relationshipSet.ScanTruncated {

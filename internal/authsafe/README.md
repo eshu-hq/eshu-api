@@ -51,10 +51,9 @@ This package emits no metric, span or log; a rejected path is reported to the ca
 - **The rule is one function on purpose.** Adding a second entry point here —
   a "lenient" variant, a per-provider override — recreates the drift the
   package was made to remove.
-- **The golden-corpus filter excludes this package** with a stated reason: the
+- **The End-to-End Integration Suite filter excludes this package** with a stated reason: the
   gate authenticates with a static `ESHU_API_KEY` and never performs a sign-in,
   so this code is unreachable from it.
-  `scripts/lib/golden-corpus-filter-exclusions.txt`.
 
 ## Security fix: the `/\` open-redirect bypass
 

@@ -3,7 +3,7 @@
 ## Purpose
 
 Owns the `Handler` HTTP surface: `GET /api/v0/codeowners/ownership`, the
-bounded graph-backed read of Phase 3 `DECLARES_CODEOWNER` edges (Phase 4), pure rule summarization (`SummarizeRules`), and the
+bounded graph-backed read of `DECLARES_CODEOWNER` edges, pure rule summarization (`SummarizeRules`), and the
 `effective_owner` + `default_owners` resolved by
 `resolveEffectiveRepositoryOwner`.
 
@@ -40,7 +40,7 @@ there. `cmd/api` and `the MCP satellite` construct the handler as
 ## Precedence contract
 
 `resolveEffectiveRepositoryOwner` implements the manifest-vs-codeowners
-contract (Phase 4), in order:
+contract, in order:
 
 1. A service-catalog manifest declaration wins when
    `ListServiceCatalogCorrelations` returns a row for the repository with

@@ -5,14 +5,14 @@
 > [Glossary](https://github.com/eshu-hq/eshu/blob/main/docs/public/glossary.md).
 > Eshu is a self-hosted context graph; this repo is its HTTP API.
 
-`eshu-api` is Eshu's standalone pure-Go HTTP API server serving live
-deployments via [`eshu-deploy`](https://github.com/eshu-hq/eshu-deploy). It authenticates callers, resolves versioned routing and
-OpenAPI/contract shapes, and executes all supported operations locally
-against PostgreSQL and Neo4j (with zero dependency on
-`github.com/eshu-hq/eshu/go` and zero outbound HTTP relay to a core
-process). Any unconfigured lane fails closed locally with
-`503 backend_unavailable`. It serves `/api/v0/` and `/api/v1/` alongside
-`/health` (and its `/healthz` alias), `/readyz`, and `/metrics`.
+`eshu-api` is Eshu's standalone pure-Go HTTP API server, deployed through
+[`eshu-deploy`](https://github.com/eshu-hq/eshu-deploy). It authenticates
+callers, serves versioned `/api/v0/` and `/api/v1/` routes alongside
+`/health` (and its `/healthz` alias), `/readyz`, and `/metrics`, and runs
+all supported operations directly against PostgreSQL and Neo4j. It has no
+dependency on `github.com/eshu-hq/eshu/go` and makes no outbound HTTP
+relay calls to a core process; any unconfigured store lane fails closed
+locally with `503 backend_unavailable`.
 
 ```mermaid
 flowchart LR
@@ -27,11 +27,10 @@ stores, and returns the versioned response.
 ## Where the wire shapes come from
 
 Shared wire and API contracts live in
-[`eshu-sdk`](https://github.com/eshu-hq/eshu-sdk), which ships nine Go
-modules: `apicontract`, `collector`, `factschema`, `otel`, `parsercontract`,
-`runtimecontract`, `terraformschema`, `wirecontract`, and `workflowv1`. This
-repo serves them: it owns the routing, auth, and its own OpenAPI
-specification, and it imports no code from the `eshu` core module.
+[`eshu-sdk`](https://github.com/eshu-hq/eshu-sdk). This repo imports
+`collector`, `factschema`, `otel`, `runtimecontract`, `terraformschema`,
+and `wirecontract` from `eshu-sdk`, owns its HTTP routing, auth, and
+OpenAPI specification, and imports no code from the `eshu` core module.
 
 | Repo | Role |
 | --- | --- |
@@ -116,9 +115,10 @@ runs the full stack. New to Eshu? Start at
 
 ## Development
 
-`make ci` runs the same checks as CI (parity, lint, test, race). It needs
-`golangci-lint` v2.13.0 and `git`, and Go files stay at or under 500
-lines.
+`make ci` runs the local verification suite (`parity`, `lint`, `test`, and
+`race`). `make verify` runs the fast pre-push formatting and test helper.
+Development requires Go 1.26.12 (see `go.mod`), `golangci-lint` v2.13.0,
+and `git`. Tracked Go files stay at or under 500 lines.
 
 ## Contributing, security, and license
 

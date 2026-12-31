@@ -16,8 +16,7 @@
 // expected ArgoCD tracking-ids computed, whether an identity-bound match was
 // found, and the tier that decision implies -- an operator can read that
 // span at 3 AM to see exactly why a workload's deployment truth tier changed
-// (or did not) without reproducing the trace call (#5471 review round 2 P1,
-// #5471 codex P1 identity-binding fix).
+// (or did not) without reproducing the trace call.
 
 package impact
 

@@ -83,7 +83,7 @@ anchor seeks every schema label with a uid or id uniqueness constraint
 The Neo4j anchor is schema-closed (PR-B): the unlabeled whole-graph
 fallback that used to follow it is gone. It cost 2,267,037 db hits and about
 1.1 s per miss on the QA environment. The id-anchor census
-(`go/internal/graph/anchor`; reducer gauge `eshu_dp_graph_id_anchor_unreachable_nodes`; the golden-corpus `graph/anchor_census` check) proves that every id-bearing node a writer produces
+(`go/internal/graph/anchor`; reducer gauge `eshu_dp_graph_id_anchor_unreachable_nodes`; the End-to-End Integration Suite `graph/anchor_census` check) proves that every id-bearing node a writer produces
 is reachable through the anchor. A node outside that shape (a `Directory` with an id, an id-only or id != uid node on a uid label) answers 404 on Neo4j, and the
 census counts it. `TestNeo4jEntityContextAnchorAgreesWithTheCensusOnEveryLabel`
 and the live `TestLiveNeo4jSchemaClosedAnchorAgreesWithTheCensus` hold the
@@ -125,7 +125,7 @@ bound counts granted rows only (past the 128-term SHAPE-A cap it fails closed an
 workloads that share a name no longer depend on which row an unordered
 `LIMIT 1` happened to return. A page over the bound returns
 `querycontract.ErrWorkloadSelectorCandidatesExceedBound`, which the handler
-writes as a count-free 409. A bare service name on `/services/{name}/context` that matches more than one granted workload answers the same 409 ambiguity envelope as `/services/{name}/story` (status, selector, candidates, truncated), never a 200 empty stub (#930); the id rung and non-service callers are unchanged. An id-only lookup still reads one row, because
+writes as a count-free 409. A bare service name on `/services/{name}/context` that matches more than one granted workload answers the same 409 ambiguity envelope as `/services/{name}/story` (status, selector, candidates, truncated), never a 200 empty stub; the id rung and non-service callers are unchanged. An id-only lookup still reads one row, because
 `Workload.id` is unique. `fetchServiceWorkloadContext` counts
 `reason=grant_denied` once per request, and only when the name lookup, the id
 lookup, and the read model all came back empty.

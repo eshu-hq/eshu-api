@@ -15,7 +15,7 @@ import (
 // and reachability as the {state} envelope on every impact finding payload, so
 // every read model below filters them from the payload: the fact CTE and the
 // per-support table carry no denormalized columns for either signal. Both
-// filters are rank filters in the arbiter Q2 sense (#10880 PR-B1): they apply
+// filters are rank filters: they apply
 // to the picked row, so a count equals the number of rows the list returns
 // for the same filters on the same route. Every source pick uses the #12366
 // KEV-first total order (priority_score DESC, known_exploited DESC,

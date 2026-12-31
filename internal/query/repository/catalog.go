@@ -192,7 +192,7 @@ func (h *Handler) listCatalogWorkloads(
 
 // filterCatalogWorkloadsForAccess drops workload rows whose owning
 // repository the caller may not see. Unscoped callers (shared/admin/local,
-// including the golden-corpus gate) keep the full listing; a scoped caller
+// including the End-to-End Integration Suite) keep the full listing; a scoped caller
 // sees only granted repositories, so a same-named workload in another
 // tenant never appears here (#5385 T1). Rows with no owning repository
 // fail closed under a scoped caller.

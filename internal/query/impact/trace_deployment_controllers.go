@@ -104,7 +104,7 @@ func (h *Handler) fetchDeploymentSourceGitOpsResult(
 		entities = append(entities, rows...)
 	}
 
-	// #5471 review round 3 P0: own-repo controller trust is gated on
+	// Own-repo controller trust is gated on
 	// WORKLOAD cardinality, not on how many controller entities happen to be
 	// indexed for workloadRepoID (see selectRelevantDeploymentSourceControllers).
 	// A controller-count-only gate is reachable-leak: a shared app-of-apps
@@ -169,8 +169,8 @@ const ownRepoWorkloadCountProbeLimit = 2
 // countWorkloadsDefinedByRepo returns how many Workload nodes the repository
 // DEFINES, capped at ownRepoWorkloadCountProbeLimit. It answers "does this
 // repo define more than one workload" for
-// selectRelevantDeploymentSourceControllers' own-repo trust gate (#5471
-// review round 3 P0) -- a question about workload OWNERSHIP cardinality, not
+// selectRelevantDeploymentSourceControllers' own-repo trust gate --
+// a question about workload OWNERSHIP cardinality, not
 // about how much of the repo's content has been indexed. Nil-safe: returns 0
 // when the graph reader or repoID is unset, matching the graceful-degrade
 // convention the rest of this file follows (e.g. fetchWorkloadLiveEvidence).

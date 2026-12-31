@@ -4,12 +4,12 @@
 // Package reportbundle composes, redacts, digests, and validates deterministic
 // wrong_answer_report.v1 artifacts (report bundles).
 //
-// A report bundle is not a graph export, a fixture, or an Ifá Odù — it is a
+// A report bundle is not a graph export, a fixture, or a conformance case — it is a
 // share-safe snapshot of one query/response pair (surface, target, params,
 // the verbatim query.TruthEnvelope, redacted response data, its
 // replay-equality digest, and evidence references) that a user attaches to a
-// wrong-answer issue report. Slice 2 (a later change) converts a
-// maintainer-confirmed bundle into an Ifá Odù conformance case; this package
+// wrong-answer issue report. A separate converter turns a
+// maintainer-confirmed bundle into a Layer 2 conformance case; this package
 // only owns the bundle itself.
 //
 // # Redaction domains

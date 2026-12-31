@@ -182,7 +182,7 @@ summary_iac AS (
 
 // SummaryForKind returns bounded authoritative totals and selector facets for
 // the requested kind. Legacy config kinds (resource, module, data-source)
-// delegate to Summary so existing callers and the default B-7 snapshot keep
+// delegate to Summary so existing callers and the default Layer 5 Expected Snapshot keep
 // their exact three-kind contract; extended kinds (backend, state-resource)
 // include TerraformBackend and active deduplicated terraform_state_resource
 // counts on both the read-model and active-inventory CTE paths.

@@ -19,7 +19,7 @@ generation was page-capped or partial. The coverage read is grant-scoped
 and bounded; a failed coverage read fails the list request rather than
 presenting the page as complete.
 
-## Posture read budget (#930)
+## Posture read budget
 
 `PostureEnricher.ForService` runs its independent reads (code scanning,
 secret scanning, Dependabot, CVE impact, scanning coverage, package

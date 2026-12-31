@@ -103,7 +103,7 @@ func (h *Handler) listInputInvalidFacts(w http.ResponseWriter, r *http.Request) 
 	// repository-scoped token grants the repository identifier, not the
 	// raw ingestion scope_id, so that comparison would falsely reject a
 	// request for a scope_id that legitimately belongs to an allowed
-	// repository (codex review on PR #5252, issue #4630).
+	// repository.
 	filter := InputInvalidFactListFilter{
 		ScopeID:              scopeID,
 		GenerationID:         strings.TrimSpace(req.GenerationID),

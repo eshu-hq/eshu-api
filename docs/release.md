@@ -105,4 +105,5 @@ green), but every one of them is SBOM-only: no tag carries a compiled
 binary asset. Subsequent releases attach compiled Linux binaries
 alongside the image digest and SBOM/provenance attestations; verify
 binary boot and `/health` checks above before deploying. Standalone
-zero-relay serving landed in ADR-0002 Phase P8.
+zero-relay serving is now the only serving mode (see
+[ADR-0002](decisions/0002-eshu-api-owns-api-compute.md)).

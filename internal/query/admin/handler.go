@@ -108,8 +108,7 @@ type InputInvalidFact = apilibadmin.InputInvalidFact
 // the store query can authorize the requested ScopeID against
 // ingestion_scopes (mirroring DeadLetterListFilter): a repository-scoped
 // token that grants a repository but not the raw ingestion scope_id must
-// still be authorized when the requested ScopeID belongs to that repository
-// (codex review on PR #5252, issue #4630).
+// still be authorized when the requested ScopeID belongs to that repository.
 type InputInvalidFactListFilter = apilibadmin.InputInvalidFactListFilter
 
 // ReplayEvent is an admin-friendly view of a fact_replay_events row. Its

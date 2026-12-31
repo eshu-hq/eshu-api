@@ -16,7 +16,7 @@ import (
 // candidate scan hits repositorySemanticEntityLimit and had to be truncated.
 // It is emitted only when truncation actually occurs (see
 // contentRelationshipSet.scanTruncated) so every repo under the limit --
-// every golden-corpus repo included -- gets byte-identical responses.
+// every End-to-End Integration Suite repo included -- gets byte-identical responses.
 // Pagination past the limit is deferred to #5367; this is disclosure-only
 // so a truncated response is never silently presented as complete.
 // k8sSelectCandidateScanTruncationReason forwards to
