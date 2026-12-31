@@ -197,12 +197,14 @@ ORDER BY rr.source_repo_id ASC, rr.target_repo_id ASC, rr.resolved_id ASC`
 // normalized_source itself carries raw HCL or template interpolation tokens
 // (${...} or {{...}}) across every catalog module read path (#13585, #13678).
 // Rows whose normalized_source is static but whose raw query pin (?ref=${...}
-// or ?ref={{...}}) carried an interpolation stay visible and have their raw
-// source/version sanitized on projection so real module consumers are never
-// dropped.
+// or ?ref={{...}}) or pre-reprojection URL userinfo carried an interpolation
+// stay visible and have their raw source/version sanitized on projection so
+// real module consumers are never dropped. When stripping `?` still leaves an
+// interpolation token in the base URL, sanitizedModuleSourceSQL falls back to
+// d.normalized_source.
 const (
 	excludeInterpolatedModulesSQL = "d.normalized_source NOT LIKE '%${%' AND d.normalized_source NOT LIKE '%{{%'"
-	sanitizedModuleSourceSQL      = "CASE WHEN d.source LIKE '%${%' OR d.source LIKE '%{{%' THEN SPLIT_PART(d.source, '?', 1) ELSE d.source END"
+	sanitizedModuleSourceSQL      = "CASE WHEN d.source LIKE '%${%' OR d.source LIKE '%{{%' THEN CASE WHEN SPLIT_PART(d.source, '?', 1) LIKE '%${%' OR SPLIT_PART(d.source, '?', 1) LIKE '%{{%' THEN d.normalized_source ELSE SPLIT_PART(d.source, '?', 1) END ELSE d.source END"
 	sanitizedRawVersionSQL        = "CASE WHEN d.raw_version LIKE '%${%' OR d.raw_version LIKE '%{{%' THEN '' ELSE d.raw_version END"
 )
 

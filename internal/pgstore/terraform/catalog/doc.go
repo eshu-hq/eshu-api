@@ -15,7 +15,10 @@
 // generation reads (joining ingestion_scopes and scope_generations with
 // status = 'active'), excluding unresolved `${...}` and `{{...}}` normalized
 // module sources and sanitizing interpolated `?ref=${...}` / `?ref={{...}}`
-// query pins on projection while preserving real module consumers, version-skew
-// comparisons with exclusion counts, grouped rollups, active USES_MODULE
-// relationship lookups, and strict tenant repository/scope grant enforcement.
+// query pins and pre-reprojection URL userinfo (falling back to
+// normalized_source when the base URL before `?` still carries an
+// interpolation token) on projection while preserving real module consumers,
+// version-skew comparisons with exclusion counts, grouped rollups, active
+// USES_MODULE relationship lookups, and strict tenant repository/scope grant
+// enforcement.
 package catalog

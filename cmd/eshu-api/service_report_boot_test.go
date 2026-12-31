@@ -150,7 +150,7 @@ func TestServiceReportBootEndToEndHTTP(t *testing.T) {
 		}
 	}
 
-	// 413 Request Entity Too Large (> 1 MiB)
+	// 413 Request Entity Too Large (> 8 MiB)
 	oversize := `{"dossier":{"service":"checkout","pad":"` + strings.Repeat("x", (8<<20)+64) + `"}}`
 	rec413 := httptest.NewRecorder()
 	b.handler.ServeHTTP(rec413, g2PureAuthedReq(http.MethodPost, "/api/v0/service/report/compose", oversize, "secret-key"))
