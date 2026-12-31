@@ -378,7 +378,7 @@ func (q *predicateEvaluatingCoordinatorQueryer) QueryContext(_ context.Context, 
 func TestSummarySourceSHA256DriftGuard(t *testing.T) {
 	t.Parallel()
 
-	const wantActiveWorkSHA256 = "8e0ce234af2968852262c697f62bdea91b9a82c213ab9adbf9de535f73239ce7"
+	const wantActiveWorkSHA256 = "785acf2f3f2ab843522ef8b0b9af9d44e4da330850416bf7135ca381143d47fe"
 	const wantCoordinatorSHA256 = "9780f04b0211a4dc471b7774286b1f7083eb8480f4ea3d182766f53b0310f8ea"
 
 	if got := ActiveWorkSummarySourceSHA256(); got != wantActiveWorkSHA256 {
@@ -404,6 +404,51 @@ func assertPendingFilterSQL(t *testing.T, label, sqlText string) {
 	} {
 		if !strings.Contains(sqlText, want) {
 			t.Fatalf("%s SQL missing active-pending predicate clause %q:\n%s", label, want, sqlText)
+		}
+	}
+}
+
+// TestAbandonedHistoricalFailedPredicatesPinGuards hermetically pins the guard
+// clauses of both abandonedHistoricalFailedWorkItemsPredicateSQL and
+// generationCountsQuery so deleting any safety guard fails before digest checks
+// (#13681).
+func TestAbandonedHistoricalFailedPredicatesPinGuards(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"work.stage IN ('reducer', 'projector')",
+		"work.status IN ('failed', 'dead_letter')",
+		"scope_state.active_generation_id IS NULL",
+		"stale_generation.status = 'failed'",
+		"stale_generation.activated_at IS NULL",
+		"stale_generation.ingested_at < $1::timestamptz - INTERVAL '7 days'",
+		"scope_state.scope_kind = 'vulnerability_intelligence'",
+		"scope_state.scope_kind = 'repository'",
+		"sel.state <> 'selected'",
+		"sel.state = 'selected'",
+		"live.status IN ('pending', 'claimed', 'running', 'retrying')",
+	} {
+		if !strings.Contains(abandonedHistoricalFailedWorkItemsPredicateSQL, want) {
+			t.Fatalf("abandonedHistoricalFailedWorkItemsPredicateSQL missing guard %q:\n%s", want, abandonedHistoricalFailedWorkItemsPredicateSQL)
+		}
+		if !strings.Contains(activeWorkSummaryQuery, want) {
+			t.Fatalf("activeWorkSummaryQuery missing abandoned-failed guard %q", want)
+		}
+	}
+	for _, want := range []string{
+		"WITH failed_generations AS MATERIALIZED",
+		"s.active_generation_id IS NULL",
+		"sg.activated_at IS NULL",
+		"sg.ingested_at < $1::timestamptz - INTERVAL '7 days'",
+		"s.scope_kind = 'vulnerability_intelligence'",
+		"s.scope_kind = 'repository'",
+		"sel.state <> 'selected'",
+		"sel.state = 'selected'",
+		"live.status IN ('pending', 'claimed', 'running', 'retrying')",
+		"HAVING COUNT(*) > 0",
+	} {
+		if !strings.Contains(generationCountsQuery, want) {
+			t.Fatalf("generationCountsQuery missing guard %q:\n%s", want, generationCountsQuery)
 		}
 	}
 }

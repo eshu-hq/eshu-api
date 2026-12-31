@@ -58,7 +58,11 @@ const activeWorkDetailStatuses = `('pending', 'claimed', 'running', 'retrying', 
 // in the detail branch it keeps every row and the history CTEs are empty.
 // The other active-work observers retain their original FROM shape; all use
 // the same generation predicate.
-const activeWorkSummaryFromWhere = activeWorkSummaryWorkInput + activeFactWorkItemsScopeJoinWhere
+const activeWorkSummaryFromWhere = activeWorkSummaryWorkInput +
+	activeFactWorkItemsScopeJoinWhere +
+	"\n  AND NOT (\n    " +
+	abandonedHistoricalFailedWorkItemsPredicateSQL +
+	"\n  )"
 
 // activeWorkSummaryWorkInput is the fenced work input of
 // activeWorkSummaryFromWhere: the six detail statuses when the gate groups
