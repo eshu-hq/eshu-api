@@ -18,8 +18,8 @@ github.com/creack/pty v1.1.9/go.mod h1:oKZEueFk5CKHvIhNR5MUki03XCEU+Q6VDXinZuGJ3
 github.com/crewjam/saml v0.6.5 h1:Bfo8cnXlZPbRBHOpxbkdXNGJ0Y8AkYvexsucMM8G6WA=
 github.com/crewjam/saml v0.6.5/go.mod h1:ec82XietWkOxO0SkkeqNg7g5zBdvi6gnWyUEiFh0c60=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
-github.com/eshu-hq/eshu-sdk/collector v0.6.0 h1:uxjHkDTFZrvGgcxhrumPE6xzvWpPuPcO/h89bg7xTjw=
-github.com/eshu-hq/eshu-sdk/collector v0.6.0/go.mod h1:Qk5C32THibALhE9cPtQrQ48S0DAxtStJobU2ApqI2MI=
+github.com/eshu-hq/eshu-sdk/collector v0.6.1 h1:0lzF76dvf3vSEQd7iadLAoJEjJwJ/dvvd+wJpR8x/Lw=
+github.com/eshu-hq/eshu-sdk/collector v0.6.1/go.mod h1:Qk5C32THibALhE9cPtQrQ48S0DAxtStJobU2ApqI2MI=
 github.com/eshu-hq/eshu-sdk/factschema v0.4.0 h1:jCDYZlXPYv5eSgh/9gQyVYlLaq1OnXQRGxVYlsFi3fY=
 github.com/eshu-hq/eshu-sdk/factschema v0.4.0/go.mod h1:4c9IutOBr9AEZWeBx8AJejafz80Cq2vTf2KfIJ7pr/Y=
 github.com/eshu-hq/eshu-sdk/otel v0.1.0 h1:gXqS0S4Pn7/PEAQtzCiXGZP/wKY5M7L5wPENO2tRZ1E=
