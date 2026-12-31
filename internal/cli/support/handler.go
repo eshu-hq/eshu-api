@@ -180,7 +180,7 @@ func unwrapComposeEnvelope(dossier map[string]any, truth *querycontract.TruthEnv
 			payload = data
 			if truth == nil {
 				if raw, present := dossier["truth"]; present && raw != nil {
-					decoded, err := decodeEmbeddedTruth(raw)
+					decoded, err := decodeEmbeddedTruth("dossier truth", raw)
 					if err != nil {
 						return nil, nil, err
 					}
@@ -193,7 +193,7 @@ func unwrapComposeEnvelope(dossier map[string]any, truth *querycontract.TruthEnv
 	if truth == nil {
 		if packet, ok := payload["answer_packet"].(map[string]any); ok {
 			if raw, present := packet["truth"]; present && raw != nil {
-				decoded, err := decodeEmbeddedTruth(raw)
+				decoded, err := decodeEmbeddedTruth("dossier answer_packet truth", raw)
 				if err != nil {
 					return nil, nil, err
 				}
@@ -204,22 +204,22 @@ func unwrapComposeEnvelope(dossier map[string]any, truth *querycontract.TruthEnv
 	return payload, truth, nil
 }
 
-func decodeEmbeddedTruth(raw any) (*querycontract.TruthEnvelope, error) {
+func decodeEmbeddedTruth(source string, raw any) (*querycontract.TruthEnvelope, error) {
 	encoded, err := json.Marshal(raw)
 	if err != nil {
-		return nil, fmt.Errorf("encode embedded dossier truth: %w", err)
+		return nil, fmt.Errorf("encode embedded %s: %w", source, err)
 	}
 	var decoded querycontract.TruthEnvelope
 	dec := json.NewDecoder(bytes.NewReader(encoded))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&decoded); err != nil {
-		return nil, fmt.Errorf("decode embedded dossier truth: %w", err)
+		return nil, fmt.Errorf("decode embedded %s: %w", source, err)
 	}
 	if err := dec.Decode(&struct{}{}); err != io.EOF {
-		return nil, errors.New("embedded dossier truth must hold one JSON object")
+		return nil, fmt.Errorf("embedded %s must hold one JSON object", source)
 	}
 	if strings.TrimSpace(string(decoded.Level)) == "" {
-		return nil, errors.New("embedded dossier truth requires non-empty level")
+		return nil, fmt.Errorf("embedded %s requires non-empty level", source)
 	}
 	return &decoded, nil
 }

@@ -126,6 +126,9 @@ func TestComposeEndpointAcceptsDefaultFlatLiveStory13682(t *testing.T) {
 				body := mustJSON(t, map[string]any{"dossier": dossier})
 				rec := serveRequest(t, http.MethodPost, "/api/v0/service/report/compose", body, querycontract.EnvelopeMIMEType)
 				requireBadRequest(t, rec.Body.Bytes(), rec.Code, "compose answer_packet.truth "+name)
+				if !strings.Contains(rec.Body.String(), "dossier answer_packet truth") {
+					t.Fatalf("error body = %q, want mention of dossier answer_packet truth", rec.Body.String())
+				}
 			})
 		}
 	})
