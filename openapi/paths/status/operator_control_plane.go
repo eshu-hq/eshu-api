@@ -46,7 +46,7 @@ const OperatorControlPlane = `
                             "overdue_claims": {"type": "integer", "description": "Claims past their claim_until without a terminal update. Owner: query.operatorQueueToMap via OverdueClaims."},
                             "oldest_outstanding_age": {"type": "number", "description": "Age in seconds of the oldest outstanding item. Owner: query.operatorQueueToMap via OldestOutstandingAge."},
                             "oldest_outstanding_age_ms": {"type": "integer", "description": "Age in whole milliseconds of the oldest outstanding item. Owner: query.operatorQueueToMap via OldestOutstandingAge."},
-                            "coordinator_oldest_pending": {"type": "number", "description": "Age in seconds of the oldest active pending coordinator claim, excluding disabled, claims-disabled, or deactivated collector instances and orphaned pending rows older than 7 days with no collector_instances record. Owner: query.operatorQueueToMap via OldestPendingAge."}
+                            "coordinator_oldest_pending": {"type": "number", "description": "Age in seconds of the oldest active pending coordinator workflow item, excluding disabled, claims-disabled, or deactivated collector instances and orphaned pending rows older than 7 days with no collector_instances record. Owner: query.operatorQueueToMap via OldestPendingAge."}
                           }
                         },
                         "stuck": {

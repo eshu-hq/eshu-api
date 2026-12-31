@@ -147,7 +147,7 @@ const (
     "completeness_counts": {"type": "array", "description": "Completeness rows by state. Owner: status_mappers.go coordinatorToMap over namedCountsToSlice.", "items": ` + namedCountItemSchema + `},
     "active_claims": {"type": "integer", "description": "Claims under an active claim or lease. Owner: status_mappers.go coordinatorToMap."},
     "overdue_claims": {"type": "integer", "description": "Claims past their claim_until without a terminal update. Owner: status_mappers.go coordinatorToMap."},
-    "oldest_pending_age": {"type": "number", "description": "Age in seconds of the oldest active pending claim, excluding rows owned by disabled, claims-disabled, or deactivated collector instances and orphaned pending rows older than 7 days with no collector_instances record."},
+    "oldest_pending_age": {"type": "number", "description": "Age in seconds of the oldest active pending workflow item, excluding rows owned by disabled, claims-disabled, or deactivated collector instances and orphaned pending rows older than 7 days with no collector_instances record."},
     "recent_failures": {"type": "object", "description": "Recent failure window; absent when the snapshot carries none.", "properties": {
       "window_seconds": {"type": "number", "description": "Failure window length in seconds. Owner: status_mappers.go coordinatorToMap."},
       "failed_runs": {"type": "integer", "description": "Runs that failed inside the window. Owner: status_mappers.go coordinatorToMap."},

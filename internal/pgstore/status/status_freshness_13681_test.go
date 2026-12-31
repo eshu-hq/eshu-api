@@ -168,7 +168,7 @@ func TestCoordinatorPendingQueriesExcludeDeactivatedAndAbandonedItems(t *testing
 			}
 		case strings.Contains(rec.sql, "last_failure_class"):
 			sawFailureClasses = true
-			assertPendingInstanceGuardSQL(t, "collector_backpressure_failure_classes", rec.sql)
+			assertPendingFilterSQL(t, "collector_backpressure_failure_classes", rec.sql)
 			if len(rec.args) != 1 || !rec.args[0].(time.Time).Equal(asOf) {
 				t.Fatalf("collector_backpressure_failure_classes args = %v, want [%v]", rec.args, asOf)
 			}
@@ -379,7 +379,7 @@ func TestSummarySourceSHA256DriftGuard(t *testing.T) {
 	t.Parallel()
 
 	const wantActiveWorkSHA256 = "8e0ce234af2968852262c697f62bdea91b9a82c213ab9adbf9de535f73239ce7"
-	const wantCoordinatorSHA256 = "cdd7862e5f1fa2312f4c4b45c5d7b380bf01a92607e5c149b669de3f6268d3c7"
+	const wantCoordinatorSHA256 = "9780f04b0211a4dc471b7774286b1f7083eb8480f4ea3d182766f53b0310f8ea"
 
 	if got := ActiveWorkSummarySourceSHA256(); got != wantActiveWorkSHA256 {
 		t.Errorf("ActiveWorkSummarySourceSHA256() = %q, want %q", got, wantActiveWorkSHA256)
@@ -404,22 +404,6 @@ func assertPendingFilterSQL(t *testing.T, label, sqlText string) {
 	} {
 		if !strings.Contains(sqlText, want) {
 			t.Fatalf("%s SQL missing active-pending predicate clause %q:\n%s", label, want, sqlText)
-		}
-	}
-}
-
-func assertPendingInstanceGuardSQL(t *testing.T, label, sqlText string) {
-	t.Helper()
-	for _, want := range []string{
-		"FROM collector_instances AS inst",
-		"inst.instance_id = workflow_work_items.collector_instance_id",
-		"inst.collector_kind = workflow_work_items.collector_kind",
-		"NOT inst.enabled",
-		"OR NOT inst.claims_enabled",
-		"OR inst.deactivated_at IS NOT NULL",
-	} {
-		if !strings.Contains(sqlText, want) {
-			t.Fatalf("%s SQL missing active-pending instance guard %q:\n%s", label, want, sqlText)
 		}
 	}
 }
