@@ -103,8 +103,10 @@ The OpenAPI 3.0.3 specification is served at `GET /api/v0/openapi.json`.
 
 ## Related repos
 
-[eshu](https://github.com/eshu-hq/eshu) holds the core: ingestion,
-parsing, the reducer, and the Console.
+[eshu](https://github.com/eshu-hq/eshu) holds the core data plane:
+ingestion, the reducer, and graph/content projection. Parsing lives in
+[eshu-parser](https://github.com/eshu-hq/eshu-parser), and the web UI
+lives in [eshu-console](https://github.com/eshu-hq/eshu-console).
 [eshu-cli](https://github.com/eshu-hq/eshu-cli) is the command line,
 [eshu-mcp](https://github.com/eshu-hq/eshu-mcp) serves tools to AI
 assistants (both query this API), and [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)

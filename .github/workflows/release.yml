@@ -1,10 +1,11 @@
 # eshu-api release (Refs eshu-hq/eshu#9520, part of eshu-hq/eshu#6707).
 #
 # Pushes to main and tags `v*` publish `ghcr.io/eshu-hq/eshu-api` images
-# with SLSA provenance, an SPDX SBOM, SBOM attestation, and a Trivy
-# vulnerability gate, and cross-compiles the `eshu-api` binary for
-# linux/amd64+arm64 (matching IMAGE_PLATFORMS). Version-tag pushes
-# additionally cut a GitHub Release carrying the SBOM and both binaries.
+# with SLSA provenance, keyless Cosign image signing and verification, an
+# SPDX SBOM, SBOM attestation, and a Trivy vulnerability gate, and
+# cross-compiles the `eshu-api` binary for linux/amd64+arm64 (matching
+# IMAGE_PLATFORMS). Version-tag pushes additionally cut a GitHub Release
+# carrying the SBOM and both binaries.
 # PRs never push: the `image` lane in ci.yml proves the
 # Dockerfile still builds, and this workflow pushes only on push events
 # (main branch or version tag). Publish steps gate on the push event (not
@@ -26,6 +27,7 @@
 #   docker/metadata-action v5            c299e40c65443455700f0fdfc63efafe5b349051
 #   docker/build-push-action v6          10e90e3645eae34f1e60eeb005ba3a3d33f178e8
 #   actions/attest-build-provenance v2   96b4a1ef7235a096b17240c259729fdd70c83d45
+#   sigstore/cosign-installer v4.1.4     881c63bd87e38389154debd8331404ce7ca8a3ab
 #   actions/attest v4                    1e69f48acb82d1966a394da916b4c1698aa569d6
 #   anchore/sbom-action v0               e22c389904149dbc22b58101806040fa8d37a610
 #   aquasecurity/trivy-action 0.36.0     ed142fd0673e97e23eac54620cfb913e5ce36c25
@@ -154,6 +156,23 @@ jobs:
           subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+      - name: Install cosign
+        if: github.event_name == 'push'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign Docker image
+        if: github.event_name == 'push'
+        env:
+          IMAGE_REF: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE_REF}"
+      - name: Verify Docker image signature
+        if: github.event_name == 'push'
+        env:
+          CERTIFICATE_IDENTITY: https://github.com/${{ github.workflow_ref }}
+          IMAGE_REF: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+        run: |
+          cosign verify "${IMAGE_REF}" \
+            --certificate-identity "${CERTIFICATE_IDENTITY}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
       - name: Prepare SBOM output
         if: github.event_name == 'push'
         run: mkdir -p dist
@@ -291,5 +310,5 @@ jobs:
           body: |
             Image: `${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ needs.build-and-push.outputs.digest }}`
             Binaries: `eshu-api-linux-amd64` and `eshu-api-linux-arm64` (statically linked; CGO_ENABLED=1 with netgo/osusergo for the tree-sitter parsers, `-trimpath`).
-            Provenance and SBOM attestations are attached to the image in GHCR.
+            Provenance, SBOM attestations, and Cosign keyless signature are attached to the image in GHCR.
             Scan: Trivy HIGH/CRITICAL gate passed on this digest.

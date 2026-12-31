@@ -128,11 +128,14 @@ func TestReleaseTagGuardsRunBeforeAnyBuildOrPush(t *testing.T) {
 }
 
 // TestReleaseKeepsPublishSteps guards against a guard edit dropping the
-// attestation, SBOM, scan, binary, or Release steps.
+// attestation, Cosign signing, SBOM, scan, binary, or Release steps.
 func TestReleaseKeepsPublishSteps(t *testing.T) {
 	text := stripComments(readFile(t, releaseWorkflow))
 	for _, want := range []string{
 		"actions/attest-build-provenance@",
+		"sigstore/cosign-installer@",
+		"cosign sign --yes",
+		"cosign verify",
 		"anchore/sbom-action@",
 		"actions/attest@",
 		"gh attestation verify",
@@ -151,6 +154,50 @@ func TestReleaseKeepsPublishSteps(t *testing.T) {
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("release.yml lost %q", want)
+		}
+	}
+}
+
+// TestReleaseCosignSignAndVerify pins keyless Cosign signing and signature
+// verification to push events, SHA-pinned cosign-installer, and OIDC identity
+// verification alongside id-token: write permissions.
+func TestReleaseCosignSignAndVerify(t *testing.T) {
+	text := stripComments(readFile(t, releaseWorkflow))
+	if !strings.Contains(text, "id-token: write") {
+		t.Error("release.yml build-and-push must request id-token: write for keyless Cosign signing")
+	}
+
+	install := releaseStep(t, "Install cosign")
+	for _, want := range []string{
+		"if: github.event_name == 'push'",
+		"sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab",
+	} {
+		if !strings.Contains(install, want) {
+			t.Errorf("Install cosign step missing %q:\n%s", want, install)
+		}
+	}
+
+	sign := releaseStep(t, "Sign Docker image")
+	for _, want := range []string{
+		"if: github.event_name == 'push'",
+		"IMAGE_REF: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}",
+		`cosign sign --yes "${IMAGE_REF}"`,
+	} {
+		if !strings.Contains(sign, want) {
+			t.Errorf("Sign Docker image step missing %q:\n%s", want, sign)
+		}
+	}
+
+	verify := releaseStep(t, "Verify Docker image signature")
+	for _, want := range []string{
+		"if: github.event_name == 'push'",
+		"CERTIFICATE_IDENTITY: https://github.com/${{ github.workflow_ref }}",
+		`cosign verify "${IMAGE_REF}"`,
+		`--certificate-identity "${CERTIFICATE_IDENTITY}"`,
+		`--certificate-oidc-issuer "https://token.actions.githubusercontent.com"`,
+	} {
+		if !strings.Contains(verify, want) {
+			t.Errorf("Verify Docker image signature step missing %q:\n%s", want, verify)
 		}
 	}
 }
