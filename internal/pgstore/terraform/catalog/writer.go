@@ -84,9 +84,10 @@ func (w *Writer) ReplaceScopeGeneration(
 		}
 	}
 
-	for start := 0; start < len(modules); start += writeBatchSize {
-		end := min(start+writeBatchSize, len(modules))
-		if err := insertModuleBatch(ctx, tx, scopeID, generationID, modules[start:end]); err != nil {
+	filteredModules := filterUninterpolatedModules(modules)
+	for start := 0; start < len(filteredModules); start += writeBatchSize {
+		end := min(start+writeBatchSize, len(filteredModules))
+		if err := insertModuleBatch(ctx, tx, scopeID, generationID, filteredModules[start:end]); err != nil {
 			return err
 		}
 	}
@@ -231,4 +232,21 @@ DO UPDATE SET
 		return fmt.Errorf("insert terraform module declarations batch: %w", err)
 	}
 	return nil
+}
+
+// filterUninterpolatedModules omits module declarations carrying raw HCL
+// interpolation tokens (${...}) so unresolved template expressions are not
+// persisted into terraform_module_declarations (#13678).
+func filterUninterpolatedModules(rows []ModuleDeclarationRow) []ModuleDeclarationRow {
+	if len(rows) == 0 {
+		return nil
+	}
+	out := make([]ModuleDeclarationRow, 0, len(rows))
+	for _, row := range rows {
+		if strings.Contains(row.Source, "${") || strings.Contains(row.NormalizedSource, "${") {
+			continue
+		}
+		out = append(out, row)
+	}
+	return out
 }

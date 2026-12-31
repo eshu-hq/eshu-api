@@ -49,7 +49,7 @@ const Compose = `
                       "result_limits": {"type": "object", "additionalProperties": true, "description": "Story result-limit block; its truncated flag marks every story-sourced section truncated."}
                     }
                   },
-                  "truth": {"type": "object", "description": "Truth envelope of the captured story response, carried verbatim onto each story-sourced section. When omitted, the truth inside a pasted {data, truth} dossier envelope is used; with neither, every section composes unsupported instead of fabricating confidence."},
+                  "truth": {"type": "object", "description": "Truth envelope of the captured story response, carried verbatim onto each story-sourced section. When omitted, the truth inside a pasted {data, truth} dossier envelope or a default live /story answer_packet.truth is used; with neither, every section composes unsupported instead of fabricating confidence."},
                   "supply_chain": {"type": "object"},
                   "supply_chain_truth": {"type": "object"}
                 }
@@ -66,7 +66,7 @@ const Compose = `
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
           "413": {
-            "description": "Request body exceeds the 1 MiB compose cap (error envelope)"
+            "description": "Request body exceeds the 8 MiB compose cap (error envelope)"
           },
           "500": {"$ref": "#/components/responses/InternalError"}
         }

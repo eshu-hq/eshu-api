@@ -110,6 +110,7 @@ func (r *Reader) ListModuleConsumerCounts(
 	}
 
 	var b sqlBuilder
+	b.addCond(excludeInterpolatedModulesSQL)
 	b.addCond("d.normalized_source = ANY(" + b.addArg(array.StringArray(sources)) + "::text[])")
 	b.appendGrantPredicate(filter.Scoped, filter.AllowedRepoIDs, filter.AllowedScopeIDs)
 
@@ -192,7 +193,13 @@ ORDER BY rr.source_repo_id ASC, rr.target_repo_id ASC, rr.resolved_id ASC`
 	return edges, nil
 }
 
+// excludeInterpolatedModulesSQL filters out unexpanded HCL interpolation
+// tokens (${...}) in both raw source and normalized_source across every
+// catalog module read path (#13678).
+const excludeInterpolatedModulesSQL = "STRPOS(d.source, '${') = 0 AND STRPOS(d.normalized_source, '${') = 0"
+
 func appendModuleBasePredicates(b *sqlBuilder, filter ModuleFilter) {
+	b.addCond(excludeInterpolatedModulesSQL)
 	if norm := strings.TrimSpace(filter.Source); norm != "" {
 		b.addCond("d.normalized_source = " + b.addArg(norm))
 	}
