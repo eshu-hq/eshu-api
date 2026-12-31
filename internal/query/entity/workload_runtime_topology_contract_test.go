@@ -108,6 +108,9 @@ func TestFetchWorkloadDeploymentTopologyOmitsUnownedRuntimeForScopedTokens(t *te
 	if calls != 0 {
 		t.Fatalf("graph calls = %d, want zero for scoped token", calls)
 	}
+	if got := result.limitations; len(got) != 1 || got[0] != LimitationRuntimeTopologyWithheldForScopedToken {
+		t.Fatalf("limitations = %#v, want [%q]", got, LimitationRuntimeTopologyWithheldForScopedToken)
+	}
 }
 
 func TestFetchWorkloadPlatformResultReportsSentinel(t *testing.T) {
@@ -195,6 +198,9 @@ func TestFetchWorkloadRuntimeTopologyReturnsObservedIdentityEdges(t *testing.T) 
 	if querycontract.BoolVal(result.limits, "truncated") {
 		t.Fatalf("limits = %#v, want complete", result.limits)
 	}
+	if len(result.Limitations()) != 0 {
+		t.Fatalf("unscoped limitations = %#v, want empty", result.Limitations())
+	}
 }
 
 func TestFetchWorkloadRuntimeTopologyRejectsNonJSONRelationshipProperties(t *testing.T) {
@@ -265,6 +271,71 @@ func TestFetchWorkloadRuntimeTopologyOmitsUnownedInstancesForScopedTokens(t *tes
 	}
 	if calls != 0 {
 		t.Fatalf("graph calls = %d, want zero for scoped token", calls)
+	}
+	if got := result.Limitations(); len(got) != 1 || got[0] != LimitationRuntimeTopologyWithheldForScopedToken {
+		t.Fatalf("scoped limitations = %#v, want [%q]", got, LimitationRuntimeTopologyWithheldForScopedToken)
+	}
+}
+
+func TestFetchWorkloadContextSurfacesRuntimeTopologyWithheldLimitationForScopedCaller(t *testing.T) {
+	t.Parallel()
+
+	reader := graph.FakeGraphReader{RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+		switch {
+		case strings.Contains(cypher, "MATCH (w:Workload)"):
+			return []map[string]any{{
+				"id": "workload:orders", "name": "orders", "kind": "service",
+				"repo_id": "repository:orders", "repo_name": "orders",
+			}}, nil
+		case strings.Contains(cypher, "MATCH (w:Workload {id: $workload_id})<-[:DEFINES]-(r:Repository)"):
+			return []map[string]any{{
+				"repo_id": "repository:orders", "repo_name": "orders",
+			}}, nil
+		case strings.Contains(cypher, "MATCH (i:WorkloadInstance)-[instanceOf:INSTANCE_OF]->(w:Workload)"):
+			return []map[string]any{{
+				"repo_id": "repository:orders", "repo_name": "orders",
+				"workload_id": "workload:orders", "workload_name": "orders",
+				"instance_id": "workload-instance:orders:prod", "environment": "prod",
+			}}, nil
+		default:
+			return []map[string]any{}, nil
+		}
+	}}
+
+	handler := &Handler{Neo4j: reader}
+	scopedCtx := auth.ContextWithAuthContext(t.Context(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		AllowedRepositoryIDs: []string{"repository:orders"},
+	})
+	scopedResult, err := handler.FetchWorkloadContextForOperation(
+		scopedCtx, "w.id = $workload_id", map[string]any{"workload_id": "workload:orders"}, "workload_context",
+	)
+	if err != nil {
+		t.Fatalf("scoped FetchWorkloadContextForOperation() error = %v", err)
+	}
+	if instances := querycontract.MapSliceValue(scopedResult, "instances"); len(instances) != 0 {
+		t.Fatalf("scoped instances = %#v, want empty", instances)
+	}
+	if edges := querycontract.MapSliceValue(scopedResult, "topology_edges"); len(edges) != 0 {
+		t.Fatalf("scoped topology_edges = %#v, want empty", edges)
+	}
+	scopedLimitations := querycontract.StringSliceVal(scopedResult, "limitations")
+	if !querycontract.ContainsString(scopedLimitations, LimitationRuntimeTopologyWithheldForScopedToken) {
+		t.Fatalf("scoped limitations = %#v, want %q", scopedLimitations, LimitationRuntimeTopologyWithheldForScopedToken)
+	}
+
+	unscopedResult, err := handler.FetchWorkloadContextForOperation(
+		t.Context(), "w.id = $workload_id", map[string]any{"workload_id": "workload:orders"}, "workload_context",
+	)
+	if err != nil {
+		t.Fatalf("unscoped FetchWorkloadContextForOperation() error = %v", err)
+	}
+	if instances := querycontract.MapSliceValue(unscopedResult, "instances"); len(instances) != 1 {
+		t.Fatalf("unscoped instances = %#v, want 1", instances)
+	}
+	unscopedLimitations := querycontract.StringSliceVal(unscopedResult, "limitations")
+	if querycontract.ContainsString(unscopedLimitations, LimitationRuntimeTopologyWithheldForScopedToken) {
+		t.Fatalf("unscoped limitations = %#v, must not contain %q", unscopedLimitations, LimitationRuntimeTopologyWithheldForScopedToken)
 	}
 }
 

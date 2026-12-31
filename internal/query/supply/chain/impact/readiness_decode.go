@@ -16,22 +16,24 @@ import (
 )
 
 const (
-	sourceSnapshotFamilyMarker    = "vulnerability.source_snapshot"
-	sourceStateFamilyMarker       = "vulnerability.source_state"
-	sourceStateOverflowMarker     = "vulnerability.source_state_overflow"
-	sourceStateInvalidMarker      = "vulnerability.source_state_invalid"
-	unsupportedTargetFamilyMarker = "vulnerability.unsupported_target"
+	sourceSnapshotFamilyMarker                = "vulnerability.source_snapshot"
+	sourceStateFamilyMarker                   = "vulnerability.source_state"
+	sourceStateOverflowMarker                 = "vulnerability.source_state_overflow"
+	sourceStateInvalidMarker                  = "vulnerability.source_state_invalid"
+	unsupportedTargetFamilyMarker             = "vulnerability.unsupported_target"
+	repositoryDependencyInventoryFamilyMarker = "repository.dependency_inventory"
 )
 
 type readinessSnapshotAccumulator struct {
-	families            map[string]packet.EvidenceFamily
-	targetIncomplete    bool
-	incompleteReasons   []string
-	sourceSnapshots     []packet.SourceSnapshot
-	sourceStates        []packet.SourceState
-	unsupportedTargets  []packet.UnsupportedTarget
-	sourceStateInvalid  bool
-	sourceStateOverflow bool
+	families                             map[string]packet.EvidenceFamily
+	targetIncomplete                     bool
+	incompleteReasons                    []string
+	sourceSnapshots                      []packet.SourceSnapshot
+	sourceStates                         []packet.SourceState
+	unsupportedTargets                   []packet.UnsupportedTarget
+	sourceStateInvalid                   bool
+	sourceStateOverflow                  bool
+	repositoryDependencyInventoryPresent *bool
 }
 
 func newReadinessSnapshotAccumulator() *readinessSnapshotAccumulator {
@@ -91,6 +93,11 @@ func (a *readinessSnapshotAccumulator) foldRows(rows db.Rows, freshnessCutoff ti
 				return err
 			}
 			a.unsupportedTargets = append(a.unsupportedTargets, decodedTargets...)
+		case repositoryDependencyInventoryFamilyMarker:
+			present := factCount > 0
+			if a.repositoryDependencyInventoryPresent == nil || present {
+				a.repositoryDependencyInventoryPresent = &present
+			}
 		default:
 			existing, ok := a.families[family]
 			if !ok {
@@ -152,12 +159,13 @@ func (a *readinessSnapshotAccumulator) finalize() packet.ReadinessSnapshot {
 	}
 
 	return packet.ReadinessSnapshot{
-		EvidenceSources:    sources,
-		SourceSnapshots:    a.sourceSnapshots,
-		SourceStates:       a.sourceStates,
-		UnsupportedTargets: a.unsupportedTargets,
-		TargetIncomplete:   a.targetIncomplete,
-		IncompleteReasons:  packet.UniqueSortedReadinessStrings(a.incompleteReasons),
+		EvidenceSources:                      sources,
+		SourceSnapshots:                      a.sourceSnapshots,
+		SourceStates:                         a.sourceStates,
+		UnsupportedTargets:                   a.unsupportedTargets,
+		TargetIncomplete:                     a.targetIncomplete,
+		IncompleteReasons:                    packet.UniqueSortedReadinessStrings(a.incompleteReasons),
+		RepositoryDependencyInventoryPresent: a.repositoryDependencyInventoryPresent,
 	}
 }
 

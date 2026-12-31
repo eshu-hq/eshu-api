@@ -24,6 +24,138 @@ func TestPositiveFindingStillWinsWhenCollectionCoverageIsIncomplete(t *testing.T
 	}
 }
 
+func TestInvestigationPacketRetainsCoverageLimitationsWhenFindingsExist(t *testing.T) {
+	t.Parallel()
+
+	t.Run("incomplete collection with findings keeps ready_with_findings and surfaces limitations", func(t *testing.T) {
+		t.Parallel()
+		scope := TargetScope{CVEID: "CVE-2026-9227"}
+		snapshot := ReadinessSnapshot{
+			TargetIncomplete:  true,
+			IncompleteReasons: []string{"nvd:committed_snapshot_missing"},
+			SourceStates: []SourceState{{
+				CollectorInstanceID: "instance", ScopeID: "scope", Source: "nvd",
+				FreshnessState: "fresh", TerminalStatus: "succeeded",
+			}},
+		}
+		envelope := BuildReadiness(scope, []FindingResult{{FindingID: "finding-1", Status: "affected_exact"}}, false, snapshot)
+		if envelope.State != ReadinessStateReadyWithFindings {
+			t.Fatalf("readiness_state = %q, want %q", envelope.State, ReadinessStateReadyWithFindings)
+		}
+		if len(envelope.IncompleteReasons) != 1 || envelope.IncompleteReasons[0] != "nvd:committed_snapshot_missing" {
+			t.Fatalf("incomplete_reasons = %#v, want [nvd:committed_snapshot_missing]", envelope.IncompleteReasons)
+		}
+		result := completeSupplyChainResult()
+		result.Readiness = envelope
+		pkt, err := BuildSupplyChainImpactPacket(result, scPacketFreshTruth(), nil)
+		if err != nil {
+			t.Fatalf("BuildSupplyChainImpactPacket() error = %v", err)
+		}
+		want := "readiness: nvd:committed_snapshot_missing"
+		if !ReadinessMissingContains(pkt.Limitations, want) {
+			t.Fatalf("packet limitations = %#v, want %q", pkt.Limitations, want)
+		}
+		if !ReadinessMissingContains(pkt.Answer.Limitations, want) {
+			t.Fatalf("packet answer limitations = %#v, want %q", pkt.Answer.Limitations, want)
+		}
+	})
+
+	t.Run("incomplete source snapshot and unsupported targets with findings surface limitations", func(t *testing.T) {
+		t.Parallel()
+		scope := TargetScope{RepositoryID: "repo-1"}
+		snapshot := ReadinessSnapshot{
+			EvidenceSources: []EvidenceFamily{
+				{Family: EvidenceFamilyVulnerabilityAdvisory, FactCount: 1, Freshness: FreshnessLabelFresh},
+			},
+			SourceSnapshots: []SourceSnapshot{
+				{Source: "nvd", Complete: false, Freshness: FreshnessLabelFresh},
+			},
+			UnsupportedTargets: []UnsupportedTarget{
+				{TargetKind: UnsupportedTargetKindEcosystem, Reason: "unsupported_ecosystem", Count: 1, Ecosystem: "zig"},
+			},
+		}
+		envelope := BuildReadiness(scope, []FindingResult{{FindingID: "finding-1", Status: "affected_exact"}}, false, snapshot)
+		if envelope.State != ReadinessStateReadyWithFindings {
+			t.Fatalf("readiness_state = %q, want %q", envelope.State, ReadinessStateReadyWithFindings)
+		}
+		result := completeSupplyChainResult()
+		result.Readiness = envelope
+		pkt, err := BuildSupplyChainImpactPacket(result, scPacketFreshTruth(), nil)
+		if err != nil {
+			t.Fatalf("BuildSupplyChainImpactPacket() error = %v", err)
+		}
+		for _, want := range []string{
+			"readiness: nvd:snapshot_incomplete",
+			"readiness: unsupported:ecosystem:unsupported_ecosystem",
+		} {
+			if !ReadinessMissingContains(pkt.Limitations, want) {
+				t.Fatalf("packet limitations = %#v, want %q", pkt.Limitations, want)
+			}
+		}
+	})
+
+	t.Run("complete coverage with findings adds no spurious limitations", func(t *testing.T) {
+		t.Parallel()
+		scope := TargetScope{CVEID: "CVE-2026-9227"}
+		snapshot := ReadinessSnapshot{
+			EvidenceSources: []EvidenceFamily{
+				{Family: EvidenceFamilyVulnerabilityAdvisory, FactCount: 2, Freshness: FreshnessLabelFresh},
+			},
+			SourceSnapshots: []SourceSnapshot{
+				{Source: "nvd", Complete: true, Freshness: FreshnessLabelFresh},
+			},
+			SourceStates: []SourceState{{
+				CollectorInstanceID: "instance", ScopeID: "scope", Source: "nvd",
+				FreshnessState: "fresh", TerminalStatus: "succeeded",
+			}},
+		}
+		envelope := BuildReadiness(scope, []FindingResult{{FindingID: "finding-1", Status: "affected_exact"}}, false, snapshot)
+		if envelope.State != ReadinessStateReadyWithFindings {
+			t.Fatalf("readiness_state = %q, want %q", envelope.State, ReadinessStateReadyWithFindings)
+		}
+		if len(envelope.IncompleteReasons) != 0 {
+			t.Fatalf("incomplete_reasons = %#v, want empty for complete coverage", envelope.IncompleteReasons)
+		}
+		result := completeSupplyChainResult()
+		result.Readiness = envelope
+		pkt, err := BuildSupplyChainImpactPacket(result, scPacketFreshTruth(), nil)
+		if err != nil {
+			t.Fatalf("BuildSupplyChainImpactPacket() error = %v", err)
+		}
+		if len(pkt.Limitations) != 0 {
+			t.Fatalf("packet limitations = %#v, want empty for complete coverage", pkt.Limitations)
+		}
+	})
+
+	t.Run("unrelated in-flight target with fresh advisories adds no spurious limitations", func(t *testing.T) {
+		t.Parallel()
+		scope := TargetScope{CVEID: "CVE-2026-0001"}
+		snapshot := ReadinessSnapshot{
+			EvidenceSources: []EvidenceFamily{
+				{Family: EvidenceFamilyVulnerabilityAdvisory, FactCount: 4, Freshness: FreshnessLabelFresh},
+			},
+			TargetIncomplete:  true,
+			IncompleteReasons: []string{"epss_refresh_in_progress"},
+		}
+		envelope := BuildReadiness(scope, []FindingResult{{FindingID: "finding-1", Status: "affected_exact"}}, false, snapshot)
+		if envelope.State != ReadinessStateReadyWithFindings {
+			t.Fatalf("readiness_state = %q, want %q", envelope.State, ReadinessStateReadyWithFindings)
+		}
+		if len(envelope.IncompleteReasons) != 0 {
+			t.Fatalf("incomplete_reasons = %#v, want empty for unrelated in-flight source", envelope.IncompleteReasons)
+		}
+		result := completeSupplyChainResult()
+		result.Readiness = envelope
+		pkt, err := BuildSupplyChainImpactPacket(result, scPacketFreshTruth(), nil)
+		if err != nil {
+			t.Fatalf("BuildSupplyChainImpactPacket() error = %v", err)
+		}
+		if len(pkt.Limitations) != 0 {
+			t.Fatalf("packet limitations = %#v, want empty for unrelated in-flight source", pkt.Limitations)
+		}
+	})
+}
+
 // TestCoveredNonzeroSnapshotDoesNotCertifyAbsence pins the #9227 F1 ruling: a
 // covered NVD target certifies advisory absence only when its committed
 // snapshot also reports zero results. Source-state counts are health only.

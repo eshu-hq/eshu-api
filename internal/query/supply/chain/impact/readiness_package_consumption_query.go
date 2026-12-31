@@ -75,6 +75,40 @@ package_manifest_dependency AS (
 ),
 `
 
+// readinessRepositoryDependencyInventoryCTE probes whether any active
+// dependency inventory exists for the anchored repository ($11) when a
+// target-anchored query ($20, such as CVE + repository) filters
+// package.consumption to only the target's affected packages (#966). When $11
+// is empty or $20 is false, the WHERE predicate short-circuits to zero rows
+// without touching either CTE. When both are active, EXISTS stops at the first
+// non-pin manifest dependency (#8824) or consumption correlation.
+const readinessRepositoryDependencyInventoryCTE = `
+repository_dependency_inventory AS (
+    SELECT
+        'repository.dependency_inventory' AS family,
+        CASE
+            WHEN EXISTS (
+                SELECT 1
+                FROM package_manifest_active
+                WHERE payload->>'repo_id' = $11
+                  AND ` + storagepostgres.NotCentralVersionDeclarationSQL + `
+            ) OR EXISTS (
+                SELECT 1
+                FROM package_consumption_correlation_active
+                WHERE payload->>'repository_id' = $11
+            ) THEN 1
+            ELSE 0
+        END::int AS fact_count,
+        NULL::timestamptz AS latest_observed_at,
+        NULL::boolean AS target_incomplete,
+        NULL::text[] AS incomplete_reasons,
+        NULL::text AS source_snapshots_json,
+        NULL::text AS source_states_json,
+        NULL::text AS unsupported_targets_json
+    WHERE $11 <> '' AND $20
+),
+`
+
 // readinessPackageManifestActiveCTE reads the active dependency-variable
 // content_entity facts of the anchored repository, in both payload shapes:
 // entity_metadata.config_kind (current) and the legacy top-level config_kind

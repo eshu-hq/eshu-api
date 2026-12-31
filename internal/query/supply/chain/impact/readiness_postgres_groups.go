@@ -278,11 +278,13 @@ var readinessGroupPackageConsumptionRegistryRawSQL = buildReadinessCTEQuery(
 		readinessTargetConsumptionPackageIDsCTE,
 		readinessPackageConsumptionCorrelationCTE,
 		listSupplyChainImpactReadinessPackageManifestQuery,
+		readinessRepositoryDependencyInventoryCTE,
 		listSupplyChainImpactReadinessQueryCoreAfterPackageManifestPrefix,
 	},
 	[]string{
 		"package_consumption_correlation",
 		"package_manifest_dependency",
+		"repository_dependency_inventory",
 		"package_registry",
 	},
 )

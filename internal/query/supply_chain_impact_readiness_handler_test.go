@@ -31,12 +31,13 @@ func (s *recordingSupplyChainImpactReadinessStore) ReadSupplyChainImpactReadines
 		return packet.ReadinessSnapshot{}, s.err
 	}
 	clone := packet.ReadinessSnapshot{
-		EvidenceSources:    append([]packet.EvidenceFamily(nil), s.snapshot.EvidenceSources...),
-		SourceSnapshots:    append([]packet.SourceSnapshot(nil), s.snapshot.SourceSnapshots...),
-		SourceStates:       append([]packet.SourceState(nil), s.snapshot.SourceStates...),
-		UnsupportedTargets: append([]packet.UnsupportedTarget(nil), s.snapshot.UnsupportedTargets...),
-		TargetIncomplete:   s.snapshot.TargetIncomplete,
-		IncompleteReasons:  append([]string(nil), s.snapshot.IncompleteReasons...),
+		EvidenceSources:                      append([]packet.EvidenceFamily(nil), s.snapshot.EvidenceSources...),
+		SourceSnapshots:                      append([]packet.SourceSnapshot(nil), s.snapshot.SourceSnapshots...),
+		SourceStates:                         append([]packet.SourceState(nil), s.snapshot.SourceStates...),
+		UnsupportedTargets:                   append([]packet.UnsupportedTarget(nil), s.snapshot.UnsupportedTargets...),
+		TargetIncomplete:                     s.snapshot.TargetIncomplete,
+		IncompleteReasons:                    append([]string(nil), s.snapshot.IncompleteReasons...),
+		RepositoryDependencyInventoryPresent: s.snapshot.RepositoryDependencyInventoryPresent,
 	}
 	return clone, nil
 }

@@ -26,7 +26,19 @@ const (
 	// KubernetesRuntimeResolutionMode records that the probe resolves
 	// workloads by exact subject digest, not by tag or repository.
 	KubernetesRuntimeResolutionMode = "digest"
+	// KubernetesRuntimeOwnedPodCRIDigestResolutionMode records that the probe
+	// also resolves controllers whose owned Pods agree on one exact CRI digest.
+	KubernetesRuntimeOwnedPodCRIDigestResolutionMode = "owned_pod_cri_digest"
 )
+
+// KubernetesRuntimeResolutionModes returns the exact digest-bound RUNS_IMAGE
+// resolution modes admitted by the Kubernetes runtime probe.
+func KubernetesRuntimeResolutionModes() []string {
+	return []string{
+		KubernetesRuntimeResolutionMode,
+		KubernetesRuntimeOwnedPodCRIDigestResolutionMode,
+	}
+}
 
 // KubernetesRuntimeProbeCypher performs one bounded single-digest
 // graph read over the three canonical digest-addressed OCI labels. The caller
@@ -38,7 +50,7 @@ const KubernetesRuntimeProbeCypher = `CALL {
   UNWIND $subject_digests AS candidate_digest
   MATCH (img:ContainerImage {digest: candidate_digest})<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
   WHERE rel.evidence_source = $evidence_source
-    AND rel.resolution_mode = $resolution_mode
+    AND rel.resolution_mode IN $resolution_modes
     AND rel.source_digest = candidate_digest
   RETURN candidate_digest AS matched_digest, w.uid AS workload_uid,
          rel.scope_id AS edge_scope_id, rel.generation_id AS edge_generation_id
@@ -46,7 +58,7 @@ const KubernetesRuntimeProbeCypher = `CALL {
   UNWIND $subject_digests AS candidate_digest
   MATCH (img:ContainerImageIndex {digest: candidate_digest})<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
   WHERE rel.evidence_source = $evidence_source
-    AND rel.resolution_mode = $resolution_mode
+    AND rel.resolution_mode IN $resolution_modes
     AND rel.source_digest = candidate_digest
   RETURN candidate_digest AS matched_digest, w.uid AS workload_uid,
          rel.scope_id AS edge_scope_id, rel.generation_id AS edge_generation_id
@@ -54,7 +66,7 @@ const KubernetesRuntimeProbeCypher = `CALL {
   UNWIND $subject_digests AS candidate_digest
   MATCH (img:ContainerImageDescriptor {digest: candidate_digest})<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
   WHERE rel.evidence_source = $evidence_source
-    AND rel.resolution_mode = $resolution_mode
+    AND rel.resolution_mode IN $resolution_modes
     AND rel.source_digest = candidate_digest
   RETURN candidate_digest AS matched_digest, w.uid AS workload_uid,
          rel.scope_id AS edge_scope_id, rel.generation_id AS edge_generation_id

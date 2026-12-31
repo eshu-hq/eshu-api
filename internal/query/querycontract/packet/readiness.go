@@ -3,16 +3,19 @@
 
 package packet
 
+import "strings"
+
 // ReadinessSnapshot is the source-only evidence summary the
 // readiness store returns. The handler classifies the readiness state from
 // this snapshot plus the findings page; the store never invents findings.
 type ReadinessSnapshot struct {
-	EvidenceSources    []EvidenceFamily
-	SourceSnapshots    []SourceSnapshot
-	SourceStates       []SourceState
-	UnsupportedTargets []UnsupportedTarget
-	TargetIncomplete   bool
-	IncompleteReasons  []string
+	EvidenceSources                      []EvidenceFamily
+	SourceSnapshots                      []SourceSnapshot
+	SourceStates                         []SourceState
+	UnsupportedTargets                   []UnsupportedTarget
+	TargetIncomplete                     bool
+	IncompleteReasons                    []string
+	RepositoryDependencyInventoryPresent *bool
 }
 
 const (
@@ -103,22 +106,35 @@ func BuildReadiness(
 		missing = nil
 	}
 	incompleteReasons := UniqueSortedReadinessStrings(snapshot.IncompleteReasons)
-	if state != ReadinessStateTargetIncomplete && state != ReadinessStateTargetSkipped {
+	hasCoverageGap := targetCollectionIncomplete(sources, snapshot) || SourceStatesSkipped(sourceStates)
+	retainIncompleteReasons := state == ReadinessStateTargetIncomplete ||
+		state == ReadinessStateTargetSkipped ||
+		(state == ReadinessStateReadyWithFindings && hasCoverageGap)
+	if !retainIncompleteReasons {
 		incompleteReasons = nil
 	}
 	freshness := aggregateReadinessFreshness(sources)
 	freshness = combineReadinessFreshness(freshness, aggregateSourceStateFreshness(sourceStates))
+	var repositoryDependencyInventory string
+	if strings.TrimSpace(scope.RepositoryID) != "" && snapshot.RepositoryDependencyInventoryPresent != nil {
+		if *snapshot.RepositoryDependencyInventoryPresent {
+			repositoryDependencyInventory = RepositoryDependencyInventoryPresent
+		} else {
+			repositoryDependencyInventory = RepositoryDependencyInventoryMissing
+		}
+	}
 	return ReadinessEnvelope{
-		State:              state,
-		TargetScope:        scope,
-		EvidenceSources:    sources,
-		SourceSnapshots:    NormalizeSourceSnapshots(snapshot.SourceSnapshots),
-		SourceStates:       sourceStates,
-		UnsupportedTargets: unsupportedTargets,
-		MissingEvidence:    missing,
-		IncompleteReasons:  incompleteReasons,
-		Freshness:          freshness,
-		Counts:             counts,
+		State:                         state,
+		TargetScope:                   scope,
+		EvidenceSources:               sources,
+		SourceSnapshots:               NormalizeSourceSnapshots(snapshot.SourceSnapshots),
+		SourceStates:                  sourceStates,
+		UnsupportedTargets:            unsupportedTargets,
+		MissingEvidence:               missing,
+		IncompleteReasons:             incompleteReasons,
+		RepositoryDependencyInventory: repositoryDependencyInventory,
+		Freshness:                     freshness,
+		Counts:                        counts,
 	}
 }
 
