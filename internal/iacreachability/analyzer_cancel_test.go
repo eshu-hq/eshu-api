@@ -70,8 +70,10 @@ func (c *cancelInStageContext) Done() <-chan struct{} {
 }
 
 // TestAnalyzeContextStopsPromptlyOnCancellation verifies that AnalyzeContext
-// honors pre-canceled, timed-out, and mid-flight canceled contexts well within
-// 1 s on a 120 MiB workload, returning ctx.Err() and no partial rows.
+// honors pre-canceled, timed-out, and mid-flight canceled contexts on a 120 MiB
+// workload (stopping within 1 s after cancellation triggers and keeping total
+// elapsed time bounded within 10 s under -race -cover), returning ctx.Err()
+// and no partial rows.
 func TestAnalyzeContextStopsPromptlyOnCancellation(t *testing.T) {
 	t.Parallel()
 
@@ -147,6 +149,9 @@ func TestAnalyzeContextStopsPromptlyOnCancellation(t *testing.T) {
 				}
 				if stopElapsed >= time.Second {
 					t.Fatalf("mid-flight canceled AnalyzeContext took %v after cancel (total=%v), want < 1s", stopElapsed, totalElapsed)
+				}
+				if totalElapsed >= 10*time.Second {
+					t.Fatalf("mid-flight canceled AnalyzeContext total elapsed = %v, want < 10s", totalElapsed)
 				}
 				t.Logf("stage=%s stageHits=%d totalCalls=%d stopElapsed=%v totalElapsed=%v", stage.name, ctx.stageHits.Load(), ctx.totalCalls.Load(), stopElapsed, totalElapsed)
 			})
