@@ -71,7 +71,7 @@ the ADR-0002 Phase P8 relay deletion. All 279 operations now execute via
 local compute lanes or fail closed locally (`503 backend_unavailable`)
 with zero outbound core relay.
 Recorded where each lane lives (`api/d7.go`, `api/d8.go`, the D8/D9
-conformance tests, `contracts/d9-saml-login.md`), restated here so
+conformance tests, `contracts/saml-login-admission.md`), restated here so
 no removal-credit claim can attach to them: termination proof, with
 byte-parity, is each family lane's own exit gate.
 

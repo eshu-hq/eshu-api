@@ -2,7 +2,8 @@
 
 Pushes to `main` and tags `v*` publish. Either event builds the
 `Dockerfile` for `linux/amd64,linux/arm64`, pushes
-`ghcr.io/eshu-hq/eshu-api`, and attaches SLSA provenance plus an SPDX
+`ghcr.io/eshu-hq/eshu-api`, signs and verifies the image digest with
+keyless Cosign (Sigstore OIDC), and attaches SLSA provenance plus an SPDX
 SBOM to the image. Trivy blocks the release on any `HIGH` or `CRITICAL`
 CVE in the pushed digest. The `build-binary` job cross-compiles the
 `eshu-api` server for `linux/amd64` and `linux/arm64` (matching
@@ -11,8 +12,8 @@ CVE in the pushed digest. The `build-binary` job cross-compiles the
 additionally cuts a GitHub Release carrying the SBOM and both compiled
 binaries; a push to `main` publishes the moving `main`,
 `latest`, and `sha-<full-sha>` tags with the same hardening and no
-Release. Nothing here deploys: QA and production deployment wiring
-lives in `iac-eks-eshu`.
+Release. Nothing here deploys: deployment wiring lives in
+[`eshu-deploy`](https://github.com/eshu-hq/eshu-deploy).
 
 ## Cut a release
 
@@ -55,9 +56,10 @@ kill $srv
 
 - `build-and-push`: reproducible metadata (pinned labels, source epoch),
   push on push events only — main branch or version tag (a manual
-  dispatch on any ref, tag or branch, builds without pushing), SLSA
-  provenance and SBOM attestations pushed to GHCR and verified back
-  with `gh attestation verify`.
+  dispatch on any ref, tag or branch, builds without pushing), keyless
+  Cosign image signing and OIDC signature verification, SLSA provenance
+  and SBOM attestations pushed to GHCR and verified back with
+  `gh attestation verify`.
 - `trivy`: image scan fails on `HIGH`/`CRITICAL` only. The blocking step
   sets `limit-severities-for-sarif: "true"` (lowercase) because, with
   `format: sarif`, the action otherwise drops the severity filter and

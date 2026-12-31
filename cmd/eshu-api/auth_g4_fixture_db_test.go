@@ -38,21 +38,18 @@ import (
 // authG4FixtureDSNEnv names the fixture cluster DSN.
 const authG4FixtureDSNEnv = "ESHU_API_AUTH_G4_PG_DSN"
 
-// authG4SessionWriteRole is the census role name (iac
-// scripts/auth_g4_session_write_census.py ROLE). The fixture suffixes it
-// per run, as the G2 and G3 fixtures suffix theirs, so reruns on one
-// cluster and a crashed run's leftover never collide.
+// authG4SessionWriteRole is the least-privilege session_write role name.
+// The fixture suffixes it per run, as the G2 and G3 fixtures suffix theirs,
+// so reruns on one cluster and a crashed run's leftover never collide.
 const authG4SessionWriteRole = "eshu_api_authlib_session_write"
 
-// authG4SessionWriteGrants is the session_write role's grant set, ported
-// column for column, in census order, from the grants map of the iac
-// census scripts/auth_g4_session_write_census.py (eshu-hq/eshu-api#567,
-// boatsgroup/iac-eks-eshu#829: the single source for these grants;
-// docs/decisions/auth-g4-census.md). Column level only: no DELETE, no
+// authG4SessionWriteGrants is the session_write role's grant set, derived
+// column for column from the auth-G4 least-privilege grant census
+// (eshu-hq/eshu-api#567). Column level only: no DELETE, no
 // table-level grant, no write on identity_sign_in_policies, never SELECT
 // on identity_token_metadata.token_hash, nothing on
-// governance_audit_events. %s is the role. Any change here must diff
-// against that census in the same change.
+// governance_audit_events. %s is the role. Any change here must keep the
+// grant set minimal and fixture-proven.
 //
 // Amended at coreserve v0.9.22 (core #12783): a GitHub or OIDC browser
 // session creating or rotating its own personal token makes its subject

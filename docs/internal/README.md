@@ -1,10 +1,10 @@
 # Internal engineering records
 
-These pages are archived internal engineering records from building
-`eshu-api`: per-lane census and design decisions (`decisions/`),
-extraction parity and provenance records (`parity.md`, `provenance.md`),
-scope statements (`skeleton.md`, `satellite-scope.md`), and the auth-G2 L2
-rollout preflight.
+These pages hold durable internal engineering records for `eshu-api`:
+contract provenance pins (`provenance.md`), architectural scope statements
+(`skeleton.md`, `satellite-scope.md`), and the auth-G2 L2 rollout
+preflight guide (`auth-g2-l2-preflight.md`). Architecture Decision Records
+live under [`docs/decisions/`](../decisions/README.md).
 
 They are not part of the public developer navigation. For running,
 configuring, or contributing to `eshu-api`, start at the

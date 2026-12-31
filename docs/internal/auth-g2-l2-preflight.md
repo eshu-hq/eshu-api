@@ -125,8 +125,7 @@ from it, so the run exits `1`.
 The preflight reads the render only. It does not check live traffic,
 secret contents, or the running pods.
 
-The SAML environment is outside its matrix (auth-G7a,
-[census](decisions/auth-g7a-census.md#saml-environment)). Check these by
+The SAML environment is outside its matrix (auth-G7a). Check these by
 hand before a roll that sets `ESHU_API_AUTH_WRITE_DSN` (the cohesive
 pool behind the SAML routes):
 
