@@ -159,13 +159,11 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 			}
 			continue
 		}
-		// Unscoped summary and resource-types probes without management_origin,
-		// owning_repo_id, or q aggregate directly against Neo4j :CloudResource
-		// nodes; scoped variants stay on the fail-closed Postgres graph_node_owner store.
-		if p.variant == "summary by resource_type" ||
-			p.variant == "summary by provider" ||
-			p.variant == "summary by service_kind" ||
-			p.variant == "resource types catalog" ||
+		// Unscoped resource-types probes without management_origin aggregate
+		// directly against Neo4j :CloudResource nodes; cloud/resources/summary
+		// always uses the canonical active-generation Postgres graph_node_owner
+		// store so all group_by modes share one denominator (#13683).
+		if p.variant == "resource types catalog" ||
 			p.variant == "resource types filtered" {
 			if len(r.graphReads) != 1 || len(r.statements) != 0 {
 				t.Errorf("%s: unscoped summary must execute 1 graph read and 0 SQL reads, got graph=%d sql=%d", p.variant, len(r.graphReads), len(r.statements))

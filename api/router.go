@@ -96,8 +96,10 @@ func (s *Server) routes() *http.ServeMux {
 	s.registerEvidenceRoutes(mux)
 	s.registerPublicRoutes(mux)
 
-	// Catch-all /api/ fallback (see dispatch.go).
-	mux.Handle("/api/", s.instrumented(viaFallback, s.requireAuthGate(http.HandlerFunc(s.dispatch))))
+	// Catch-all /api/ fallback: returns 405 with Allow for disallowed methods
+	// on registered routes, or fails closed 503 unconfigured for unmounted
+	// paths (see dispatch.go).
+	mux.Handle("/api/", s.instrumented(viaFallback, s.requireAuthGate(s.fallbackHandler(mux))))
 	return mux
 }
 

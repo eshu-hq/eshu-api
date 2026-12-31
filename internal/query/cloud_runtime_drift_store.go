@@ -182,6 +182,7 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 	}
 	managedSummary := filter.ManagementOrigin == "applied" || filter.ManagementOrigin == "declared"
 	needOriginEarly := filter.ManagementOrigin != "" || filter.GroupBy == "management_origin"
+	stampedNonOriginBranch := stamped && !needOriginEarly
 	stampedGroupBranch := stamped && originStamped && needOriginEarly && !managedSummary
 	stampedManagedBranch := stamped && originStamped && managedSummary
 	stampedTallyBranch := stampedGroupBranch || stampedManagedBranch
@@ -194,7 +195,7 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 	conditions = append(conditions, "owner.winning_row->>'resource_type' <> 'aws_appsync_api_key' AND owner.winning_row->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'")
 	liveGrant := ""
 	if stamped {
-		if stampedTallyBranch {
+		if stampedTallyBranch || stampedNonOriginBranch {
 			// IS DISTINCT FROM 'true' is equivalent here: stamps are
 			// written atomically (one jsonb merge in every builder and
 			// the backfill), so a row passing the stamped liveness
@@ -213,7 +214,7 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 		}
 		if !filter.AllScopes {
 			liveGrant = "((live_scope.scope_kind = 'repository' AND live_scope.source_key = ANY(" + repoArg + "::text[])) OR live_scope.scope_id = ANY(" + scopeArg + "::text[]))"
-			if !stampedTallyBranch {
+			if !stampedTallyBranch && !stampedNonOriginBranch {
 				conditions = append(conditions, liveGrant)
 			}
 		}
@@ -261,7 +262,12 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 	fromClause := "FROM graph_node_owner AS owner"
 	joins := `JOIN fact_records AS fact ON fact.fact_id = owner.winning_row->>'source_fact_id' AND fact.domain_family = 'cloud_infra'
   JOIN active_generations AS ag ON ag.scope_id = fact.scope_id AND ag.generation_id = fact.generation_id`
-	if stamped {
+	if stampedNonOriginBranch {
+		ctes = append(ctes, buildStampedLiveOwnerStampsCTE(filter.AllScopes, repoArg, scopeArg))
+		joins = `JOIN live_owner_stamps AS ls
+    ON ls.scope_id = owner.winning_row->>'scope_id'
+   AND ls.generation_id = owner.winning_row->>'generation_id'`
+	} else if stamped {
 		joins = cloudResourceStampedLivenessJoins
 	}
 	effectiveOriginExpr := ""
@@ -354,76 +360,6 @@ func cloudResourceSummarySelect(ctes []string, limit, offset string) string {
 		q += " OFFSET " + offset
 	}
 	return q
-}
-
-// buildStampedGroupSummaryCTEs counts the stamped origin groups with one pass
-// over the owner ledger (#12517); the leg CTEs of buildStampedGroupOriginCTEs
-// must precede it.
-//
-//   - callerFilters run inside the owner scan, so unmatched owners cost no leg
-//     join. COALESCE(..., FALSE) rejects the same rows as the bare predicates.
-//     The planner has no statistics for these expressions, so it gives a bare
-//     equality the 0.005 default (215 of 42,911 estimated rows in the scale
-//     proof) and the wrapped boolean 0.5 (21,455). Bare equalities shrank the
-//     estimate until the leg joins became disk-spilling merges.
-//   - The origin predicate in ownerConditions is wrapped the same way. Bare, it
-//     gets 0.005 too, and owner_tally sorts under a GroupAggregate, which
-//     spills. The origin expression always ends in 'unknown', never NULL, so
-//     the wrapper changes no row.
-//   - The inner OFFSET 0 fence evaluates the raw-identity CASE once per owner;
-//     both raw-keyed leg joins read that value.
-//   - The outer OFFSET 0 fence keeps ownerConditions (visibility and origin)
-//     above the leg joins. Without it, the two verdict predicates written as
-//     equalities (as the sibling stamped path writes them) drop the owner
-//     estimate to 1 row and the leg joins become nested loops: 46.7s against
-//     192ms at 44,000 owners.
-//   - The keyed OFFSET 0 fence makes the group keys plain columns. Without it
-//     the planner sees keys read from winning_row, which is distinct per owner,
-//     and estimates one group per input row; at 60,000 owners the unfiltered
-//     shapes then sorted and spilled. Behind the fence it estimates a tenth of
-//     the input.
-//   - owner_tally counts owners per (group_key, scope_id, generation_id), so
-//     liveness and the caller grant are checked once per stamp. Both depend on
-//     the stamp alone, so summing live tallies equals counting live owners.
-func buildStampedGroupSummaryCTEs(groupExpr string, hoistedAttrFilters, callerFilters, ownerConditions []string, liveGrant string) []string {
-	baseWhere := sqlpredicates.CloudResourceOwnerSearchPartialWhereSQL("owner.")
-	if len(hoistedAttrFilters) > 0 {
-		baseWhere = strings.Join(hoistedAttrFilters, "\n        AND ")
-	}
-	scanFilter := ""
-	if len(callerFilters) > 0 {
-		scanFilter = "\n        AND COALESCE((" + strings.Join(callerFilters, "\n          AND ") + "), FALSE)"
-	}
-	return []string{
-		`owner_tally AS MATERIALIZED (
-  SELECT keyed.group_key, keyed.scope_id, keyed.generation_id, COUNT(*)::bigint AS owner_count
-  FROM (
-  SELECT ` + groupExpr + ` AS group_key,
-         owner.winning_row->>'scope_id' AS scope_id,
-         owner.winning_row->>'generation_id' AS generation_id
-  FROM (
-    SELECT owner.uid, owner.winning_row,
-           id_uid.management_origin AS uid_origin,
-           id_raw.management_origin AS raw_origin,
-           st.state_key AS state_key
-    FROM (
-      SELECT owner.uid, owner.winning_row, ` + cloudResourceOwnerRawIdentityExpr + ` AS raw_identity
-      FROM graph_node_owner AS owner
-      WHERE ` + baseWhere + scanFilter + `
-      OFFSET 0
-    ) AS owner
-    LEFT JOIN active_origin_by_uid AS id_uid ON id_uid.match_key = owner.uid
-    LEFT JOIN active_origin_by_raw AS id_raw ON id_raw.match_key = owner.raw_identity
-    LEFT JOIN active_origin_state AS st ON st.state_key = owner.raw_identity
-    OFFSET 0
-  ) AS owner
-  WHERE ` + strings.Join(ownerConditions, "\n    AND ") + `
-  OFFSET 0
-  ) AS keyed
-  GROUP BY 1, 2, 3
-)`,
-		stampedGroupedFromTallyCTE(liveGrant),
-	}
 }
 
 // buildStampedManagedOriginCandidateCTEs is the #12444/#12554 twin of the

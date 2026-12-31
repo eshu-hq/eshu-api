@@ -292,7 +292,7 @@ func TestTelemetry_StatusClasses(t *testing.T) {
 	dead := NewServer(skeletonTestKey)
 	dead.telemetry = tel
 	deadHandler := dead.Handler(DefaultV0Sunset)
-	handler503 := authedRequest("GET", "/api/v0/ask")
+	handler503 := authedRequest("POST", "/api/v0/ask")
 	deadHandler.ServeHTTP(httptest.NewRecorder(), handler503)
 
 	snap := tel.snapshot()

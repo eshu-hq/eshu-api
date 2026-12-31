@@ -225,8 +225,148 @@ func buildStampedManagedSummaryCTEs(groupExpr, effectiveOriginExpr, originArg st
 	)
 }
 
-// buildStampedOriginSummaryBranch emits the stamped tally summary query for
-// either the set-based group_by=management_origin / observed path or the
+// buildStampedLiveOwnerStampsCTE resolves active (scope_id, active_generation_id)
+// pairs directly from ingestion_scopes and scope_generations into a small
+// materialized table (~1.3k non-vulnerability active scopes, filtered to the
+// caller's grant when !allScopes) so graph_node_owner summaries hash-join
+// active generations in one pass instead of running per-owner nested-loop
+// scope probes (#13683).
+func buildStampedLiveOwnerStampsCTE(allScopes bool, repoArg, scopeArg string) string {
+	grant := ""
+	if !allScopes {
+		grant = "\n   AND ((scope.scope_kind = 'repository' AND scope.source_key = ANY(" + repoArg + "::text[])) OR scope.scope_id = ANY(" + scopeArg + "::text[]))"
+	}
+	return `live_owner_stamps AS MATERIALIZED (
+  SELECT scope.scope_id, scope.active_generation_id AS generation_id
+  FROM ingestion_scopes AS scope
+  JOIN scope_generations AS generation
+    ON generation.scope_id = scope.scope_id
+   AND generation.generation_id = scope.active_generation_id
+   AND generation.status = 'active'
+  WHERE scope.collector_kind IS DISTINCT FROM 'vulnerability_intelligence'` + grant + `
+)`
+}
+
+// buildStampedOriginGroupSummaryCTEs counts group_by=management_origin and
+// management_origin=observed summaries by filtering live, authorized owners
+// first via live_owner_stamps and running short-circuited per-owner LIMIT 1
+// index-only LATERAL probes on cloud_resource_origin_inputs_match_idx (#13683).
+// This avoids scanning and DISTINCT ON-sorting the full multi-generation
+// cloud_resource_origin_inputs table on every request while preserving exact
+// effective-origin precedence and grant semantics.
+func buildStampedOriginGroupSummaryCTEs(
+	filter CloudResourceSummaryFilter,
+	hoistedAttrFilters, callerFilters, ownerConds []string,
+	repoArg, scopeArg string,
+	bind func(any) string,
+) []string {
+	var ctes []string
+	if filter.AllScopes {
+		ctes = append(ctes,
+			buildStampedLiveOwnerStampsCTE(true, "", ""),
+			`live_origin_stamps AS MATERIALIZED (
+  SELECT COALESCE(jsonb_object_agg(`+stampedOriginStampKeyExpr("scope")+`, true), '{}'::jsonb) AS stamps
+  FROM live_owner_stamps AS scope
+)`,
+		)
+	} else {
+		ctes = append(ctes,
+			buildStampedLiveOwnerStampsCTE(false, repoArg, scopeArg),
+			buildStampedLiveOriginStampsCTE(false, repoArg, scopeArg),
+		)
+	}
+
+	baseWhere := sqlpredicates.CloudResourceOwnerSearchPartialWhereSQL("owner.")
+	if len(hoistedAttrFilters) > 0 {
+		baseWhere = strings.Join(hoistedAttrFilters, "\n    AND ")
+	}
+	ownerWhere := append([]string{baseWhere}, ownerConds...)
+	if len(callerFilters) > 0 {
+		ownerWhere = append(ownerWhere, "COALESCE(("+strings.Join(callerFilters, "\n      AND ")+"), FALSE)")
+	}
+
+	groupDimSelect := ""
+	if filter.GroupBy != "management_origin" {
+		groupDimSelect = ",\n         " + cloudResourceSummaryGroupExpr(filter.GroupBy, "") + " AS group_dim"
+	}
+
+	ctes = append(ctes, `live_owners AS MATERIALIZED (
+  SELECT owner.uid,
+         `+cloudResourceOwnerRawIdentityExpr+` AS raw_identity,
+         NULLIF(BTRIM(owner.winning_row->>'management_origin'), '') AS owner_origin`+groupDimSelect+`
+  FROM graph_node_owner AS owner
+  JOIN live_owner_stamps AS ls
+    ON ls.scope_id = owner.winning_row->>'scope_id'
+   AND ls.generation_id = owner.winning_row->>'generation_id'
+  WHERE `+strings.Join(ownerWhere, "\n    AND ")+`
+)`)
+
+	idPred := stampedLiveOriginPredicate("inp", filter.AllScopes, repoArg, false)
+	statePred := stampedLiveOriginPredicate("inp", filter.AllScopes, repoArg, true)
+	effectiveOriginExpr := cloudResourceEffectiveOriginWithOwnerSQL(
+		"id_uid.management_origin",
+		"id_raw.management_origin",
+		"owner.owner_origin",
+		"st.matched IS NOT NULL",
+		"'unknown'",
+	)
+	groupExpr := "owner.group_dim"
+	if filter.GroupBy == "management_origin" {
+		groupExpr = effectiveOriginExpr
+	}
+	originWhere := ""
+	if filter.ManagementOrigin != "" {
+		originWhere = "\n  WHERE COALESCE((" + effectiveOriginExpr + ") = " + bind(filter.ManagementOrigin) + ", FALSE)"
+	}
+
+	ctes = append(ctes, `grouped AS (
+  SELECT `+groupExpr+` AS group_key,
+         COUNT(*)::bigint AS group_count
+  FROM live_owners AS owner
+  LEFT JOIN LATERAL (
+    SELECT NULLIF(btrim(inp.management_origin), '') AS management_origin
+    FROM cloud_resource_origin_inputs AS inp
+    WHERE inp.leg = 'identity_uid'
+      AND inp.match_key = owner.uid
+      AND inp.is_tombstone = FALSE
+      AND inp.management_origin IS NOT NULL
+      AND `+idPred+`
+    ORDER BY inp.observed_at DESC, inp.fact_id DESC
+    LIMIT 1
+  ) AS id_uid ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT NULLIF(btrim(inp.management_origin), '') AS management_origin
+    FROM cloud_resource_origin_inputs AS inp
+    WHERE id_uid.management_origin IS NULL
+      AND owner.raw_identity IS NOT NULL
+      AND inp.leg = 'identity_raw'
+      AND inp.match_key = owner.raw_identity
+      AND inp.is_tombstone = FALSE
+      AND inp.management_origin IS NOT NULL
+      AND `+idPred+`
+    ORDER BY inp.observed_at DESC, inp.fact_id DESC
+    LIMIT 1
+  ) AS id_raw ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT 1 AS matched
+    FROM cloud_resource_origin_inputs AS inp
+    WHERE COALESCE(id_uid.management_origin, id_raw.management_origin) IS DISTINCT FROM 'declared'
+      AND COALESCE(id_uid.management_origin, id_raw.management_origin) IS DISTINCT FROM 'applied'
+      AND (COALESCE(id_uid.management_origin, id_raw.management_origin) IS NOT NULL OR owner.owner_origin IS DISTINCT FROM 'declared')
+      AND owner.raw_identity IS NOT NULL
+      AND inp.leg = 'tfstate_scan'
+      AND inp.match_key = owner.raw_identity
+      AND inp.is_tombstone = FALSE
+      AND `+statePred+`
+    LIMIT 1
+  ) AS st ON TRUE`+originWhere+`
+  GROUP BY 1
+)`)
+	return ctes
+}
+
+// buildStampedOriginSummaryBranch emits the stamped summary query for either
+// the owner-driven group_by=management_origin / observed path (#13683) or the
 // candidate-driven applied / declared path (#12554).
 func buildStampedOriginSummaryBranch(
 	filter CloudResourceSummaryFilter,
@@ -238,15 +378,10 @@ func buildStampedOriginSummaryBranch(
 	bind func(any) string,
 ) string {
 	if groupBranch {
-		originExpr := cloudResourceEffectiveOriginSQL("owner.uid_origin", "owner.raw_origin", "owner.state_key IS NOT NULL", "'unknown'")
 		hoistedAttrFilters := appendCloudResourceAttributeFilterConditions(nil, filter.Attributes, filter.AttributePrefix, bind)
 		callerFilters := slices.Clone(conditions[callerFilterStart:])
 		ownerConds := conditions[:callerFilterStart]
-		if filter.ManagementOrigin != "" {
-			ownerConds = append(ownerConds, "COALESCE(("+originExpr+") = "+bind(filter.ManagementOrigin)+", FALSE)")
-		}
-		ctes = append(ctes, buildStampedGroupOriginCTEs(filter.AllScopes, repoArg, scopeArg)...)
-		ctes = append(ctes, buildStampedGroupSummaryCTEs(cloudResourceSummaryGroupExpr(filter.GroupBy, originExpr), hoistedAttrFilters, callerFilters, ownerConds, liveGrant)...)
+		ctes = append(ctes, buildStampedOriginGroupSummaryCTEs(filter, hoistedAttrFilters, callerFilters, ownerConds, repoArg, scopeArg, bind)...)
 		limit := bind(filter.Limit)
 		offset := ""
 		if filter.Offset > 0 {

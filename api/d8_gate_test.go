@@ -126,20 +126,25 @@ func TestD8Public_SlashSpellingUnconfigured(t *testing.T) {
 	}
 
 	// d8SlashSkip spellings are excluded from d8Spellings (mux subtree
-	// conflict), so keyed callers must also fall through to the generic
-	// relay with the spelled path preserved.
-	for _, path := range []string{
-		"/api/v0/auth/local/invitations/",
-		"/api/v0/auth/local/invitations/accept/",
+	// conflict). /api/v0/auth/local/invitations/ has a registered GET twin
+	// (so POST returns 405 Allow: GET, HEAD), while accept/ has no method
+	// registered at all (so it falls through to fail-closed 503).
+	for _, tc := range []struct {
+		path       string
+		wantStatus int
+		wantAllow  string
+	}{
+		{"/api/v0/auth/local/invitations/", http.StatusMethodNotAllowed, "GET, HEAD"},
+		{"/api/v0/auth/local/invitations/accept/", http.StatusServiceUnavailable, ""},
 	} {
-		req := authedRequest(http.MethodPost, path)
+		req := authedRequest(http.MethodPost, tc.path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		if core.hits != 0 {
-			t.Fatalf("POST %s keyed: upstream hits = %d, want 0", path, core.hits)
+			t.Fatalf("POST %s keyed: upstream hits = %d, want 0", tc.path, core.hits)
 		}
-		if rec.Code != http.StatusServiceUnavailable {
-			t.Errorf("POST %s keyed: status = %d, want fail-closed 503", path, rec.Code)
+		if rec.Code != tc.wantStatus || rec.Header().Get("Allow") != tc.wantAllow {
+			t.Errorf("POST %s keyed: status = %d Allow=%q, want %d %q", tc.path, rec.Code, rec.Header().Get("Allow"), tc.wantStatus, tc.wantAllow)
 		}
 	}
 }

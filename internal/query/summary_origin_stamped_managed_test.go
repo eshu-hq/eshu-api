@@ -83,43 +83,41 @@ func TestStampedGroupOriginCTEsWrapLiveOriginPredicatesAndPushProviderFilter(t *
 		}
 		sql, args := buildCloudResourceSummaryOriginStampedQueryWithMatches(filter, cloudResourceFactMatches{})
 
-		// All three leg CTEs (active_origin_by_uid, active_origin_by_raw, active_origin_state)
-		// must wrap stampedLiveOriginPredicate in COALESCE(..., FALSE) to prevent the
-		// planner from estimating 1 row and choosing Nested Loops over MATERIALIZED CTEs.
+		// Owner-driven group_by=management_origin (#13683) must filter live
+		// owners first via live_owner_stamps and run short-circuited LATERAL
+		// probes against live_origin_stamps instead of full-table DISTINCT ON
+		// scans over cloud_resource_origin_inputs.
 		repoArg := ""
 		if !allScopes {
 			repoArg = "$1"
 		}
-		wantIDPred := "COALESCE(" + stampedLiveOriginPredicate("inp", allScopes, repoArg, false) + ", FALSE)"
-		wantStatePred := "COALESCE(" + stampedLiveOriginPredicate("inp", allScopes, repoArg, true) + ", FALSE)"
+		wantIDPred := stampedLiveOriginPredicate("inp", allScopes, repoArg, false)
+		wantStatePred := stampedLiveOriginPredicate("inp", allScopes, repoArg, true)
 		if allScopes {
-			if got := strings.Count(sql, wantIDPred); got != 3 {
-				t.Errorf("allScopes=true: got %d COALESCE-wrapped live-stamp predicates, want 3:\n%s", got, sql)
+			if got := strings.Count(sql, "AND "+wantIDPred); got != 3 {
+				t.Errorf("allScopes=true: got %d live-stamp predicates, want 3:\n%s", got, sql)
 			}
 		} else {
-			if got := strings.Count(sql, wantIDPred); got != 2 {
-				t.Errorf("allScopes=false: got %d COALESCE-wrapped identity predicates, want 2:\n%s", got, sql)
+			if got := strings.Count(sql, "AND "+wantIDPred); got != 2 {
+				t.Errorf("allScopes=false: got %d identity live-stamp predicates, want 2:\n%s", got, sql)
 			}
-			if got := strings.Count(sql, wantStatePred); got != 1 {
-				t.Errorf("allScopes=false: got %d COALESCE-wrapped state predicates, want 1:\n%s", got, sql)
+			if got := strings.Count(sql, "AND "+wantStatePred); got != 1 {
+				t.Errorf("allScopes=false: got %d state live-stamp predicates, want 1:\n%s", got, sql)
 			}
 		}
 
-		// Provider filter must be pushed into the inner graph_node_owner scan
-		// BEFORE the LEFT JOINs to active_origin_by_uid / active_origin_by_raw / active_origin_state.
-		joinIdx := strings.Index(sql, "LEFT JOIN active_origin_by_uid")
+		// Provider filter must be pushed into live_owners BEFORE any LATERAL
+		// probe into cloud_resource_origin_inputs.
+		joinIdx := strings.Index(sql, "LEFT JOIN LATERAL")
 		if joinIdx < 0 {
-			t.Fatalf("allScopes=%v: missing LEFT JOIN active_origin_by_uid in SQL:\n%s", allScopes, sql)
+			t.Fatalf("allScopes=%v: missing LEFT JOIN LATERAL in SQL:\n%s", allScopes, sql)
 		}
-		providerIdx := strings.Index(sql, "collector_kind")
+		providerIdx := strings.Index(sql, "ARRAY['aws', 'aws_cloud']")
 		if providerIdx < 0 {
 			t.Fatalf("allScopes=%v: missing provider filter (collector_kind) in SQL:\n%s", allScopes, sql)
 		}
 		if providerIdx > joinIdx {
-			t.Errorf("allScopes=%v: provider filter (idx=%d) appears after LEFT JOIN active_origin_by_uid (idx=%d):\n%s", allScopes, providerIdx, joinIdx, sql)
-		}
-		if !strings.Contains(sql[:joinIdx], "ARRAY['aws', 'aws_cloud']") {
-			t.Errorf("allScopes=%v: inner graph_node_owner scan missing aws provider predicate:\n%s", allScopes, sql[:joinIdx])
+			t.Errorf("allScopes=%v: provider filter (idx=%d) appears after LEFT JOIN LATERAL (idx=%d):\n%s", allScopes, providerIdx, joinIdx, sql)
 		}
 		_ = args
 	}

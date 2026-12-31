@@ -289,14 +289,14 @@ func TestCollectorExtractionReadinessPathAndMethodConfinement(t *testing.T) {
 		t.Fatalf("direct rejected calls hit library: %v", seen)
 	}
 
-	// Wired HTTP mux: non-GET/HEAD methods fail closed locally without touching library.
+	// Wired HTTP mux: non-GET/HEAD methods answer 405 with Allow: GET, HEAD without touching library.
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodOptions} {
 		for _, p := range []string{g2CollectorExtractionReadinessPath, g2CollectorExtractionReadinessPath + "/git"} {
 			before := core.calls.Load()
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, g2AuthedReq(method, p, ""))
-			if rec.Code != http.StatusServiceUnavailable || core.calls.Load() != before || len(seen) != 0 {
-				t.Fatalf("wired %s %s status=%d coreDelta=%d seen=%v, want 503/0/[]", method, p, rec.Code, core.calls.Load()-before, seen)
+			if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" || core.calls.Load() != before || len(seen) != 0 {
+				t.Fatalf("wired %s %s status=%d Allow=%q coreDelta=%d seen=%v, want 405/GET, HEAD/0/[]", method, p, rec.Code, rec.Header().Get("Allow"), core.calls.Load()-before, seen)
 			}
 		}
 	}

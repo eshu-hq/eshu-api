@@ -180,8 +180,8 @@ func TestSemanticSearchComputeNonPostUnconfigured503(t *testing.T) {
 	req := authedRequest(http.MethodGet, "/api/v0/search/semantic")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("GET /api/v0/search/semantic status=%d body=%s, want local 503 unconfigured", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != http.MethodPost || !strings.Contains(rec.Body.String(), `"method_not_allowed"`) {
+		t.Fatalf("GET /api/v0/search/semantic status=%d Allow=%q body=%s, want 405 POST", rec.Code, rec.Header().Get("Allow"), rec.Body.String())
 	}
 	if got := coreHits.Load(); got != 0 {
 		t.Fatalf("coreHits = %d; want 0", got)

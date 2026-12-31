@@ -227,7 +227,7 @@ func (h *InfraHandler) summarizeCloudResourcesWithCatalog(
 	var capped bool
 	var reason string
 	source := "postgres"
-	if canUseNeo4jCloudResourceSummary(h.Neo4j, access, groupBy, filter) {
+	if canUseNeo4jCloudResourceSummary(h.Neo4j, h.CloudResources, access, groupBy, filter) {
 		source = "neo4j"
 		cypher, params := buildCloudResourceNeo4jSummaryQuery(groupBy, filter)
 		rows, err := h.Neo4j.Run(r.Context(), cypher, params)

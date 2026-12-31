@@ -147,18 +147,22 @@ func recordCloudResourceList(
 }
 
 // canUseNeo4jCloudResourceSummary reports whether GET /api/v0/cloud/resources/summary
-// can aggregate directly from projected :CloudResource nodes in Neo4j instead of
-// scanning the Postgres graph_node_owner ledger. Unscoped non-origin summaries
-// read directly from projected :CloudResource nodes — agreeing with the Postgres
-// owner ledger once projection converges — while scoped callers and requests
-// filtering or grouping by management_origin, owning_repo_id, or free-text q
-// stay on the Postgres owner ledger.
+// should fall back to projected :CloudResource nodes in Neo4j. Whenever a
+// Postgres CloudResourceSummaryStore is configured, all group_by dimensions
+// use the canonical active-generation graph_node_owner ledger so resource_type
+// and management_origin summaries share one exact denominator (#13683). Neo4j
+// is used only when no summary store is configured (graph-only fixtures) for
+// unscoped, non-origin summaries.
 func canUseNeo4jCloudResourceSummary(
 	graph GraphQuery,
+	cloudResources CloudResourceListStore,
 	access querycontract.RepositoryAccessFilter,
 	groupBy string,
 	filter cloudResourceListFilter,
 ) bool {
+	if _, hasSummaryStore := cloudResources.(CloudResourceSummaryStore); hasSummaryStore {
+		return false
+	}
 	return graph != nil &&
 		!access.Scoped() &&
 		filter.OwningRepoID == "" &&

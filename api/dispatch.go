@@ -29,10 +29,94 @@ const (
 // compute lane is configured or a local dependency budget expires.
 const backendUnavailableCode = "backend_unavailable"
 
+// methodNotAllowedCode is the stable error code for local 405s when a
+// registered route receives a disallowed HTTP method.
+const methodNotAllowedCode = "method_not_allowed"
+
+// standardHTTPMethods lists standard HTTP methods in sorted Allow-header
+// order used to probe registered route patterns on /api/ fallback.
+var standardHTTPMethods = []string{
+	http.MethodDelete,
+	http.MethodGet,
+	http.MethodHead,
+	http.MethodOptions,
+	http.MethodPatch,
+	http.MethodPost,
+	http.MethodPut,
+}
+
 // dispatchTimeout is the baseline local request budget (30 s), matched
 // against the 45 s server write bound so normal local handler deadlines
 // complete cleanly inside the write timeout.
 const dispatchTimeout = 30 * time.Second
+
+// fallbackHandler handles /api/ requests that did not match an explicit
+// method+path mount: if the path matches a registered route under another
+// HTTP method, it returns 405 Method Not Allowed with a sorted Allow header;
+// otherwise it delegates to dispatch (fail-closed 503 unconfigured).
+func (s *Server) fallbackHandler(mux *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if allowed := allowedMethodsForMux(mux, r); len(allowed) > 0 {
+			w.Header().Set("Allow", strings.Join(allowed, ", "))
+			s.dispatchOutcome(r, viaFallback, outcomeLocalOK, 0, false)
+			writeError(w, r, http.StatusMethodNotAllowed, methodNotAllowedCode, "method not allowed")
+			return
+		}
+		s.dispatch(w, r)
+	})
+}
+
+func allowedMethodsForMux(mux *http.ServeMux, r *http.Request) []string {
+	if mux == nil || r == nil || r.URL == nil {
+		return nil
+	}
+	escapedPath := r.URL.EscapedPath()
+	var allowed []string
+	for _, method := range standardHTTPMethods {
+		if method == r.Method {
+			continue
+		}
+		probe := &http.Request{
+			Method:     method,
+			URL:        r.URL,
+			Host:       r.Host,
+			RequestURI: r.RequestURI,
+		}
+		_, pattern := mux.Handler(probe)
+		if isExactRegisteredPattern(pattern, escapedPath) {
+			allowed = append(allowed, method)
+		}
+	}
+	return allowed
+}
+
+func isExactRegisteredPattern(pattern, escapedPath string) bool {
+	if pattern == "" || pattern == "/api/" {
+		return false
+	}
+	_, patternPath, hasMethod := strings.Cut(pattern, " ")
+	if !hasMethod {
+		patternPath = pattern
+	}
+	if !strings.HasSuffix(patternPath, "/") {
+		return true
+	}
+	// Trailing-slash patterns in Go's ServeMux match entire subtrees. Treat
+	// them as registered route hits only for the exact trailing-slash twin,
+	// never for unregistered deeper subpaths.
+	if !strings.HasSuffix(escapedPath, "/") {
+		return false
+	}
+	return pathSegmentCount(patternPath) == pathSegmentCount(escapedPath)
+}
+
+func pathSegmentCount(p string) int {
+	trimmed := strings.Trim(p, "/")
+	if trimmed == "" {
+		return 0
+	}
+	return strings.Count(trimmed, "/") + 1
+}
 
 // dispatch is the /api/ catch-all fallback: any route without a wired
 // local compute handler fails closed locally with 503

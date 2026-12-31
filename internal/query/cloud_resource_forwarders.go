@@ -203,13 +203,22 @@ func cloudResourceActiveGenerationsCTE(allScopes bool, repoArg, scopeArg string)
 }
 
 func cloudResourceEffectiveOriginSQL(idUIDCol, idRawCol, stateMatchCond, emptyFallback string) string {
+	return cloudResourceEffectiveOriginWithOwnerSQL(
+		idUIDCol,
+		idRawCol,
+		"NULLIF(BTRIM(owner.winning_row->>'management_origin'), '')",
+		stateMatchCond,
+		emptyFallback,
+	)
+}
+
+func cloudResourceEffectiveOriginWithOwnerSQL(idUIDCol, idRawCol, ownerOriginCol, stateMatchCond, emptyFallback string) string {
 	idOrigin := "COALESCE(" + idUIDCol + ", " + idRawCol + ")"
-	ownerOrigin := "NULLIF(BTRIM(owner.winning_row->>'management_origin'), '')"
 	return "CASE" +
 		" WHEN " + idOrigin + " = 'declared' THEN 'declared'" +
 		" WHEN " + idOrigin + " = 'applied' THEN 'applied'" +
-		" WHEN " + idOrigin + " IS NULL AND " + ownerOrigin + " = 'declared' THEN 'declared'" +
+		" WHEN " + idOrigin + " IS NULL AND " + ownerOriginCol + " = 'declared' THEN 'declared'" +
 		" WHEN " + stateMatchCond + " THEN 'applied'" +
 		" WHEN " + idOrigin + " IS NOT NULL THEN " + idOrigin +
-		" ELSE COALESCE(" + ownerOrigin + ", " + emptyFallback + ") END"
+		" ELSE COALESCE(" + ownerOriginCol + ", " + emptyFallback + ") END"
 }
