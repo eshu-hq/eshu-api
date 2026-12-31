@@ -158,10 +158,13 @@ func WithFreshnessCause(truth *TruthEnvelope, cause FreshnessCause) {
 	}
 }
 
-// DefaultSnapshotStaleAfter is the maximum age of an observed read-model
-// snapshot before truth.freshness transitions from fresh to stale (#941).
-// Snapshots older than 24 hours (for example, an unselected or stalled
-// repository last indexed months ago) must not be presented as fresh.
+// DefaultSnapshotStaleAfter is the maximum age of a live-poll read-model
+// snapshot (such as Kubernetes live resource snapshots) or an unknown
+// repository freshness verdict before truth.freshness transitions from fresh
+// to stale (#941). Quiet, current Git repository and content/symbol readers
+// stamp content_files/content_entities indexed_at via ApplyIndexedAtFreshness
+// without aging into stale after 24 hours; proven repository lag or exclusion
+// is surfaced through ApplyRepositoryFreshnessVerdict (#13681).
 const DefaultSnapshotStaleAfter = 24 * time.Hour
 
 // ApplyIndexedAtFreshness stamps truth.Freshness.ObservedAt (RFC3339 UTC) from

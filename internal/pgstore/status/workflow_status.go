@@ -44,20 +44,32 @@ GROUP BY status
 ORDER BY status
 `
 	// workflowPendingItemActivePredicateSQL excludes pending workflow_work_items
-	// that are older than 7 days or owned by disabled, claims-disabled, or
-	// deactivated collector_instances rows (#13681).
-	workflowPendingItemActivePredicateSQL = `COALESCE(visible_at, created_at) >= $1::timestamptz - INTERVAL '7 days'
-        AND NOT EXISTS (
+	// owned by disabled, claims-disabled, or deactivated collector_instances
+	// rows, while keeping pending items on live enabled, claims-enabled
+	// instances visible at any age so a genuine >7-day backlog still surfaces as
+	// stalled. Pending rows whose collector_instance_id is absent from
+	// collector_instances stay visible for a 7-day startup grace window and are
+	// excluded once orphaned beyond 7 days (#13681).
+	workflowPendingItemActivePredicateSQL = `(
+        EXISTS (
           SELECT 1
           FROM collector_instances AS inst
           WHERE inst.instance_id = workflow_work_items.collector_instance_id
             AND inst.collector_kind = workflow_work_items.collector_kind
-            AND (
-              NOT inst.enabled
-              OR NOT inst.claims_enabled
-              OR inst.deactivated_at IS NOT NULL
-            )
-        )`
+            AND inst.enabled
+            AND inst.claims_enabled
+            AND inst.deactivated_at IS NULL
+        )
+        OR (
+          COALESCE(visible_at, created_at) >= $1::timestamptz - INTERVAL '7 days'
+          AND NOT EXISTS (
+            SELECT 1
+            FROM collector_instances AS inst
+            WHERE inst.instance_id = workflow_work_items.collector_instance_id
+              AND inst.collector_kind = workflow_work_items.collector_kind
+          )
+        )
+      )`
 	workflowCoordinatorWorkItemStatusCountsQuery = `
 SELECT status, COUNT(*) AS count
 FROM workflow_work_items

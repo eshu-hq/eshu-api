@@ -41,9 +41,7 @@ type ContentHandler struct {
 	// BM25+vector relevance over the already-authorized lexical rows. It is gated
 	// on the semantic-search embedder being enabled; when nil the lexical
 	// content-index order is served unchanged.
-	HybridRanker       ContentResultReranker
-	Now                func() time.Time
-	SnapshotStaleAfter time.Duration
+	HybridRanker ContentResultReranker
 }
 
 func (h *ContentHandler) profile() querycontract.QueryProfile {

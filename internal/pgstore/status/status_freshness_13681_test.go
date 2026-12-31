@@ -222,28 +222,25 @@ func TestReadCoordinatorSnapshotFiltersDeactivatedAndAbandonedPending(t *testing
 		{status: "pending", instanceID: "inst-disabled", visibleAt: asOf.Add(-20 * time.Minute)},
 		{status: "pending", instanceID: "inst-claims-off", visibleAt: asOf.Add(-20 * time.Minute)},
 		{status: "pending", instanceID: "inst-deactivated", visibleAt: asOf.Add(-20 * time.Minute)},
-		{status: "pending", instanceID: "inst-active", visibleAt: asOf.Add(-10 * 24 * time.Hour)},
+		{status: "pending", instanceID: "inst-orphaned-old", visibleAt: asOf.Add(-10 * 24 * time.Hour)},
 	}
 
 	evalPendingVisible := func(sqlText string, args []any, item fakeWorkItem) bool {
 		if item.status != "pending" {
 			return true
 		}
-		if strings.Contains(sqlText, "COALESCE(visible_at, created_at) >= $1::timestamptz - INTERVAL '7 days'") && len(args) >= 1 {
-			if clock, ok := args[0].(time.Time); ok && item.visibleAt.Before(clock.Add(-7*24*time.Hour)) {
-				return false
-			}
+		inst, exists := instances[item.instanceID]
+		hasLiveActiveBranch := strings.Contains(sqlText, "AND inst.enabled") &&
+			strings.Contains(sqlText, "AND inst.claims_enabled") &&
+			strings.Contains(sqlText, "AND inst.deactivated_at IS NULL")
+		hasOrphanGraceBranch := strings.Contains(sqlText, "COALESCE(visible_at, created_at) >= $1::timestamptz - INTERVAL '7 days'") &&
+			strings.Contains(sqlText, "AND NOT EXISTS")
+		if hasLiveActiveBranch && exists {
+			return inst.enabled && inst.claimsEnabled && !inst.deactivated
 		}
-		if strings.Contains(sqlText, "FROM collector_instances AS inst") {
-			inst := instances[item.instanceID]
-			if strings.Contains(sqlText, "NOT inst.enabled") && !inst.enabled {
-				return false
-			}
-			if strings.Contains(sqlText, "OR NOT inst.claims_enabled") && !inst.claimsEnabled {
-				return false
-			}
-			if strings.Contains(sqlText, "OR inst.deactivated_at IS NOT NULL") && inst.deactivated {
-				return false
+		if hasOrphanGraceBranch && !exists && len(args) >= 1 {
+			if clock, ok := args[0].(time.Time); ok {
+				return !item.visibleAt.Before(clock.Add(-7 * 24 * time.Hour))
 			}
 		}
 		return true
@@ -345,6 +342,26 @@ func TestReadCoordinatorSnapshotFiltersDeactivatedAndAbandonedPending(t *testing
 	if stalledReport.Health.State != "stalled" {
 		t.Fatalf("live pending Health = %+v, want stalled", stalledReport.Health)
 	}
+
+	// 3. Live active-instance pending row OLDER than 7 days MUST STILL remain
+	// counted and trigger stalled so a genuine stuck backlog never reads healthy.
+	withLiveStuckOld := append(slices.Clone(baseItems), fakeWorkItem{
+		status:     "pending",
+		instanceID: "inst-active",
+		visibleAt:  asOf.Add(-10 * 24 * time.Hour),
+	})
+	oldStalledSnap, oldStalledReport := runSnapshot(withLiveStuckOld)
+	if len(oldStalledSnap.WorkItemStatusCounts) != 2 ||
+		oldStalledSnap.WorkItemStatusCounts[1].Name != "pending" ||
+		oldStalledSnap.WorkItemStatusCounts[1].Count != 1 {
+		t.Fatalf("live >7d pending WorkItemStatusCounts = %+v, want completed=1 and pending=1", oldStalledSnap.WorkItemStatusCounts)
+	}
+	if oldStalledSnap.OldestPendingAge != 10*24*time.Hour {
+		t.Fatalf("live >7d pending OldestPendingAge = %s, want 10d", oldStalledSnap.OldestPendingAge)
+	}
+	if oldStalledReport.Health.State != "stalled" {
+		t.Fatalf("live >7d pending Health = %+v, want stalled", oldStalledReport.Health)
+	}
 }
 
 type predicateEvaluatingCoordinatorQueryer struct {
@@ -355,15 +372,14 @@ func (q *predicateEvaluatingCoordinatorQueryer) QueryContext(_ context.Context, 
 	return &fakeCoordinatorRows{rows: q.eval(query, args)}, nil
 }
 
-// TestSummarySourceSHA256DriftGuard is a local drift guard pinning the exact
-// stored-summary statement digests (8e0ce234... and 882225cd...) synchronized
-// with core eshu PR #13717, so any accidental SQL edit here forces an explicit
-// cross-repo review rather than silent snapshot fallback (#13681).
+// TestSummarySourceSHA256DriftGuard is a local drift guard pinning the stored
+// summary statement digests so accidental SQL edits here surface explicitly
+// rather than silently falling back from status_summary_snapshots (#13681).
 func TestSummarySourceSHA256DriftGuard(t *testing.T) {
 	t.Parallel()
 
 	const wantActiveWorkSHA256 = "8e0ce234af2968852262c697f62bdea91b9a82c213ab9adbf9de535f73239ce7"
-	const wantCoordinatorSHA256 = "882225cd12f85a64bca41efe24d8d48738bc0e3ae1ad0491f1c56128aa757a2d"
+	const wantCoordinatorSHA256 = "cdd7862e5f1fa2312f4c4b45c5d7b380bf01a92607e5c149b669de3f6268d3c7"
 
 	if got := ActiveWorkSummarySourceSHA256(); got != wantActiveWorkSHA256 {
 		t.Errorf("ActiveWorkSummarySourceSHA256() = %q, want %q", got, wantActiveWorkSHA256)
@@ -375,10 +391,20 @@ func TestSummarySourceSHA256DriftGuard(t *testing.T) {
 
 func assertPendingFilterSQL(t *testing.T, label, sqlText string) {
 	t.Helper()
-	assertPendingInstanceGuardSQL(t, label, sqlText)
-	const wantTTL = "COALESCE(visible_at, created_at) >= $1::timestamptz - INTERVAL '7 days'"
-	if !strings.Contains(sqlText, wantTTL) {
-		t.Fatalf("%s SQL missing 7-day pending TTL predicate %q:\n%s", label, wantTTL, sqlText)
+	for _, want := range []string{
+		"EXISTS (",
+		"FROM collector_instances AS inst",
+		"inst.instance_id = workflow_work_items.collector_instance_id",
+		"inst.collector_kind = workflow_work_items.collector_kind",
+		"AND inst.enabled",
+		"AND inst.claims_enabled",
+		"AND inst.deactivated_at IS NULL",
+		"COALESCE(visible_at, created_at) >= $1::timestamptz - INTERVAL '7 days'",
+		"AND NOT EXISTS (",
+	} {
+		if !strings.Contains(sqlText, want) {
+			t.Fatalf("%s SQL missing active-pending predicate clause %q:\n%s", label, want, sqlText)
+		}
 	}
 }
 
