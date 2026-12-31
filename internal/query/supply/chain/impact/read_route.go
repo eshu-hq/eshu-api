@@ -5,8 +5,8 @@ package impact
 
 import "github.com/eshu-hq/eshu-api/internal/query/querycontract/packet"
 
-// ReadRoute names the read model one impact call is answered from (#10880 PR-B2a,
-// arbiter ruling V). One function, routeFor, decides it; every store method that
+// ReadRoute names the read model one impact call is answered from.
+// One function, routeFor, decides it; every store method that
 // issues the read and every method that reports its freshness takes the route from
 // it, so a call can never read one model and disclose another's freshness.
 type ReadRoute string
@@ -35,9 +35,9 @@ const (
 	RouteSupportsFindingID ReadRoute = "supports_finding_id"
 	// RouteSupportsSelector is the explain selector or identity lookup of an
 	// ungranted caller without an image reference: a CVE or advisory call
-	// streams the key's own btree and decides before any winner is computed
-	// (#10880 PR-C1 f), and a finding id with no CVE or advisory drives from
-	// the identity through the fact, finding and canonical-key probes (#11370).
+	// streams the key's own btree and decides before any winner is computed,
+	// and a finding id with no CVE or advisory drives from
+	// the identity through the fact, finding, and canonical-key probes.
 	// Only explain calls take it. With the gate on, no explain call that
 	// ExplainSupplyChainImpact accepts counts RouteLegacy.
 	RouteSupportsSelector ReadRoute = "supports_selector"
@@ -82,7 +82,7 @@ func (f AggregateFilter) route(gate bool) ReadRoute {
 }
 
 // AllReadRoutes lists every ReadRoute value, in declaration order. The latency gate's route
-// coverage (#10880 PR-C2 n) is declared against this list: a label with no declared sweep request
+// coverage is declared against this list: a label with no declared sweep request
 // fails, and TestAllReadRoutesListsEveryConstant fails when a constant of this type is missing here.
 func AllReadRoutes() []ReadRoute {
 	return []ReadRoute{

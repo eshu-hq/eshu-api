@@ -36,8 +36,8 @@ const payloadAttachmentWarning = "PRIVATE TRIAGE ONLY: this section contains raw
 // Bundle is the wrong_answer_report.v1 artifact `eshu report capture` writes
 // and `eshu report validate` checks. It packages a redacted, share-safe
 // snapshot of one query/response pair plus the evidence trail a maintainer
-// needs to reproduce and later convert the report into an Ifá Odù
-// conformance case (Slice 2), without ever requiring fact payload bytes to
+// needs to reproduce and later convert the report into a conformance
+// case, without ever requiring fact payload bytes to
 // leave the reporter's machine by default.
 type Bundle struct {
 	SchemaVersion string           `json:"schema_version"`
@@ -141,9 +141,9 @@ type CitationRef struct {
 }
 
 // FactRef is a reference to one durable fact envelope, mirroring the field
-// names ifa.renderFact uses for the Odù fact render (odu.go:118-134) so a
-// Slice 2 converter can resolve these refs through the same ifa.FactLoader
-// seam without a field-name translation layer. It never carries Payload.
+// names used by the conformance fact renderer so a converter can resolve
+// these refs through a fact-loader seam without a field-name translation
+// layer. It never carries Payload.
 type FactRef struct {
 	FactID        string `json:"fact_id"`
 	StableFactKey string `json:"stable_fact_key"`

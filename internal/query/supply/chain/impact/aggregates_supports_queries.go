@@ -30,8 +30,8 @@ var aggregateSupportsSourceCTE = supportsSourceCTE(aggregateSupportsBinds)
 // aggregateSupportsRankFilter is the canonical_facts predicate of the supports
 // aggregates. The rank filters (severity $11, priority bucket $13, minimum
 // priority score $14, KEV $27, reachability $28) apply to the picked row, ahead
-// of the suppression filters, exactly as the list read does (arbiter ruling
-// for #10880 PR-B1, Q2), so a count equals the number of rows the list returns
+// of the suppression filters, exactly as the list read does, so a count equals
+// the number of rows the list returns
 // for the same filter on the same route. Every source pick (read-time and the
 // baked winners maintainer) uses the #12366 KEV-first order while operator
 // picks stay frozen, so no route disagrees on which copy wins a key.

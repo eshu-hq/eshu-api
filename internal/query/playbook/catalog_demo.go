@@ -26,9 +26,9 @@ import "github.com/eshu-hq/eshu-api/internal/query/querycontract"
 // Kubernetes workload run, and what correlated it there?" It resolves through
 // list_kubernetes_correlations scoped to a cluster, per
 // specs/demo-first-answers.v1.yaml notes: list_kubernetes_correlations is
-// pinned over trace_deployment_chain because the golden-corpus-gate run
+// pinned over trace_deployment_chain because the End-to-End Integration Suite run
 // returned an empty cloud_resources for trace_deployment_chain while this tool
-// returned the digest-joined workload -> image correlation (rc-4).
+// returned the digest-joined workload -> image correlation.
 func demoDeploymentToCloudResourcePlaybook() Definition {
 	return Definition{
 		ID:           "demo_deployment_to_cloud_resource",
@@ -71,8 +71,7 @@ func demoDeploymentToCloudResourcePlaybook() Definition {
 // the package, per specs/demo-first-answers.v1.yaml notes: this question was
 // evaluated as dependency -> vulnerability and rejected because the corpus
 // carries advisory evidence with no CVE-to-component impact finding, so it is
-// pinned to the cross-repo dependency correlation the corpus actually proves
-// (rc-3).
+// pinned to the cross-repo dependency correlation the fixture suite proves.
 func demoDependencyCrossRepoPlaybook() Definition {
 	return Definition{
 		ID:           "demo_dependency_cross_repo",

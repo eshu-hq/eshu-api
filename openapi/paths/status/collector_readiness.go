@@ -8,7 +8,7 @@ package status
 // (go/internal/query/status_collector_readiness.go: collectorReadinessEntry
 // plus the version/generated_at/readiness/count payload assembly). Both the
 // canonical route and its legacy alias splice this constant so the two cannot
-// drift; the lane-5 contract test pins them identical.
+// drift; the contract test pins them identical.
 const collectorReadinessResponseSchema = `{
                   "type": "object",
                   "properties": {

@@ -90,7 +90,7 @@ func ResourceInvestigationAnchorParams(selected *ResourceInvestigationCandidate,
 // fold into the traversal pattern or domain-specific investigation branch for
 // the resolved candidate, bounding the scan to that label's population instead
 // of an unlabeled whole-graph start — the late-filter shape that produced
-// repo-scale traversals (#5271/#5281, Codex review on #5302). Only an
+// repo-scale traversals. Only an
 // allowlisted infra, DNS, supply-chain, or knowledge/Vault label is returned,
 // so the interpolated label is never attacker-influenced Cypher text. The
 // section loader rejects an unknown or empty label before any graph read rather

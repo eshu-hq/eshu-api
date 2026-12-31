@@ -52,7 +52,7 @@ var neo4jContextAnchor = buildNeo4jEntityContextAnchor()
 // The anchor is schema-closed (#7212 PR-B): it is the only Neo4j statement.
 // The unlabeled whole-graph fallback that used to follow it is gone, because
 // the id-anchor census (go/internal/graph/anchor, the reducer gauge
-// eshu_dp_graph_id_anchor_unreachable_nodes, and the golden-corpus
+// eshu_dp_graph_id_anchor_unreachable_nodes, and the End-to-End Integration Suite
 // graph/anchor_census check) proves that every id-bearing node a writer
 // produces sits on an id-constrained label, or on a uid-constrained label with
 // uid equal to id. A node outside that shape (a Directory with an id, an

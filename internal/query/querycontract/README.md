@@ -339,7 +339,7 @@ when converting it into matcher input.
 
 From `go/`, run `go test./internal/query/... -count=1`, `go build./...`, and
 `go vet./...`. From the repository root, run
-`scripts/verify-package-docs.sh` and the B-7 golden-corpus proof selected by
+`scripts/verify-package-docs.sh` and the Layer 5 End-to-End Integration Suite proof selected by
 the parent package instructions.
 
 ## Related docs

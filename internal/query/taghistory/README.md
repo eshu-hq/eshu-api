@@ -67,7 +67,7 @@ deadline per iteration instead of sharing one.
 **The cursor token, and its seal.** `next_cursor` is a KEYSET token naming one
 row's `(first_observed_at, uid)`, not a row position, and it is SEALED with the
 deployment DEK (AES-256-GCM under a route-specific AAD). Both halves are
-load-bearing and each closed a separate P1. The offset it replaced was a
+load-bearing and each closed a separate high-severity bug. The offset it replaced was a
 position in the pre-filter history, so decoding a token read the frontier the
 filter had advanced past. The unsealed key that replaced it was worse than it
 looked: a caller could mint one naming any start, and a fully-withheld capped

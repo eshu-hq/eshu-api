@@ -3,19 +3,19 @@
 # Needs: go (version in go.mod), golangci-lint v2.13.0
 # (same binary Eshu uses), git (for the 500-line cap file list).
 #
-# Standalone Go module (eshu-hq/eshu-api#890 Wave 4): root go.mod is pure Go
-# with zero github.com/eshu-hq/eshu/go or parser/CGo dependencies.
+# Standalone Go module: root go.mod is pure Go with zero
+# github.com/eshu-hq/eshu/go or parser/CGo dependencies.
 # tools/corebootstrap/ stays isolated under its own nested go.mod for live-PG
 # test schema DDL bootstrap only.
 
-# Split coverage floors (eshu-hq/eshu-api#890):
+# Split coverage floors:
 # - COVERAGE_FLOOR is the combined repo-wide floor checked by `lanes`
 #   (go-collector-ci.yml) and `scripts/check-coverage-split.sh` (strict
 #   monotonic ratchet — may only rise).
-# - SATELLITE_COVERAGE_FLOOR preserves the original 96.5% guarantee on all
-#   pre-Wave-2 satellite packages (immutable / may only rise).
+# - SATELLITE_COVERAGE_FLOOR preserves the original 96.5% guarantee on the
+#   core HTTP surface packages (immutable / may only rise).
 # - MOVED_COVERAGE_FLOOR is the monotonic ratchet on packages ported from
-#   eshu/go under #890 (may only rise).
+#   the core module (may only rise).
 COVERAGE_FLOOR ?= 78.3
 SATELLITE_COVERAGE_FLOOR ?= 96.5
 MOVED_COVERAGE_FLOOR ?= 76.4
@@ -59,11 +59,11 @@ MOVED_PKGS := ./internal/adminmut/... ./internal/answerguardrail \
 
 ci: parity lint test race
 
-# issue-driver names for the same full local gate set (eshu-hq/eshu-api#452).
-# The split is when each runs, not which gates run: pre-push once per PR on
-# the opening push; pre-pr for package moves, CI-red reproduction, or owner
-# request. CI-only lanes (shell, image, govulncheck, gosec, actionlint) have
-# no local target and are not claimed here; see .github/workflows/ci.yml.
+# Aliases for the full local gate set. The split is when each runs, not which
+# gates run: pre-push once per PR on the opening push; pre-pr for package
+# moves, CI-red reproduction, or explicit review request. CI-only lanes
+# (shell, image, govulncheck, gosec, actionlint) have no local target and are
+# not claimed here; see .github/workflows/ci.yml.
 pre-pr: ci
 pre-push: ci
 
@@ -84,15 +84,15 @@ lint:
 	  golangci-lint fmt --diff ./...; \
 	  go mod tidy -diff; \
 	  over=0; for f in $$(git ls-files '*.go'); do n=$$(wc -l < "$$f"); if [ "$$n" -gt 500 ]; then echo "$$f: $$n lines"; over=1; fi; done; test "$$over" -eq 0; \
-	else echo "lint: no go.mod yet, dormant (Refs eshu-hq/eshu-api#1)"; fi
+	else echo "lint: no go.mod yet, dormant"; fi
 
 test:
 	@set -e; if [ -f go.mod ]; then \
 	  go build ./...; \
 	  go test ./... -count=1; \
-	else echo "test: no go.mod yet, dormant (Refs eshu-hq/eshu-api#1)"; fi
+	else echo "test: no go.mod yet, dormant"; fi
 
 race:
 	@set -e; if [ -f go.mod ]; then \
 	  bash scripts/check-coverage-split.sh; \
-	else echo "race: no go.mod yet, dormant (Refs eshu-hq/eshu-api#1)"; fi
+	else echo "race: no go.mod yet, dormant"; fi

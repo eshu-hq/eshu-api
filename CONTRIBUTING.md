@@ -46,7 +46,7 @@ Note that CI-only lanes (`shell`, `image`, `govulncheck`, `gosec`, and
 ## CI lanes
 
 `.github/workflows/ci.yml` is a thin caller delegating shared Go lanes to the
-pinned reusable `eshu-hq/.github/.github/workflows/go-collector-ci.yml@84ec542767d3c917279e78f09f7a8b15092ce055 # v3`.
+pinned reusable `eshu-hq/.github/.github/workflows/go-collector-ci.yml@343f038577d14aee2ea588ee4b85827cc0467a9c # v3`.
 It classifies changed paths and runs only the lanes affected by a pull request.
 `ci-complete` aggregates all required lanes and is the single status check
 required on `main`. `internal/ciworkflow/` is the frozen test source enforcing
@@ -54,7 +54,7 @@ these lane names, image digests, and fail-on-skip invariants.
 
 | PR changes | Lanes that run |
 | --- | --- |
-| Docs only (`README.md`, `CONTRIBUTING.md`, prose `**/*.md`, `LICENSE`) | `docs-check`; `ci-complete` succeeds |
+| Docs only (`README.md`, `CONTRIBUTING.md`, prose `**/*.md`, `LICENSE`) | `docs-check`, `public-hygiene`; `ci-complete` succeeds |
 | Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race`, `satellite-coverage`, `gosec`, live PostgreSQL and auth fixture suites, `live-neo4j`, and `parity` (except `.golangci.yml`-only edits) |
 | Fixtures and contract inputs (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `contracts/*.md`, `docs/internal/provenance.md`, parity scripts, `Dockerfile`) | `test`, live PostgreSQL and auth fixture suites, and `live-neo4j` |
 | Shell scripts (`**/*.sh`) | `shell` and `satellite-coverage` (parity scripts also trigger fixtures and `parity`) |

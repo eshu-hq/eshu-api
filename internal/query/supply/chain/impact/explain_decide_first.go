@@ -9,7 +9,7 @@ import (
 )
 
 // The ungranted selector explain decides "none, one, or ambiguous" before it computes any
-// winner (#10880 PR-C1 f, arbiter ruling item-f-time 2026-11-24). The route answers at most one
+// winner. The route answers at most one
 // finding: a selector that matches two canonical findings is a refusal that carries only the
 // count (ErrExplanationAmbiguous, impact/explain_postgres.go), so computing every winner of a
 // broad selector to return that refusal is the waste: the first key-first statement spent about

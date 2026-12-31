@@ -75,8 +75,8 @@ imports the query root or graph drivers.
 
 Run focused `service` tests, then root `query`, `queryplan`, `mcp`,
 `cmd/api`, and `the MCP satellite` suites, plus whole-module build and vet.
-Run `scripts/verify-package-docs.sh` whenever this package changes. The B-7
-cassettes and B-12 snapshot must stay byte-identical: this family moves
+Run `scripts/verify-package-docs.sh` whenever this package changes. The Layer 5
+End-to-End Integration Suite cassettes and Expected Snapshot must stay byte-identical: this family moves
 code, never Cypher text or queue/projection behavior. The
 `query-source-coverage.yaml` file keys move with the functions; digests
 change only when a function source actually changes, proven by the queryplan
@@ -105,7 +105,7 @@ error text. `querycontract.WriteGraphReadError` runs first (a stale or timed-out
 the package-local `catalogHandlerTracer` seam, seeded
 `tracing.HandlerTracer`, so the failure test can swap in a recorder.
 
-## Documentation overview degradation (#930)
+## Documentation overview degradation
 
 The `documentation_overview` stage reads target documentation under its own
 3 s budget. A failed or overrun read no longer fails the story: the section is

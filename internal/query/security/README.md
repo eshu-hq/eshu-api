@@ -185,7 +185,7 @@ and over-fetch `limit + 1` rows to populate `truncated`.
 
 ## Convergence & Cross-Domain Semantics
 
-- **Phase 3 materialized findings** (`GET /api/v0/security/toxic-combinations`):
+- **Materialized toxic-combination findings** (`GET /api/v0/security/toxic-combinations`):
   written by `DomainAWSRelationshipMaterialization` per EC2-owning scope
   committed sibling-domain Neo4j state (`CAN_PERFORM_BROAD`, `SecurityGroupRule`, `SSMHost*`, `AdvisoryGroup`/`RuntimeDeclaration`) with zero cross-domain write
   races and zero new migrations. Sibling domains that arrive later converge on

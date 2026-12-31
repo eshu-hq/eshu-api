@@ -41,7 +41,7 @@ var contentEntityBuckets = []entityBucketMapping{
 	// go/internal/projector/canonical/unwritten_entity_labels_test.go (#6206),
 	// and it means "no SOURCE-LOCAL writer", not "no writer at all";
 	// re-enabling plain-Variable projection means moving that pin with
-	// golden-corpus proof.
+	// End-to-End Integration Suite proof.
 	{bucket: "variables", label: "Variable"},
 	{bucket: "type_annotations", label: "TypeAnnotation"},
 	{bucket: "traits", label: "Trait"},

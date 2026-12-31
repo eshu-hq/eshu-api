@@ -140,7 +140,7 @@ func (h *IdentityHandler) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// require_sso must take precedence over an mfa_required response for a
-	// non-admin (issue #5001 P2 review finding, PR #5049 Codex review):
+	// non-admin:
 	// AuthenticateLocalIdentity now returns mfa_required (not an error, no
 	// session) for a non-admin missing MFA under require_mfa_for_all_users,
 	// but when require_sso is ALSO on for this tenant that non-admin can

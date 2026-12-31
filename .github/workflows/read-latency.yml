@@ -1,53 +1,45 @@
-# eshu-api Leaf B read-latency gate (Refs eshu-hq/eshu#9669, part of
-# eshu-hq/eshu#6707).
+# eshu-api read-latency gate.
 #
-# Owns the absolute terminated-read budget (hermetic stub) the
-# destination census assigns the satellite (#830: post-P8 there is no
-# relay left, so each script gates its terminated legs on a per-leg
-# pinned absolute budget, with no relay comparison): the terminated
-# Native-now wave (D2), the terminated
-# admin/identity/recovery reads (D3), the terminated Native-next
-# reads (D4), the terminated D6 Status + SupplyChain reads, the
-# gap-04 terminated Compare POST, the D7
-# admin-four tier-C clones, the D8 session-resolver tier-C clones,
-# the D9 OIDC-login, GitHub-login, and SAML-login tier-C clones, and
-# the D10 terminated setup-state GET plus W7-writers setup trio,
-# the Wave-1 terminated Freshness reads, the Wave-2 terminated
-# Content point reads, the W4 terminated Content search reads, the
-# W4 Code search terminated reads, the W7-read terminated admin
-# sign-in-policy GET, the W7-writers terminated admin sign-in-policy
-# PATCH, the W3 IaC-6 terminated legs, and the dead-code 3 terminated legs
-# must stay within their per-leg pinned absolute terminated-read
-# budgets on the hermetic stub-core legs (scripts/measure-leafb-latency.sh,
-# scripts/measure-d3-latency.sh, scripts/measure-d4-latency.sh,
-# scripts/measure-d6-latency.sh, scripts/measure-compare-latency.sh,
-# scripts/measure-d7-latency.sh,
-# scripts/measure-d8-latency.sh, scripts/measure-d9-latency.sh,
-# scripts/measure-d9github-latency.sh,
-# scripts/measure-d9saml-latency.sh,
-# scripts/measure-setup-latency.sh,
-# scripts/measure-freshness-latency.sh,
-# scripts/measure-content-latency.sh,
-# scripts/measure-content-search-latency.sh,
-# scripts/measure-signinpolicy-admin-read-latency.sh,
-# scripts/measure-signinpolicy-admin-write-latency.sh,
-# scripts/measure-code-flow-latency.sh,
-# scripts/measure-code-search-latency.sh,
-# scripts/measure-code-graph-latency.sh,
-# scripts/measure-code-divergence-latency.sh,
-# scripts/measure-drift-latency.sh,
-# scripts/measure-iac-latency.sh,
-# scripts/measure-dead-code-latency.sh,
-# scripts/measure-w5-latency.sh,
-# scripts/measure-g2-latency.sh,
-# scripts/measure-d3trio-latency.sh,
-# scripts/measure-recovery-latency.sh,
-# scripts/measure-terminalfailure-latency.sh,
-# scripts/measure-retirement-latency.sh,
-# scripts/measure-retireunclaimed-latency.sh).
-# The pinned-core-image leg against a real deployment rides flip prep
-# (D11); this gate runs hermetically on every lane-affecting PR, on
-# main pushes, and weekly.
+# Owns the absolute local-read latency budgets (hermetic stub): because
+# eshu-api serves all lanes locally with no core relay, each script gates
+# its routes on a per-route pinned absolute latency budget. Covers the
+# core read, admin/identity/recovery, status and supply-chain, compare,
+# session-resolver, OIDC/GitHub/SAML login, setup, freshness, content
+# point-read and search, code search/flow/graph/divergence, drift,
+# sign-in-policy admin read/write, IaC, dead-code, entity/impact/story,
+# recovery, terminal-failure, and retirement scripts:
+#   scripts/measure-leafb-latency.sh
+#   scripts/measure-d3-latency.sh
+#   scripts/measure-d4-latency.sh
+#   scripts/measure-d6-latency.sh
+#   scripts/measure-compare-latency.sh
+#   scripts/measure-d7-latency.sh
+#   scripts/measure-d8-latency.sh
+#   scripts/measure-d9-latency.sh
+#   scripts/measure-d9github-latency.sh
+#   scripts/measure-d9saml-latency.sh
+#   scripts/measure-setup-latency.sh
+#   scripts/measure-freshness-latency.sh
+#   scripts/measure-content-latency.sh
+#   scripts/measure-content-search-latency.sh
+#   scripts/measure-signinpolicy-admin-read-latency.sh
+#   scripts/measure-signinpolicy-admin-write-latency.sh
+#   scripts/measure-code-flow-latency.sh
+#   scripts/measure-code-search-latency.sh
+#   scripts/measure-code-graph-latency.sh
+#   scripts/measure-code-divergence-latency.sh
+#   scripts/measure-drift-latency.sh
+#   scripts/measure-iac-latency.sh
+#   scripts/measure-dead-code-latency.sh
+#   scripts/measure-w5-latency.sh
+#   scripts/measure-g2-latency.sh
+#   scripts/measure-d3trio-latency.sh
+#   scripts/measure-recovery-latency.sh
+#   scripts/measure-terminalfailure-latency.sh
+#   scripts/measure-retirement-latency.sh
+#   scripts/measure-retireunclaimed-latency.sh
+# This gate runs hermetically on every lane-affecting PR, on main pushes,
+# and weekly.
 #
 # Pinned actions (re-verify with git ls-remote when auditing):
 #   actions/checkout v7.0.1              3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -214,20 +206,20 @@ jobs:
             cat compare-latency.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Wave-1 Freshness termination latency
+      - name: Freshness read latency
         run: |
           bash scripts/measure-freshness-latency.sh 2>&1 | tee freshness-latency.log
           {
-            echo "## Wave-1 Freshness latency (stub-core, median ns/op)"
+            echo "## Freshness latency (stub, median ns/op)"
             echo '```'
             cat freshness-latency.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Wave-2 Content termination latency
+      - name: Content point-read latency
         run: |
           bash scripts/measure-content-latency.sh 2>&1 | tee content-latency.log
           {
-            echo "## Wave-2 Content latency (stub-core, median ns/op)"
+            echo "## Content latency (stub, median ns/op)"
             echo '```'
             cat content-latency.log
             echo '```'
@@ -277,29 +269,29 @@ jobs:
             cat code-search-latency.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Satellite Wave-7 G-a graph termination latency
+      - name: Code graph read latency
         run: |
           bash scripts/measure-code-graph-latency.sh 2>&1 | tee code-graph-latency.log
           {
-            echo "## Satellite Wave-7 G-a graph latency (stub-core, median ns/op)"
+            echo "## Code graph latency (stub, median ns/op)"
             echo '```'
             cat code-graph-latency.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Satellite divergence termination latency
+      - name: Code divergence read latency
         run: |
           bash scripts/measure-code-divergence-latency.sh 2>&1 | tee code-divergence-latency.log
           {
-            echo "## Satellite divergence latency (stub-core, median ns/op)"
+            echo "## Code divergence latency (stub, median ns/op)"
             echo '```'
             cat code-divergence-latency.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Satellite Wave-4 Drift termination latency
+      - name: Drift read latency
         run: |
           bash scripts/measure-drift-latency.sh 2>&1 | tee drift-latency.log
           {
-            echo "## Satellite Wave-4 Drift latency (stub-core, median ns/op)"
+            echo "## Drift latency (stub, median ns/op)"
             echo '```'
             cat drift-latency.log
             echo '```'

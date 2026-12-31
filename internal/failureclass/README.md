@@ -31,7 +31,7 @@ and runtime own those and call in here to classify what came back.
   recovery store and the admin replay handler share for the replay fence
   (metric label and 422 refusal body).
 - `RetryInjector`, `RetryOnceInjector`, `NewRetryOnceInjector` — the fault
-  injection the Ifá gates drive.
+  injection primitives driven by the Layer 4 Fault-Injection Suite.
 - `SourcePacedRelease`, `RetryAfterHint`, `ResumeBoundHint` — the cause a
   claimed item is released with when its source is slowed: the
   queue retries it without spending the projection or admission budget and never

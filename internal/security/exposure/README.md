@@ -11,7 +11,7 @@ consumers span AWS ECS tasks, AWS Lambda functions, and Kubernetes
 `WorkloadInstance` nodes across scopes. This package provides the
 digest-verified exposure inheritance contract for those cross-scope
 `:ContainerImage` consumers without coupling ECR image derivation to single-scope
-Phase 2 `:CloudResource` indirect-exposure projection.
+`:CloudResource` indirect-exposure projection.
 
 ## Exported surface
 

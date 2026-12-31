@@ -56,8 +56,7 @@ WHERE quarantine.scope_id = $1
 	// scope's source_key matches an allowed repository, OR when the raw
 	// scope_id itself was granted directly. Without this join, a
 	// repository-scoped token that never received the raw ingestion
-	// scope_id could never read its own quarantine rows (codex review on
-	// PR #5252, issue #4630).
+	// scope_id could never read its own quarantine rows.
 	if len(f.AllowedRepositoryIDs) > 0 || len(f.AllowedScopeIDs) > 0 {
 		args = append(args, array.Of(f.AllowedRepositoryIDs))
 		repoArg := len(args)

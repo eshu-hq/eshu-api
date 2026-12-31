@@ -264,7 +264,7 @@ none of these fields.
   repository `iac`. A family already listed in `platforms` is dropped
   `infra_families`. A failed, truncated, or unavailable read (no graph on the content-only path, or a store without the port) keeps the page at 200 and
   adds `repository_role_summary_incomplete` to `partial_reasons`.
-- **Role summary budget (#930).** The three reads (workload counts, platforms,
+- **Role summary budget.** The three reads (workload counts, platforms,
   entity-type presence) run concurrently, each under its own 3 s budget
   (`repositoryRoleSummaryLegBudget`), so the slowest leg bounds the stage
   instead of the sum. A leg that fails or overruns marks the summary
@@ -302,8 +302,8 @@ drivers.
 
 Run focused `repository` tests, then root `query`, `queryplan`, `mcp`,
 `cmd/api`, and `the MCP satellite` suites, plus whole-module build and vet.
-Run `scripts/verify-package-docs.sh` whenever this package changes. The B-7
-cassettes and B-12 snapshot must stay byte-identical: this family moves
+Run `scripts/verify-package-docs.sh` whenever this package changes. The Layer 5
+End-to-End Integration Suite cassettes and Expected Snapshot must stay byte-identical: this family moves
 code, never Cypher text or queue/projection behavior. The
 `query-source-coverage.yaml` file keys and `grandfathered_non_hot.go`
 entries move with the functions; bounds and digests change only when a

@@ -79,7 +79,7 @@ const DefaultGraphReadTimeout = 10 * time.Second
 // context's Err() still expires from the caller's shorter deadline, but a
 // WithValue marker on the outer (bounded) ctx would still be visible and
 // wrongly report a policy deadline for a deadline the graph-read policy
-// never set (#7006 review round 4 F7). context.Cause resolves to the
+// never set. context.Cause resolves to the
 // innermost expired deadline's own cause, so it distinguishes the two.
 var errBoundedGraphReadBudget = errors.New("bounded graph read budget expired")
 

@@ -6,7 +6,7 @@
 `eshu-cli`, or your app) talk to `eshu-api` over HTTP; `eshu-api`
 authenticates requests and runs every API operation locally against
 PostgreSQL and Neo4j with zero `github.com/eshu-hq/eshu/go` dependency
-and zero core HTTP relay (ADR-0002 Phase P8). The
+and zero core HTTP relay (see [ADR-0002](../decisions/0002-eshu-api-owns-api-compute.md)). The
 repo [README](../../README.md) keeps
 the one-screen version, and [Diagrams](../diagrams/README.md) draws
 the topology.
@@ -38,7 +38,7 @@ Request flow through these parts is told in
 - Observability: Prometheus text on `GET /metrics` plus one structured
   JSON log line per dispatch — see [Telemetry](../reference/telemetry.md).
 
-Zero-relay standalone serving builds on P5 unified auth (`ESHU_API_UNIFIED_AUTH=1`)
-and P8 removal of the core HTTP proxy, superseding the transitional
+Zero-relay standalone serving builds on unified local auth (`ESHU_API_UNIFIED_AUTH=1`)
+and full removal of the core HTTP proxy, superseding the transitional
 HTTP-only relay described in
 [ADR-0001](../decisions/0001-http-only-core-dispatch.md).

@@ -26,7 +26,7 @@ var groupedSupportsSourceCTE = supportsSourceCTE(groupedSupportsBinds)
 // grouped inventory call, the same derivation the granted aggregates use, so a
 // bucket and DistinctFindings equal the count route for the same filters: the
 // grant applies to the support row, the pick runs over the granted supports, and
-// the rank filters apply to the picked row (arbiter ruling for #10880 PR-B1, Q2).
+// the rank filters apply to the picked row.
 var groupedSupportsCanonicalFactsCTE = mustDeriveGroupedSupportsCTE()
 
 func mustDeriveGroupedSupportsCTE() string {

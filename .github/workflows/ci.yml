@@ -1,15 +1,15 @@
-# eshu-api CI gates (Refs eshu-hq/eshu-api#1, part of eshu-hq/eshu#6707).
+# eshu-api CI gates.
 #
 # Thin caller: a `changes` job classifies paths, `parity` is this repo's own
 # lane, a `lanes` job runs the shared lane bodies inside the pinned
 # eshu-hq/.github reusable, and `ci-complete` aggregates. `ci-complete` is
 # the ONLY context a ruleset requires (org contract). The effective lane set
 # inside `lanes` is lint, test, race, shell, image, govulncheck, gosec,
-# actionlint, docs-check; the inner names appear as `lanes / <lane>`.
+# actionlint, docs-check, public-hygiene; the inner names appear as `lanes / <lane>`.
 #
 # Lane bodies come from
 # eshu-hq/.github/.github/workflows/go-collector-ci.yml pinned to commit
-# 84ec542767d3c917279e78f09f7a8b15092ce055 (v3 with docs-check; never a mutable tag). Each run-* input
+# 343f038577d14aee2ea588ee4b85827cc0467a9c (v3 with docs-check and public-hygiene; never a mutable tag). Each run-* input
 # below is the exact expression the retired inline lane used as its `if:`.
 # `changes` has no `if:` guard on purpose: every lane needs it, so skipping
 # it on a schedule run would skip every lane.
@@ -20,7 +20,7 @@
 #   shrink-only gate with ESHU_PAGINATION_LEDGER_BASE and fail-on-skip), so it
 #   stays a separate job beside `lanes`, with its retired gate, and is a
 #   ci-complete need.
-# - `live-postgres` (eshu-hq/eshu-api#540) runs the ESHU_TEST_PG_DSN live
+# - `live-postgres` runs the ESHU_TEST_PG_DSN live
 #   proofs (internal/adminmut, internal/adminread, internal/authread,
 #   internal/pgpools, cmd/eshu-api) under -race against the same pinned
 #   postgres:18-alpine service image and fails if any of them skips. The
@@ -31,7 +31,7 @@
 #   requires every test that reads the DSN to sit in a package and under a name
 #   exactly one of live-postgres and its three supply-chain siblings runs. It
 #   carries the run-test gate, and is a ci-complete need.
-# - `live-postgres-supplychain` (Refs eshu-hq/eshu-api#295-#299, #310)
+# - `live-postgres-supplychain`
 #   runs the advisory and container-image proofs of that family
 #   (cmd/eshu-api TestSupplyChainAdvisoryLive and
 #   TestSupplyChainContainerImagesLive, the latter carrying the
@@ -41,20 +41,20 @@
 #   of sharing the live-postgres cmd/eshu-api one, which the combined
 #   binary had outgrown on a 4-vCPU runner. live-postgres excludes the
 #   whole family with -skip. Same gate as run-test; a ci-complete need.
-# - `live-postgres-supplychain-impact` (Refs eshu-hq/eshu-api#300-#303)
+# - `live-postgres-supplychain-impact`
 #   runs the impact serve matrix (TestSupplyChainImpactLive) alone on
 #   the same terms: shared with any sibling proof, its binary lands
 #   inside 60s of the clock on a 4-vCPU runner — PostgreSQL shares those
 #   cores — once a cold corebootstrap compile (every proof boots its
 #   schema with an in-binary `go run`) lands in the same binary. Same
 #   gate as run-test; a ci-complete need.
-# - `live-postgres-supplychain-sweeps` (Refs eshu-hq/eshu-api#300-#303)
+# - `live-postgres-supplychain-sweeps`
 #   runs the impact column-necessity sweep
 #   (TestSupplyChainImpactColumnNecessityLive) alone on the same terms:
 #   its shards run one per core and each took 136-144s of wall on a
 #   4-vCPU runner, so with any sibling in the binary the 5-minute clock
 #   expires mid-proof. Same gate as run-test; a ci-complete need.
-# - `live-postgres-status` (Refs eshu-hq/eshu-api#289) runs the status
+# - `live-postgres-status` runs the status
 #   family's live proofs (cmd/eshu-api TestStatusIngestersLive,
 #   TestStatusCollectorsLive, TestStatusIngesterDetailLive,
 #   TestStatusPipelineLive, TestStatusCollectorReadinessLive,
@@ -67,15 +67,14 @@
 #   5-minute binary clock like the supply-chain siblings. live-postgres
 #   excludes the family with -skip. Same gate as run-test; a
 #   ci-complete need.
-# - `live-impact` (census L8, epic eshu-hq/eshu-api#69) runs every combined
+# - `live-impact` runs every combined
 #   dual-store live proof (`cmd/eshu-api` `^Test.*CombinedLive$`, including
 #   impact, findings, IaC resources, package-registry, codeowners, compare,
 #   and services) like live-postgres-status: its own
 #   throwaway PostgreSQL and Community Neo4j services, both live envs,
 #   under -race, failing on any skip. live-postgres excludes them (no
 #   graph there). Same gate as run-test; a ci-complete need.
-# - `live-postgres-content` (epic eshu-hq/eshu-api#69 content section,
-#   #400-#406) runs the cmd/eshu-api TestContent*Live proofs (the
+# - `live-postgres-content` runs the cmd/eshu-api TestContent*Live proofs (the
 #   manifest-only content reader role: probe sufficiency, per-column
 #   and per-function 42501 necessity, superuser and read-only primary
 #   refusals (standby is hermetic), no write privilege; and the
@@ -83,7 +82,7 @@
 #   mux) against its own throwaway PostgreSQL, under -race, failing on
 #   any skip. live-postgres excludes the family with -skip. Same gate
 #   as run-test; a ci-complete need.
-# - `live-postgres-search` (eshu-hq/eshu-api#441) runs the
+# - `live-postgres-search` runs the
 #   cmd/eshu-api TestSemanticSearch*Live proofs
 #   (the cohesive pgpools read census including 64-way
 #   partitioned eshu_search_index_terms, document jsonb type check,
@@ -93,22 +92,22 @@
 #   throwaway PostgreSQL, under -race, failing on any skip.
 #   live-postgres excludes the family with -skip. Same gate as run-test;
 #   a ci-complete need.
-# - `live-postgres-w8bnarrow-pg` (#313 & #276) runs TestWorkItem*Live and
+# - `live-postgres-w8bnarrow-pg` runs TestWorkItem*Live and
 #   TestServiceCatalog*Live across ./cmd/eshu-api/ against its own throwaway PostgreSQL,
 #   under -race, failing on any skip. live-postgres excludes them with -skip.
 #   Same gate as run-test; a ci-complete need.
-# - `auth-g2-fixtures` (eshu-hq/eshu-api#514 auth-G2 L1) runs the
+# - `auth-g2-fixtures` runs the
 #   cmd/eshu-api TestFixture_AuthG2* differential suites (dest boot vs a
 #   reference coreserve mux on the pinned core DDL) against its own
 #   throwaway postgres:18-alpine service container, under -race, and fails
 #   if any of them skips. Same gate as run-test; a ci-complete need.
-# - `auth-g3-fixtures` (eshu-hq/eshu-api#557 auth-G3 L1) runs the
+# - `auth-g3-fixtures` runs the
 #   cmd/eshu-api TestFixture_AuthG3* suites (the admin_read library mux vs
 #   a reference coreserve mux on the pinned core DDL, with the census
 #   column grants) against its own throwaway postgres:18-alpine service
 #   container, under -race, and fails if any of them skips or any listed
 #   suite does not pass. Same gate as run-test; a ci-complete need.
-# - `auth-g4-fixtures` (eshu-hq/eshu-api#569 auth-G4 L1) runs the
+# - `auth-g4-fixtures` runs the
 #   cmd/eshu-api TestFixture_AuthG4* suites (the session_write library mux
 #   vs a reference coreserve mux on a second identically seeded database,
 #   with the census column grants, the contention fixture, and the
@@ -116,7 +115,7 @@
 #   postgres:18-alpine service container, under -race, and fails if any of
 #   them skips or any listed suite does not pass. Same gate as run-test; a
 #   ci-complete need.
-# - `auth-g5a-fixtures` (eshu-hq/eshu-api#581 auth-G5a L1) runs the
+# - `auth-g5a-fixtures` runs the
 #   cmd/eshu-api TestFixture_AuthG5a* suites (the identity_login library
 #   mux vs a reference coreserve mux on a second identically seeded
 #   database, with the census grants, the contention fixture, lockout,
@@ -125,7 +124,7 @@
 #   -race but the bcrypt-bound contention burst, and fails if any of them
 #   skips or any listed suite does not pass. Same gate as run-test; a
 #   ci-complete need.
-# - `auth-g5b-fixtures` (eshu-hq/eshu-api#582 auth-G5b L1) runs the
+# - `auth-g5b-fixtures` runs the
 #   cmd/eshu-api TestFixture_AuthG5b* suites (the identity_write library
 #   mux for the ten operator and first-run routes vs a reference coreserve
 #   mux on a second identically seeded database, with the census column
@@ -133,7 +132,7 @@
 #   throwaway postgres:18-alpine service container, under -race, and fails
 #   if any of them skips or any listed suite does not pass. Same gate as
 #   run-test; a ci-complete need.
-# - `auth-g6a-fixtures` (eshu-hq/eshu-api#594 auth-G6a L1) runs the
+# - `auth-g6a-fixtures` runs the
 #   cmd/eshu-api TestFixture_AuthG6a* suites (the admin_write library mux
 #   for the six admin identity and sign-in-policy write routes vs a
 #   reference coreserve mux on a second identically seeded database, with
@@ -142,7 +141,7 @@
 #   throwaway postgres:18-alpine service container, under -race, and fails
 #   if any of them skips or any listed suite does not pass. Same gate as
 #   run-test; a ci-complete need.
-# - `auth-g6b-fixtures` (eshu-hq/eshu-api#597 auth-G6b L1) runs the
+# - `auth-g6b-fixtures` runs the
 #   cmd/eshu-api TestFixture_AuthG6b* suites (the provider_write library
 #   mux for the four provider-config write routes vs a reference coreserve
 #   mux on a second identically seeded database, with the census column
@@ -151,7 +150,7 @@
 #   postgres:18-alpine service container, under -race, and fails if any of
 #   them skips or any listed suite does not pass. Same gate as run-test; a
 #   ci-complete need.
-# - `auth-g6c-fixtures` (eshu-hq/eshu-api#600 auth-G6c L1) runs the
+# - `auth-g6c-fixtures` runs the
 #   cmd/eshu-api TestFixture_AuthG6c* suites (the provider_read library
 #   mux for the three provider-config reads vs a reference coreserve mux
 #   on the same database, with the census column grants, the no-write and
@@ -159,7 +158,7 @@
 #   span and metric canaries) against its own throwaway postgres:18-alpine
 #   service container, under -race, and fails if any of them skips or any
 #   listed suite does not pass. Same gate as run-test; a ci-complete need.
-# - `auth-g6d-fixtures` (eshu-hq/eshu-api#603 auth-G6d L1) runs the
+# - `auth-g6d-fixtures` runs the
 #   cmd/eshu-api TestFixture_AuthG6d* suites (the provider_probe library
 #   mux for provider-config enable and test-connection vs a reference
 #   coreserve mux on a second identically seeded database, with the census
@@ -169,7 +168,7 @@
 #   throwaway postgres:18-alpine service container, under -race, and fails
 #   if any of them skips or any listed suite does not pass. Same gate as
 #   run-test; a ci-complete need.
-# - `auth-g7a-fixtures` (eshu-hq/eshu-api#606 auth-G7a L1) runs the
+# - `auth-g7a-fixtures` runs the
 #   cmd/eshu-api TestFixture_AuthG7a* suites (the saml_login library mux
 #   for the SAML metadata, login, and ACS routes vs a reference coreserve
 #   mux on a second identically seeded database, with a test IdP signing
@@ -179,7 +178,7 @@
 #   postgres:18-alpine service container, under -race, and fails if any of
 #   them skips or any listed suite does not pass. Same gate as run-test; a
 #   ci-complete need.
-# - `auth-g7b-fixtures` (eshu-hq/eshu-api#609 auth-G7b L1) runs the
+# - `auth-g7b-fixtures` runs the
 #   cmd/eshu-api TestFixture_AuthG7b* suites (the oauth login census
 #   column grants on the login state and grant-resolution tables, the
 #   sibling-minus-arbiter refusal, the exactly-once state lifecycle, the
@@ -188,16 +187,15 @@
 #   against its own throwaway postgres:18-alpine service container, under
 #   -race, and fails if any of them skips or any listed suite does not
 #   pass. Same gate as run-test; a ci-complete need.
-# - `live-neo4j` (eshu-hq/eshu-api#543) runs the ESHU_TEST_NEO4J_URI live
+# - `live-neo4j` runs the ESHU_TEST_NEO4J_URI live
 #   graph-read proof (internal/graphread) under -race against a throwaway
 #   Community Neo4j service container and fails if it skips. The image is
 #   the org's GHCR copy of the index eshu-deploy pins (below), not a Docker
 #   Hub tag. internal/ciworkflow/ci_live_neo4j_test.go requires every test that
 #   reads the URI to sit in a package and under a name this job runs. It carries
-#   the run-test gate (including fixtures): since Wave 3C (#890),
-#   TestLiveRuntimeDeclarationGraphProof imports local
-#   internal/query/runtime/declaration -> internal/eol (which embeds
-#   internal/eol/snapshots/*.json, snapshots/snapshot_date, and
+#   the run-test gate (including fixtures): TestLiveRuntimeDeclarationGraphProof
+#   imports local internal/query/runtime/declaration -> internal/eol (which
+#   embeds internal/eol/snapshots/*.json, snapshots/snapshot_date, and
 #   frameworks/frameworks.json), so fixture-only PRs can change the proof
 #   and must run live-neo4j. It is a ci-complete need.
 # - The `image` lane maps onto the reusable image inputs: a plain
@@ -235,10 +233,10 @@
 # - workflow_dispatch still runs no lane (every retired gate keyed on push,
 #   schedule, or pull_request); unchanged by the move.
 #
-# Standalone state (eshu-hq/eshu-api#890 Wave 4): eshu-api owns its full
+# Standalone state: eshu-api owns its full
 # HTTP API, auth, query, and read-side pgstore runtime with zero
 # github.com/eshu-hq/eshu/go or parser/CGo dependencies in root go.mod.
-# Since eshu-hq/eshu-api#540 the contract docs (contracts/*.md) and
+# The contract docs (contracts/*.md) and
 # docs/internal/provenance.md ride `fixtures` (api tests read them), every
 # local file scripts/check-parity.sh checks (Go sources, go.mod, go.sum)
 # rides `parity`, and the parity scripts ride `fixtures` because
@@ -247,12 +245,11 @@
 # internal/ciworkflow/ci_classifier_inputs_test.go replay the filter
 # to keep that true.
 #
-# The split coverage ratchet is live (eshu-hq/eshu-api#890, CONTRIBUTING.md):
+# The split coverage ratchet is live (see CONTRIBUTING.md):
 # SATELLITE_COVERAGE_FLOOR ?= 96.5 is immutable (may only rise, pinned by
 # TestSatelliteCoverageFloorPinned and enforced by `satellite-coverage`);
 # combined coverage-floor is pinned equal to Makefile by
-# TestCoverageFloorParity and may only rise once #890 completes porting
-# DB-backed core packages. Dependabot (gomod and
+# TestCoverageFloorParity and may only rise. Dependabot (gomod and
 # github-actions, weekly grouped) proposes bumps; the reusable pin moves by
 # a reviewed commit, with the contract test updated alongside it.
 #
@@ -261,7 +258,7 @@
 #   actions/checkout v7.0.1              3d3c42e5aac5ba805825da76410c181273ba90b1
 #   actions/setup-go v7.1.0              d8cbb8045d7f43706b9177cceb36c1f91a6644d5
 #   dorny/paths-filter v4                ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
-#   eshu-hq/.github go-collector-ci v3   84ec542767d3c917279e78f09f7a8b15092ce055
+#   eshu-hq/.github go-collector-ci v3   343f038577d14aee2ea588ee4b85827cc0467a9c
 # Every other action runs inside the reusable at that same pin.
 # Pinned service images:
 #   live-postgres, live-postgres-supplychain,
@@ -277,10 +274,9 @@
 #   2026-11-29; Docker Hub's anonymous pull limit stops hosted jobs at
 #   service-container init, and the mirror holds this exact Hub index):
 #     ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
-#   The mirror carried the older 18.6 index until eshu-hq/eshu#11819
-#   refreshed it; these lanes stay on 18.7 because 18.7 changed privilege
+#   These lanes stay on PostgreSQL 18.7 because 18.7 changed privilege
 #   checks the least-privilege proofs here exist to observe. Move the pin
-#   only with the digest, never to an older index (eshu-hq/eshu-api#545).
+#   only with the digest, never to an older index.
 #   live-neo4j (the org's GHCR copy of the Community index eshu-deploy pins,
 #   neo4j-community-2026.08.1; Docker Hub tags move and its anonymous rate
 #   limit stops hosted jobs at service-container init):
@@ -340,23 +336,23 @@ jobs:
               - 'go.sum'
               - '.golangci.yml'
             fixtures:
-              # Files tests open or go:embed reaches (Eshu #9200 lesson:
-              # JSON under code paths is code). Proven per entry when the
-              # first fixture lands; until then the group stays stable.
+              # Files tests open or go:embed reaches (JSON under code paths
+              # is code). Proven per entry when the first fixture lands;
+              # until then the group stays stable.
               - 'testdata/**'
               - '**/*.json'
               - '**/*.yaml'
               - '**/*.yml'
               - '**/*.example.*'
-              # Contract docs and the pin record (#540): api/version_test.go
-              # and the D7 pin tests read them, so they are test inputs,
+              # Contract docs and the pin record: api/version_test.go
+              # and the pin tests read them, so they are test inputs,
               # not prose.
               - 'contracts/*.md'
               - 'docs/internal/provenance.md'
               # internal/ciworkflow/dockerfile_test.go reads the Dockerfile, so
               # an image-only change also runs it, besides the image lane.
               - 'Dockerfile'
-              # The parity scripts (#540):
+              # The parity scripts:
               # internal/ciworkflow/ci_classifier_inputs_test.go reads them to
               # prove every local file they name selects parity.
               - 'scripts/check-parity.sh'
@@ -371,9 +367,9 @@ jobs:
               - 'go.sum'
             parity:
               # Offline Zero-Core / Zero-Parser / Pure-Go depguard
-              # (eshu-hq/eshu-api#890 Wave 4) plus its self-test, the Go
-              # module/package files it inspects, and the OpenAPI conformance
-              # ledgers checked by the shrink-only gate.
+              # plus its self-test, the Go module/package files it inspects,
+              # and the OpenAPI conformance ledgers checked by the
+              # shrink-only gate.
               - 'scripts/check-parity.sh'
               - 'scripts/check-parity-selftest.sh'
               - 'scripts/parity.d/**'
@@ -457,10 +453,10 @@ jobs:
           fi
 
   satellite-coverage:
-    # eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling: proves fail-closed partition
-    # completeness (SATELLITE_PKGS ∪ MOVED_PKGS == universe) and enforces all
-    # three coverage floors read from Makefile (preserving SATELLITE_COVERAGE_FLOOR
-    # >= 96.5% on pre-Wave-2 satellite packages) in one single race test run.
+    # Split-coverage gate: proves fail-closed partition completeness
+    # (SATELLITE_PKGS ∪ MOVED_PKGS == universe) and enforces all three
+    # coverage floors read from Makefile (preserving SATELLITE_COVERAGE_FLOOR
+    # >= 96.5% on the core HTTP surface packages) in one single race test run.
     needs: [changes]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.shell == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest
@@ -483,15 +479,14 @@ jobs:
     needs: [changes]
     # No timeout-minutes: the schema forbids it on reusable-call jobs. Each
     # inner lane carries its own timeout, which bounds this job.
-    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@84ec542767d3c917279e78f09f7a8b15092ce055 # v3
+    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@343f038577d14aee2ea588ee4b85827cc0467a9c # v3
     with:
       module: eshu-api
       go-version-file: go.mod
       # Combined repo-wide coverage floor: strict monotonic ratchet (may only
-      # rise) following eshu-hq/eshu-api#890 completion, while
-      # `satellite-coverage` preserves SATELLITE_COVERAGE_FLOOR >= 96.5% on
-      # all pre-Wave-2 satellite packages. Pinned equal to Makefile by
-      # TestCoverageFloorParity.
+      # rise), while `satellite-coverage` preserves SATELLITE_COVERAGE_FLOOR
+      # >= 96.5% on the core HTTP surface packages. Pinned equal to Makefile
+      # by TestCoverageFloorParity.
       coverage-floor: 78.3
       # ./api under -race exceeds the 13m default on 4-vCPU GHA runners; match satellite-coverage (-timeout 20m).
       race-test-timeout: '20m'
@@ -507,7 +502,7 @@ jobs:
       run-test: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true')) }}
       run-race: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true')) }}
       run-shell: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && needs.changes.outputs.shell == 'true') }}
-      # Build-only image proof (Refs eshu-hq/eshu-api#3, eshu-hq/eshu#9520):
+      # Build-only image proof:
       # bare docker build of ./Dockerfile, no push, no tag.
       run-image: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.image == 'true' || needs.changes.outputs.workflows == 'true' || needs.changes.outputs.misc == 'true')) }}
       image-context: .
@@ -528,8 +523,7 @@ jobs:
       run-actionlint: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && needs.changes.outputs.workflows == 'true') }}
 
   live-postgres:
-    # eshu-hq/eshu-api#540: the ESHU_TEST_PG_DSN live proofs (the
-    # internal/adminmut schema probe, the internal/adminread reader lanes,
+    # Live PostgreSQL proofs (ESHU_TEST_PG_DSN): the internal/adminmut schema probe, the internal/adminread reader lanes,
     # the internal/authread store, the internal/pgpools cohesive probes, the
     # internal/query/kubernetes PG 18 plan and redaction proofs and
     # the cmd/eshu-api boot) create scratch
@@ -605,9 +599,8 @@ jobs:
           done
 
   live-postgres-supplychain:
-    # Refs eshu-hq/eshu-api#295-#299, #304-#309, #310, #443: the advisory,
-    # container-image, SBOM, security-alert, and suppressions proofs
-    # of the #540 ESHU_TEST_PG_DSN supply-chain family (cmd/eshu-api
+    # Advisory, container-image, SBOM, security-alert, and suppressions proofs
+    # of the ESHU_TEST_PG_DSN supply-chain family (cmd/eshu-api
     # TestSupplyChainAdvisoryLive, TestSupplyChainContainerImagesLive,
     # TestSupplyChainSBOMLive, TestSupplyChainSecurityAlertsLive,
     # TestSupplyChainSuppressionsLive, and
@@ -683,9 +676,8 @@ jobs:
           done
 
   live-postgres-supplychain-impact:
-    # Refs eshu-hq/eshu-api#300-#303: the impact serve matrix
-    # (cmd/eshu-api TestSupplyChainImpactLive) of the #540 supply-chain
-    # family, alone on its own 5-minute binary clock — beside any sibling
+    # Impact serve matrix (cmd/eshu-api TestSupplyChainImpactLive) of the
+    # supply-chain family, alone on its own 5-minute binary clock — beside any sibling
     # proof it lands inside 60s of the clock on a 4-vCPU runner (see
     # live-postgres-supplychain). internal/ciworkflow/ci_live_postgres_test.go
     # requires every DSN proof to sit in exactly one of the live-postgres lanes.
@@ -746,8 +738,8 @@ jobs:
           done
 
   live-postgres-supplychain-sweeps:
-    # Refs eshu-hq/eshu-api#300-#303: the impact column-necessity sweep
-    # (cmd/eshu-api TestSupplyChainImpactColumnNecessityLive) of the #540
+    # Impact column-necessity sweep
+    # (cmd/eshu-api TestSupplyChainImpactColumnNecessityLive) of the
     # supply-chain family, alone on its own 5-minute binary clock — its
     # shards run one per core and each took 136-144s of wall on a 4-vCPU
     # runner (see live-postgres-supplychain). The container leaf's
@@ -812,20 +804,19 @@ jobs:
           done
 
   live-postgres-status:
-    # Refs eshu-hq/eshu-api#289: the status live proofs
+    # Status live proofs
     # (cmd/eshu-api TestStatusIngestersLive, TestStatusCollectorsLive,
     # TestStatusIngesterDetailLive, TestStatusPipelineLive,
     # TestStatusCollectorReadinessLive, TestStatusFreshnessCausalityLive,
     # TestStatusSemanticExtractionLive, TestStatusOperationsLive,
     # TestStatusOperatorControlPlaneLive, and TestStatusGovernanceLive)
-    # of the
-    # #540 ESHU_TEST_PG_DSN family, on their own 10-minute binary clock
+    # of the ESHU_TEST_PG_DSN family, on their own 10-minute binary clock
     # like the live-postgres-w8bnarrow-pg sibling.
     # internal/ciworkflow/ci_live_postgres_test.go requires every DSN proof to
     # sit in exactly one of the live-postgres lanes. It gives the proofs a
     # service-container cluster (the DSN user is its superuser, which they need
     # to create databases and roles), runs them under -race, and fails on any
-    # SKIP. Same gate as run-test. Since PR5 (#287/#288) the job also runs the
+    # SKIP. Same gate as run-test. The job also runs the
     # dual-store hosted-readiness and index proofs, so it carries
     # the throwaway Community Neo4j service the live-neo4j job pins
     # and sets ESHU_TEST_NEO4J_URI alongside the DSN;
@@ -900,11 +891,10 @@ jobs:
 
   live-impact:
     # Combined dual-store live proofs (cmd/eshu-api Test*CombinedLive).
-    # Census L8 (epic eshu-hq/eshu-api#69, docs/internal/decisions/impact-census.md):
-    # TestImpactCombinedLive boots the real binary flag-ON over a throwaway
+    # TestImpactCombinedLive boots the real binary over a throwaway
     # PostgreSQL (a role holding only the impactread grants) and a
     # throwaway Community Neo4j. The findings lanes add theirs here
-    # (TestSecretsIAMSummaryCombinedLive, eshu-hq/eshu-api#271: a role
+    # (TestSecretsIAMSummaryCombinedLive: a role
     # holding only the findingsread grants and seeded GRANTS_ACCESS_TO
     # edges). Each proves its flipped routes serve locally with zero
     # core-origin calls while flag OFF forwards. Dual-store like
@@ -980,11 +970,9 @@ jobs:
           done
 
   live-postgres-content:
-    # Epic eshu-hq/eshu-api#69 content section (#400-#406; ruling on #69,
-    # comment 7397169629): the content live proofs (cmd/eshu-api
-    # TestContent*Live) build the content reader role from exactly
-    # pgpools.ReadGrants on a throwaway PostgreSQL and prove the
-    # probe, the per-column and per-function necessity (42501), the
+    # Content live proofs (cmd/eshu-api TestContent*Live): build the content
+    # reader role from exactly pgpools.ReadGrants on a throwaway PostgreSQL and
+    # prove the probe, the per-column and per-function necessity (42501), the
     # superuser and read-only primary refusals (standby is hermetic),
     # no write privilege, and the differential of the real boot path
     # against a reference library mux. They run here on their own
@@ -1044,8 +1032,8 @@ jobs:
           done
 
   live-postgres-search:
-    # eshu-hq/eshu-api#441 semantic search local compute: runs the
-    # cmd/eshu-api TestSemanticSearch*Live
+    # Semantic search local compute: runs the cmd/eshu-api
+    # TestSemanticSearch*Live
     # proofs (cohesive read-census grant sufficiency including 64-way partitioned
     # eshu_search_index_terms, per-column 42501 necessity,
     # superuser/read-only refusals, no write privilege, embedder and
@@ -1101,9 +1089,8 @@ jobs:
           done
 
   live-postgres-w8bnarrow-pg:
-    # Wave 1 PR 3 (eshu-hq/eshu-api#313 & #276): the work-item evidence
-    # and service-catalog live proofs build least-privilege roles from
-    # pgpools.ReadGrants (the frozen work-item and service-catalog lane
+    # Work-item evidence and service-catalog live proofs: build least-privilege
+    # roles from pgpools.ReadGrants (the frozen work-item and service-catalog lane
     # censuses for the sweeps) on a throwaway PostgreSQL and prove probe sufficiency, per-column
     # necessity (including fact_records.source_uri silent-degradation
     # guard), write refusal, superuser/read-only refusals, and real boot
@@ -1159,7 +1146,7 @@ jobs:
           done
 
   auth-g2-fixtures:
-    # eshu-hq/eshu-api#514 auth-G2 L1: the cmd/eshu-api TestFixture_AuthG2*
+    # Auth-G2 live fixtures: the cmd/eshu-api TestFixture_AuthG2*
     # suites build scratch databases from the pinned core DDL on a
     # throwaway PostgreSQL and diff the dest boot against a reference
     # coreserve mux (every credential class, store down, negative grants,
@@ -1221,7 +1208,7 @@ jobs:
           done
 
   auth-g3-fixtures:
-    # eshu-hq/eshu-api#557 auth-G3 L1: the cmd/eshu-api TestFixture_AuthG3*
+    # Auth-G3 live fixtures: the cmd/eshu-api TestFixture_AuthG3*
     # suites build the G2 fixture plus the admin_read role (the census
     # column grants) on a throwaway PostgreSQL and diff the dest boot's
     # admin_read library mux against a reference coreserve mux (every
@@ -1284,7 +1271,7 @@ jobs:
           done
 
   auth-g4-fixtures:
-    # eshu-hq/eshu-api#569 auth-G4 L1: the cmd/eshu-api TestFixture_AuthG4*
+    # Auth-G4 live fixtures: the cmd/eshu-api TestFixture_AuthG4*
     # suites build two G2 fixtures plus the session_write role (the census
     # column grants) on a throwaway PostgreSQL and diff the dest boot's
     # session_write library mux against a reference coreserve mux on the
@@ -1348,7 +1335,7 @@ jobs:
           done
 
   auth-g5a-fixtures:
-    # eshu-hq/eshu-api#581 auth-G5a L1: the cmd/eshu-api TestFixture_AuthG5a*
+    # Auth-G5a live fixtures: the cmd/eshu-api TestFixture_AuthG5a*
     # suites build two G2 fixtures plus the identity_login role (the census
     # grants) on a throwaway PostgreSQL and diff the dest boot's
     # identity_login library mux against a reference coreserve mux on the
@@ -1417,7 +1404,7 @@ jobs:
           done
 
   auth-g5b-fixtures:
-    # eshu-hq/eshu-api#582 auth-G5b L1: the cmd/eshu-api
+    # Auth-G5b live fixtures: the cmd/eshu-api
     # TestFixture_AuthG5b* suites build two G2 fixtures plus the
     # identity_write role (the census column grants and the one table-level
     # DELETE) on a throwaway PostgreSQL and diff the dest boot's
@@ -1482,7 +1469,7 @@ jobs:
           done
 
   auth-g6a-fixtures:
-    # eshu-hq/eshu-api#594 auth-G6a L1: the cmd/eshu-api
+    # Auth-G6a live fixtures: the cmd/eshu-api
     # TestFixture_AuthG6a* suites build two G2 fixtures plus the
     # admin_write role (the census column grants, the two SELECT (xmax)
     # grants included, no DELETE) on a throwaway PostgreSQL and diff the
@@ -1548,7 +1535,7 @@ jobs:
           done
 
   auth-g6b-fixtures:
-    # eshu-hq/eshu-api#597 auth-G6b L1: the cmd/eshu-api
+    # Auth-G6b live fixtures: the cmd/eshu-api
     # TestFixture_AuthG6b* suites build two G2 fixtures plus the G3 seed and
     # the provider_write role (the census column grants: it INSERTs a
     # revision's sealed_secret but never SELECTs it) on a throwaway
@@ -1614,7 +1601,7 @@ jobs:
           done
 
   auth-g6c-fixtures:
-    # eshu-hq/eshu-api#600 auth-G6c L1: the cmd/eshu-api
+    # Auth-G6c live fixtures: the cmd/eshu-api
     # TestFixture_AuthG6c* suites build the G2 fixture plus the
     # provider_read role (SELECT-only census column grants, the
     # sealed_secret ciphertext column included) on a throwaway PostgreSQL
@@ -1680,7 +1667,7 @@ jobs:
           done
 
   auth-g6d-fixtures:
-    # eshu-hq/eshu-api#603 auth-G6d L1: the cmd/eshu-api
+    # Auth-G6d live fixtures: the cmd/eshu-api
     # TestFixture_AuthG6d* suites build two G2 fixtures plus the G3 seed,
     # the provider_probe role (the census column grants: it SELECTs the
     # active revision's sealed_secret and may UPDATE only a config's status
@@ -1750,7 +1737,7 @@ jobs:
           done
 
   auth-g7a-fixtures:
-    # eshu-hq/eshu-api#606 auth-G7a L1: the cmd/eshu-api
+    # Auth-G7a live fixtures: the cmd/eshu-api
     # TestFixture_AuthG7a* suites build two G2 fixtures plus the G3 seed, the
     # SAML provider and external subjects, and the saml_login role (the
     # census column grants: it writes the SAML ledgers and browser_sessions
@@ -1820,7 +1807,7 @@ jobs:
           done
 
   auth-g7b-fixtures:
-    # eshu-hq/eshu-api#609 auth-G7b L1: the cmd/eshu-api
+    # Auth-G7b live fixtures: the cmd/eshu-api
     # TestFixture_AuthG7b* suites build the G2 fixture plus the oauth_login
     # role (the census column grants: the login-start provider-config
     # upsert, the exactly-once state writes and consumes, the SELECT-only
@@ -1886,14 +1873,14 @@ jobs:
           done
 
   live-neo4j:
-    # eshu-hq/eshu-api#543: the ESHU_TEST_NEO4J_URI live graph-read proof
+    # Live Neo4j graph-read proof (ESHU_TEST_NEO4J_URI):
     # (internal/graphread TestLiveGraphReadProof) writes and deletes its own
     # fixture on a throwaway Community Neo4j, runs the allowlisted statement
     # through Open and Runner, and shows a READ-mode CREATE refused with
     # Neo.ClientError.Statement.AccessMode. `lanes / test` and `lanes /
     # race` set no URI, so there it skips; this job gives it a service
     # container, runs it under -race, and fails on any SKIP. Same gate as
-    # run-test: since Wave 3C (#890), TestLiveRuntimeDeclarationGraphProof
+    # run-test: TestLiveRuntimeDeclarationGraphProof
     # imports local internal/query/runtime/declaration -> internal/eol
     # (which embeds internal/eol/snapshots/*.json, snapshots/snapshot_date,
     # and frameworks/frameworks.json), so fixture-only PRs can change the

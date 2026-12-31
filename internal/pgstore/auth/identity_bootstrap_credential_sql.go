@@ -301,7 +301,7 @@ WHERE user_id = $1
 // itself never inserts there. Reusing the unscoped
 // revokeLocalIdentityRecoveryCodesQuery (identity_local_sql.go) here would
 // therefore silently destroy that TOTP factor's backup codes on every
-// bootstrap credential reset (issue #5602 codex review). Scoping this query
+// bootstrap credential reset. Scoping this query
 // by owning factor_kind, mirroring revokeBootstrapCredentialRecoveryFactorsQuery
 // above, keeps the reset from ever touching a factor kind other than
 // recovery_code.
