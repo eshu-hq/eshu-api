@@ -919,7 +919,7 @@
   "POST /api/v0/service/report/compose": {
     "arrays": [],
     "category": "compute_over_request",
-    "reason": "Composes one report from the caller-supplied dossier; the request body is capped at 1 MiB and sections and suggestions are bounded."
+    "reason": "Composes one report from the caller-supplied dossier; the request body is capped at 8 MiB and sections and suggestions are bounded."
   },
   "POST /api/v0/visualizations/derive": {
     "arrays": [

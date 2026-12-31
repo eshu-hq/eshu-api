@@ -102,7 +102,7 @@ Boundary and parity contract for serving `POST /api/v0/service/report/compose`
     JSON token, missing `dossier`, empty `dossier`, both plain and envelope
     MIME — confirming `ResponseEnvelope{error:{code,message}}` parity; no `422`),
   - `413 Request Entity Too Large` via `querycontract.WriteErrorEnvelope`
-    (`> 1 MiB` body, both plain and envelope MIME),
+    (`> 8 MiB` body, both plain and envelope MIME),
   - trailing-slash `404` exact byte and `Content-Type` parity,
   - `/api/v0/` Sunset + Deprecation headers vs `/api/v1/service/report/compose`
     rewrite, with zero core-origin HTTP calls.

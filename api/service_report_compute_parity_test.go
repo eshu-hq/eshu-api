@@ -76,7 +76,7 @@ func TestServiceReportComposeDifferentialParity(t *testing.T) {
 		"supply_chain":{"service":"checkout","findings":[{"id":"CVE-2026-0001"}]},
 		"supply_chain_truth":{"level":"complete","profile":"production"}
 	}`
-	oversizeBody := `{"dossier":{"service":"checkout","pad":"` + strings.Repeat("a", (1<<20)+64) + `"}}`
+	oversizeBody := `{"dossier":{"service":"checkout","pad":"` + strings.Repeat("a", (8<<20)+64) + `"}}`
 
 	cases := []struct {
 		name       string

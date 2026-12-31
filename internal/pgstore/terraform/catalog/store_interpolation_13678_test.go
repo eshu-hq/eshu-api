@@ -9,11 +9,16 @@ import (
 	"testing"
 )
 
-// TestReaderExcludesInterpolatedModuleSources13678 pins #13678 on the eshu-api
-// reader surface: every Terraform module read query (ungrouped, all grouped
-// modes, excluded-version counts, and consumer counts) must exclude raw HCL
-// interpolation tokens (${...}) in both source and normalized_source.
-func TestReaderExcludesInterpolatedModuleSources13678(t *testing.T) {
+// TestReaderExcludesInterpolatedNormalizedSourcesAndSanitizesPins13678 pins
+// #13678 on the eshu-api reader surface while preserving the #13585 contract:
+//   - Every module read path excludes rows whose normalized_source carries raw
+//     ${...} HCL interpolation tokens (`d.normalized_source NOT LIKE '%${%'`).
+//   - Queries MUST NOT filter out rows solely because raw d.source or
+//     d.raw_version carries an interpolated ?ref=${...} pin (real module
+//     consumers stay visible and counted).
+//   - Ungrouped and source_version grouped projections sanitize historical
+//     interpolated ?ref=${...} pins so raw ${...} never leaks to API callers.
+func TestReaderExcludesInterpolatedNormalizedSourcesAndSanitizesPins13678(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
@@ -48,99 +53,25 @@ func TestReaderExcludesInterpolatedModuleSources13678(t *testing.T) {
 		t.Fatalf("query count = %d, want 7", len(q.queries))
 	}
 	for _, rq := range q.queries {
-		if !strings.Contains(rq.query, "STRPOS(d.source, '${') = 0") || !strings.Contains(rq.query, "STRPOS(d.normalized_source, '${') = 0") {
-			t.Fatalf("query %s missing interpolation exclusion predicate:\n%s", rq.summary, rq.query)
+		if !strings.Contains(rq.query, "d.normalized_source NOT LIKE '%${%'") {
+			t.Fatalf("query %s missing normalized_source interpolation filter:\n%s", rq.summary, rq.query)
+		}
+		if strings.Contains(rq.query, "d.source NOT LIKE") || strings.Contains(rq.query, "d.raw_version NOT LIKE") {
+			t.Fatalf("query %s must not drop real ?ref=${...} module consumers in WHERE:\n%s", rq.summary, rq.query)
 		}
 	}
-}
 
-// TestWriterDropsInterpolatedModuleDeclarations13678 pins #13678 write-side
-// defense in depth: rows carrying raw ${...} interpolation tokens in Source or
-// NormalizedSource are skipped rather than persisted into
-// terraform_module_declarations, while clean rows still persist.
-func TestWriterDropsInterpolatedModuleDeclarations13678(t *testing.T) {
-	t.Parallel()
+	// Ungrouped reads (both plain and selective CTE) sanitize source and raw_version.
+	for _, idx := range []int{0, 4} {
+		rq := q.queries[idx]
+		if !strings.Contains(rq.query, sanitizedModuleSourceSQL) || !strings.Contains(rq.query, sanitizedRawVersionSQL) {
+			t.Fatalf("ungrouped query %s missing read-time pin sanitization:\n%s", rq.summary, rq.query)
+		}
+	}
 
-	t.Run("drops_interpolated_rows_keeps_clean", func(t *testing.T) {
-		t.Parallel()
-		tx := &recordingTx{}
-		writer := NewWriter(&recordingBeginner{tx: tx})
-		err := writer.ReplaceScopeGeneration(
-			context.Background(),
-			"git:repo-1",
-			"gen-1",
-			nil,
-			[]ModuleDeclarationRow{
-				{
-					RepoID:           "repo-1",
-					RelativePath:     "terragrunt.hcl",
-					LineNumber:       5,
-					ModuleName:       "dynamic_host",
-					Source:           "${feature.mod.value}.git//wrappers?ref=${feature.ver.value}",
-					NormalizedSource: "${feature.mod.value}//wrappers",
-					SourceKind:       ModuleSourceKindGit,
-				},
-				{
-					RepoID:           "repo-1",
-					RelativePath:     "terragrunt.hcl",
-					LineNumber:       12,
-					ModuleName:       "dynamic_ref",
-					Source:           "git::git@github.com:acme/mod.git//wrapper?ref=${feature.ver.value}",
-					NormalizedSource: "github.com/acme/mod//wrapper",
-					SourceKind:       ModuleSourceKindGit,
-				},
-				{
-					RepoID:           "repo-1",
-					RelativePath:     "main.tf",
-					LineNumber:       20,
-					ModuleName:       "clean_git",
-					Source:           "git::https://github.com/acme/vpc.git?ref=v1.2.0",
-					NormalizedSource: "github.com/acme/vpc",
-					SourceKind:       ModuleSourceKindGit,
-				},
-			},
-		)
-		if err != nil {
-			t.Fatalf("ReplaceScopeGeneration() error = %v", err)
-		}
-		// 1 advisory lock + 2 deletes + 1 insert batch for the single clean row.
-		if len(tx.execs) != 4 {
-			t.Fatalf("exec count = %d, want 4", len(tx.execs))
-		}
-		insertSQL := tx.execs[3]
-		// Only one VALUES tuple ($1..$14, NOW()) should be emitted for the single clean row.
-		if strings.Contains(insertSQL, "$15") {
-			t.Fatalf("expected only 1 clean module row to be inserted, got multi-row SQL:\n%s", insertSQL)
-		}
-	})
-
-	t.Run("all_interpolated_rows_skips_insert_after_delete", func(t *testing.T) {
-		t.Parallel()
-		tx := &recordingTx{}
-		writer := NewWriter(&recordingBeginner{tx: tx})
-		err := writer.ReplaceScopeGeneration(
-			context.Background(),
-			"git:repo-1",
-			"gen-1",
-			nil,
-			[]ModuleDeclarationRow{
-				{
-					RepoID:           "repo-1",
-					RelativePath:     "terragrunt.hcl",
-					LineNumber:       5,
-					ModuleName:       "dynamic_only",
-					Source:           "${feature.mod.value}.git//wrappers",
-					NormalizedSource: "${feature.mod.value}//wrappers",
-					SourceKind:       ModuleSourceKindGit,
-				},
-			},
-		)
-		if err != nil {
-			t.Fatalf("ReplaceScopeGeneration() error = %v", err)
-		}
-		// 1 advisory lock + 2 deletes, 0 inserts.
-		if len(tx.execs) != 3 {
-			t.Fatalf("exec count = %d, want 3 (lock + 2 deletes, no insert)", len(tx.execs))
-		}
-	})
+	// Grouped by source_version sanitizes raw_version in SELECT, GROUP BY, and ORDER BY.
+	sv := q.queries[2]
+	if count := strings.Count(sv.query, sanitizedRawVersionSQL); count < 3 {
+		t.Fatalf("source_version query %s sanitizedRawVersionSQL count = %d, want >= 3 (SELECT, GROUP BY, ORDER BY):\n%s", sv.summary, count, sv.query)
+	}
 }

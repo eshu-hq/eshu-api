@@ -193,10 +193,17 @@ ORDER BY rr.source_repo_id ASC, rr.target_repo_id ASC, rr.resolved_id ASC`
 	return edges, nil
 }
 
-// excludeInterpolatedModulesSQL filters out unexpanded HCL interpolation
-// tokens (${...}) in both raw source and normalized_source across every
-// catalog module read path (#13678).
-const excludeInterpolatedModulesSQL = "STRPOS(d.source, '${') = 0 AND STRPOS(d.normalized_source, '${') = 0"
+// excludeInterpolatedModulesSQL filters out module declarations whose
+// normalized_source itself carries raw HCL interpolation tokens (${...})
+// across every catalog module read path (#13585, #13678). Rows whose
+// normalized_source is static but whose raw query pin (?ref=${...}) carried an
+// interpolation stay visible and have their raw source/version sanitized on
+// projection so real module consumers are never dropped.
+const (
+	excludeInterpolatedModulesSQL = "d.normalized_source NOT LIKE '%${%'"
+	sanitizedModuleSourceSQL      = "CASE WHEN d.source LIKE '%${%' THEN SPLIT_PART(d.source, '?', 1) ELSE d.source END"
+	sanitizedRawVersionSQL        = "CASE WHEN d.raw_version LIKE '%${%' THEN '' ELSE d.raw_version END"
+)
 
 func appendModuleBasePredicates(b *sqlBuilder, filter ModuleFilter) {
 	b.addCond(excludeInterpolatedModulesSQL)
@@ -245,7 +252,8 @@ func (r *Reader) listModulesUngrouped(ctx context.Context, filter ModuleFilter) 
 )
 SELECT
     d.scope_id, d.generation_id, d.repo_id, d.relative_path, d.line_number,
-    d.module_name, d.source, d.normalized_source, d.source_kind, d.raw_version,
+    d.module_name, ` + sanitizedModuleSourceSQL + ` AS source, d.normalized_source, d.source_kind,
+    ` + sanitizedRawVersionSQL + ` AS raw_version,
     d.spec_kind, d.version_major, d.version_minor, d.version_patch, d.updated_at
 FROM matched AS d` + activeGenerationJoinSQL + `
 ORDER BY d.normalized_source ASC, d.repo_id ASC, d.relative_path ASC,
@@ -254,7 +262,8 @@ LIMIT ` + limitArg
 	} else {
 		query = `SELECT
     d.scope_id, d.generation_id, d.repo_id, d.relative_path, d.line_number,
-    d.module_name, d.source, d.normalized_source, d.source_kind, d.raw_version,
+    d.module_name, ` + sanitizedModuleSourceSQL + ` AS source, d.normalized_source, d.source_kind,
+    ` + sanitizedRawVersionSQL + ` AS raw_version,
     d.spec_kind, d.version_major, d.version_minor, d.version_patch, d.updated_at
 FROM terraform_module_declarations AS d` + activeGenerationJoinSQL + b.whereClause() + `
 ORDER BY d.normalized_source ASC, d.repo_id ASC, d.relative_path ASC,
