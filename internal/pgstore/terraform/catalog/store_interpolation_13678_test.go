@@ -53,7 +53,7 @@ func TestReaderExcludesInterpolatedNormalizedSourcesAndSanitizesPins13678(t *tes
 		t.Fatalf("query count = %d, want 7", len(q.queries))
 	}
 	for _, rq := range q.queries {
-		if !strings.Contains(rq.query, "d.normalized_source NOT LIKE '%${%'") {
+		if !strings.Contains(rq.query, "d.normalized_source NOT LIKE '%${%' AND d.normalized_source NOT LIKE '%{{%'") {
 			t.Fatalf("query %s missing normalized_source interpolation filter:\n%s", rq.summary, rq.query)
 		}
 		if strings.Contains(rq.query, "d.source NOT LIKE") || strings.Contains(rq.query, "d.raw_version NOT LIKE") {

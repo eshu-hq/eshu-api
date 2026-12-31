@@ -194,15 +194,16 @@ ORDER BY rr.source_repo_id ASC, rr.target_repo_id ASC, rr.resolved_id ASC`
 }
 
 // excludeInterpolatedModulesSQL filters out module declarations whose
-// normalized_source itself carries raw HCL interpolation tokens (${...})
-// across every catalog module read path (#13585, #13678). Rows whose
-// normalized_source is static but whose raw query pin (?ref=${...}) carried an
-// interpolation stay visible and have their raw source/version sanitized on
-// projection so real module consumers are never dropped.
+// normalized_source itself carries raw HCL or template interpolation tokens
+// (${...} or {{...}}) across every catalog module read path (#13585, #13678).
+// Rows whose normalized_source is static but whose raw query pin (?ref=${...}
+// or ?ref={{...}}) carried an interpolation stay visible and have their raw
+// source/version sanitized on projection so real module consumers are never
+// dropped.
 const (
-	excludeInterpolatedModulesSQL = "d.normalized_source NOT LIKE '%${%'"
-	sanitizedModuleSourceSQL      = "CASE WHEN d.source LIKE '%${%' THEN SPLIT_PART(d.source, '?', 1) ELSE d.source END"
-	sanitizedRawVersionSQL        = "CASE WHEN d.raw_version LIKE '%${%' THEN '' ELSE d.raw_version END"
+	excludeInterpolatedModulesSQL = "d.normalized_source NOT LIKE '%${%' AND d.normalized_source NOT LIKE '%{{%'"
+	sanitizedModuleSourceSQL      = "CASE WHEN d.source LIKE '%${%' OR d.source LIKE '%{{%' THEN SPLIT_PART(d.source, '?', 1) ELSE d.source END"
+	sanitizedRawVersionSQL        = "CASE WHEN d.raw_version LIKE '%${%' OR d.raw_version LIKE '%{{%' THEN '' ELSE d.raw_version END"
 )
 
 func appendModuleBasePredicates(b *sqlBuilder, filter ModuleFilter) {

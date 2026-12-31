@@ -32,11 +32,12 @@ PostgreSQL write and read adapters for the Terraform provider and module catalog
   rows are excluded and counted by `CountExcludedProviders` /
   `CountExcludedModules`.
 - **Interpolation exclusion and pin sanitization:** every module read path
-  excludes rows whose `normalized_source` carries raw `${...}` HCL
-  interpolation tokens (`d.normalized_source NOT LIKE '%${%'`). Static module
-  sources whose historical raw `?ref=${...}` pin carried an interpolation stay
-  counted as real consumers, with `?ref=${...}` stripped from `source` and
-  `raw_version` cleared to `''` on read projection.
+  excludes rows whose `normalized_source` carries raw `${...}` or `{{...}}`
+  interpolation tokens (`d.normalized_source NOT LIKE '%${%' AND d.normalized_source NOT LIKE '%{{%'`).
+  Static module sources whose historical raw `?ref=${...}` or `?ref={{...}}`
+  pin carried an interpolation stay counted as real consumers, with the
+  interpolated query stripped from `source` and `raw_version` cleared to `''`
+  on read projection.
 - **Query telemetry labels:** every query stamps `db.WithQuerySummary` onto the
   context (`terraform_catalog.*`).
 

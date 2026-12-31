@@ -13,9 +13,9 @@
 //
 // Reader serves bounded, deterministically ordered, keyset-paginated active
 // generation reads (joining ingestion_scopes and scope_generations with
-// status = 'active'), excluding unresolved `${...}` normalized module sources
-// and sanitizing interpolated `?ref=${...}` query pins on projection while
-// preserving real module consumers, version-skew comparisons with exclusion
-// counts, grouped rollups, active USES_MODULE relationship lookups, and strict
-// tenant repository/scope grant enforcement.
+// status = 'active'), excluding unresolved `${...}` and `{{...}}` normalized
+// module sources and sanitizing interpolated `?ref=${...}` / `?ref={{...}}`
+// query pins on projection while preserving real module consumers, version-skew
+// comparisons with exclusion counts, grouped rollups, active USES_MODULE
+// relationship lookups, and strict tenant repository/scope grant enforcement.
 package catalog
