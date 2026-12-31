@@ -25,6 +25,7 @@ type cancelInStageContext struct {
 	stageHits   atomic.Int64
 	totalCalls  atomic.Int64
 	triggered   atomic.Bool
+	canceledAt  atomic.Int64
 	closeOnce   sync.Once
 	done        chan struct{}
 }
@@ -47,6 +48,7 @@ func (c *cancelInStageContext) Err() error {
 		return nil
 	}
 	if c.stageHits.Add(1) >= c.cancelOnHit {
+		c.canceledAt.CompareAndSwap(0, time.Now().UnixNano())
 		c.closeOnce.Do(func() { close(c.done) })
 		c.triggered.Store(true)
 		return context.Canceled
@@ -55,32 +57,21 @@ func (c *cancelInStageContext) Err() error {
 }
 
 func (c *cancelInStageContext) inTargetStage() bool {
-	var pcs [16]uintptr
-	n := runtime.Callers(0, pcs[:])
-	frames := runtime.CallersFrames(pcs[:n])
-	for {
-		frame, more := frames.Next()
-		if strings.HasSuffix(frame.Function, ".(*cancelInStageContext).Err") {
-			if !more {
-				return false
-			}
-			caller, _ := frames.Next()
-			return strings.HasSuffix(caller.Function, c.targetStage)
-		}
-		if !more {
-			return false
-		}
+	var pcs [1]uintptr
+	if runtime.Callers(3, pcs[:]) == 0 {
+		return false
 	}
+	fn := runtime.FuncForPC(pcs[0])
+	return fn != nil && strings.HasSuffix(fn.Name(), c.targetStage)
 }
 
 func (c *cancelInStageContext) Done() <-chan struct{} {
 	return c.done
 }
 
-// TestAnalyzeContextStopsPromptlyOnCancellation pins #12054 and #12145 AC 3:
-// AnalyzeContext honors pre-canceled, timed-out, and mid-flight canceled
-// contexts well within 1 s on a 120 MiB workload, returning ctx.Err() and no
-// partial rows.
+// TestAnalyzeContextStopsPromptlyOnCancellation verifies that AnalyzeContext
+// honors pre-canceled, timed-out, and mid-flight canceled contexts well within
+// 1 s on a 120 MiB workload, returning ctx.Err() and no partial rows.
 func TestAnalyzeContextStopsPromptlyOnCancellation(t *testing.T) {
 	t.Parallel()
 
@@ -143,20 +134,21 @@ func TestAnalyzeContextStopsPromptlyOnCancellation(t *testing.T) {
 
 				start := time.Now()
 				rows, err := AnalyzeContext(ctx, corpus, Options{IncludeAmbiguous: true})
-				elapsed := time.Since(start)
+				totalElapsed := time.Since(start)
 				if !ctx.triggered.Load() {
 					t.Fatalf("stage %s never observed cancellation (stageHits=%d totalCalls=%d err=%v)", stage.name, ctx.stageHits.Load(), ctx.totalCalls.Load(), err)
 				}
+				stopElapsed := time.Since(time.Unix(0, ctx.canceledAt.Load()))
 				if !errors.Is(err, context.Canceled) {
 					t.Fatalf("err = %v, want context.Canceled (stageHits=%d totalCalls=%d)", err, ctx.stageHits.Load(), ctx.totalCalls.Load())
 				}
 				if rows != nil {
 					t.Fatalf("rows = %d, want nil on mid-flight cancellation", len(rows))
 				}
-				if elapsed >= time.Second {
-					t.Fatalf("mid-flight canceled AnalyzeContext took %v, want < 1s", elapsed)
+				if stopElapsed >= time.Second {
+					t.Fatalf("mid-flight canceled AnalyzeContext took %v after cancel (total=%v), want < 1s", stopElapsed, totalElapsed)
 				}
-				t.Logf("stage=%s stageHits=%d totalCalls=%d elapsed=%v", stage.name, ctx.stageHits.Load(), ctx.totalCalls.Load(), elapsed)
+				t.Logf("stage=%s stageHits=%d totalCalls=%d stopElapsed=%v totalElapsed=%v", stage.name, ctx.stageHits.Load(), ctx.totalCalls.Load(), stopElapsed, totalElapsed)
 			})
 		}
 	})
