@@ -25,7 +25,7 @@ const Compose = `
                   "dossier": {
                     "type": "object",
                     "additionalProperties": true,
-                    "description": "Service-story dossier payload as returned in the data of GET /services/{name}/story. The composer reads service_identity (service_id, service_name, kind, repo_id, repo_name, limitations), entrypoints, network_paths, api_surface (endpoint_count or endpoints), deployment_lanes, instances, and result_limits.truncated; every other dossier field is ignored. A whole live {data, truth} story envelope is unwrapped to its data (and its truth used when the request omits truth), and a workload/service context payload with top-level id, name, kind, repo_id, and repo_name is read as the identity.",
+                    "description": "Service-story dossier payload as returned in the data of GET /services/{name}/story. The composer reads service_identity (service_id, service_name, kind, repo_id, repo_name, limitations), entrypoints, network_paths, api_surface (endpoint_count or endpoints), deployment_lanes, instances, result_limits.truncated, and (when the request omits truth) answer_packet.truth (strictly decoded; malformed values fail closed with 400 invalid_argument); other dossier fields are ignored. A whole live {data, truth} story envelope is unwrapped to its data (and its truth used when the request omits truth), and a workload/service context payload with top-level id, name, kind, repo_id, and repo_name is read as the identity.",
                     "properties": {
                       "service_identity": {
                         "type": "object",
@@ -46,10 +46,11 @@ const Compose = `
                       "api_surface": {"type": "object", "additionalProperties": true, "description": "Story API surface block; endpoint_count (or the endpoints row count) feeds the code-to-runtime section."},
                       "deployment_lanes": {"type": "array", "items": {"type": "object", "additionalProperties": true}, "description": "Deployment lane rows; only the count feeds the deployment section."},
                       "instances": {"type": "array", "items": {"type": "object", "additionalProperties": true}, "description": "Workload instance rows from a context payload; only the count feeds the deployment section when deployment_lanes is absent."},
-                      "result_limits": {"type": "object", "additionalProperties": true, "description": "Story result-limit block; its truncated flag marks every story-sourced section truncated."}
+                      "result_limits": {"type": "object", "additionalProperties": true, "description": "Story result-limit block; its truncated flag marks every story-sourced section truncated."},
+                      "answer_packet": {"type": "object", "additionalProperties": true, "description": "Default live /story answer packet; when top-level truth is omitted, answer_packet.truth is strictly decoded as the story truth envelope (malformed values fail closed with 400 invalid_argument)."}
                     }
                   },
-                  "truth": {"type": "object", "description": "Truth envelope of the captured story response, carried verbatim onto each story-sourced section. When omitted, the truth inside a pasted {data, truth} dossier envelope is used; with neither, every section composes unsupported instead of fabricating confidence."},
+                  "truth": {"type": "object", "description": "Truth envelope of the captured story response, carried verbatim onto each story-sourced section. When omitted, the truth inside a pasted {data, truth} dossier envelope or a default live /story answer_packet.truth is used; with neither, every section composes unsupported instead of fabricating confidence."},
                   "supply_chain": {"type": "object"},
                   "supply_chain_truth": {"type": "object"}
                 }
@@ -66,7 +67,7 @@ const Compose = `
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
           "413": {
-            "description": "Request body exceeds the 1 MiB compose cap (error envelope)"
+            "description": "Request body exceeds the 8 MiB compose cap (error envelope)"
           },
           "500": {"$ref": "#/components/responses/InternalError"}
         }

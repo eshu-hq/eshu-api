@@ -110,6 +110,7 @@ func (r *Reader) ListModuleConsumerCounts(
 	}
 
 	var b sqlBuilder
+	b.addCond(excludeInterpolatedModulesSQL)
 	b.addCond("d.normalized_source = ANY(" + b.addArg(array.StringArray(sources)) + "::text[])")
 	b.appendGrantPredicate(filter.Scoped, filter.AllowedRepoIDs, filter.AllowedScopeIDs)
 
@@ -192,7 +193,23 @@ ORDER BY rr.source_repo_id ASC, rr.target_repo_id ASC, rr.resolved_id ASC`
 	return edges, nil
 }
 
+// excludeInterpolatedModulesSQL filters out module declarations whose
+// normalized_source itself carries raw HCL or template interpolation tokens
+// (${...} or {{...}}) across every catalog module read path (#13585, #13678).
+// Rows whose normalized_source is static but whose raw query pin (?ref=${...}
+// or ?ref={{...}}) or pre-reprojection URL userinfo carried an interpolation
+// stay visible and have their raw source/version sanitized on projection so
+// real module consumers are never dropped. When stripping `?` still leaves an
+// interpolation token in the base URL, sanitizedModuleSourceSQL falls back to
+// d.normalized_source.
+const (
+	excludeInterpolatedModulesSQL = "d.normalized_source NOT LIKE '%${%' AND d.normalized_source NOT LIKE '%{{%'"
+	sanitizedModuleSourceSQL      = "CASE WHEN d.source LIKE '%${%' OR d.source LIKE '%{{%' THEN CASE WHEN SPLIT_PART(d.source, '?', 1) LIKE '%${%' OR SPLIT_PART(d.source, '?', 1) LIKE '%{{%' THEN d.normalized_source ELSE SPLIT_PART(d.source, '?', 1) END ELSE d.source END"
+	sanitizedRawVersionSQL        = "CASE WHEN d.raw_version LIKE '%${%' OR d.raw_version LIKE '%{{%' THEN '' ELSE d.raw_version END"
+)
+
 func appendModuleBasePredicates(b *sqlBuilder, filter ModuleFilter) {
+	b.addCond(excludeInterpolatedModulesSQL)
 	if norm := strings.TrimSpace(filter.Source); norm != "" {
 		b.addCond("d.normalized_source = " + b.addArg(norm))
 	}
@@ -238,7 +255,8 @@ func (r *Reader) listModulesUngrouped(ctx context.Context, filter ModuleFilter) 
 )
 SELECT
     d.scope_id, d.generation_id, d.repo_id, d.relative_path, d.line_number,
-    d.module_name, d.source, d.normalized_source, d.source_kind, d.raw_version,
+    d.module_name, ` + sanitizedModuleSourceSQL + ` AS source, d.normalized_source, d.source_kind,
+    ` + sanitizedRawVersionSQL + ` AS raw_version,
     d.spec_kind, d.version_major, d.version_minor, d.version_patch, d.updated_at
 FROM matched AS d` + activeGenerationJoinSQL + `
 ORDER BY d.normalized_source ASC, d.repo_id ASC, d.relative_path ASC,
@@ -247,7 +265,8 @@ LIMIT ` + limitArg
 	} else {
 		query = `SELECT
     d.scope_id, d.generation_id, d.repo_id, d.relative_path, d.line_number,
-    d.module_name, d.source, d.normalized_source, d.source_kind, d.raw_version,
+    d.module_name, ` + sanitizedModuleSourceSQL + ` AS source, d.normalized_source, d.source_kind,
+    ` + sanitizedRawVersionSQL + ` AS raw_version,
     d.spec_kind, d.version_major, d.version_minor, d.version_patch, d.updated_at
 FROM terraform_module_declarations AS d` + activeGenerationJoinSQL + b.whereClause() + `
 ORDER BY d.normalized_source ASC, d.repo_id ASC, d.relative_path ASC,
