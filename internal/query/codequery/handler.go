@@ -191,34 +191,26 @@ func (h *CodeHandler) handleSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Repository-selected search retains the indexed graph query path.
-	var (
-		graphResults  []map[string]any
-		indexedAtByID map[string]time.Time
-		err           error
-	)
-	if h == nil || h.Neo4j == nil {
-		graphResults, indexedAtByID, err = h.searchEntityContentWithExactAndFreshness(ctx, req.RepoID, req.Query, req.Language, probeLimit, req.Exact)
-	} else {
-		graphResults, err = h.searchGraphEntitiesWithExact(ctx, req.RepoID, req.Query, req.Language, probeLimit, req.Exact)
-	}
-	if err != nil {
-		if writeCodeUnavailable(w, r, err, ErrContentSubstringIndexesNotReady, capability) {
+	// Repository-selected search retains the indexed graph query path when Neo4j is wired.
+	if h.Neo4j != nil {
+		graphResults, err := h.searchGraphEntitiesWithExact(ctx, req.RepoID, req.Query, req.Language, probeLimit, req.Exact)
+		if err != nil {
+			if writeCodeUnavailable(w, r, err, ErrContentSubstringIndexesNotReady, capability) {
+				return
+			}
+			writeCodeReadFailure(w, r, err, capability, codeSearchGraphFailedMessage)
 			return
 		}
-		writeCodeReadFailure(w, r, err, capability, codeSearchGraphFailedMessage)
-		return
-	}
 
-	// If graph search returns results, return them
-	if len(graphResults) > 0 {
-		page, truncated := codemodel.CodeSearchPageRows(graphResults, req.Limit, offset)
-		truth := BuildTruthEnvelope(h.profile(), capability, TruthBasisAuthoritativeGraph, "resolved from graph-backed entity search")
-		querycontract.ApplyIndexedAtFreshness(truth, newestIndexedAtForRows(page, indexedAtByID))
-		WriteSuccess(w, r, http.StatusOK, attachCodeSearchPagination(codemodel.CodeSearchPagePayloadFromPage(
-			"graph", "graph", req.Query, req.RepoID, page, truncated, req.Limit, offset,
-		), req.Limit, offset), truth)
-		return
+		// If graph search returns results, return them
+		if len(graphResults) > 0 {
+			page, truncated := codemodel.CodeSearchPageRows(graphResults, req.Limit, offset)
+			truth := BuildTruthEnvelope(h.profile(), capability, TruthBasisAuthoritativeGraph, "resolved from graph-backed entity search")
+			WriteSuccess(w, r, http.StatusOK, attachCodeSearchPagination(codemodel.CodeSearchPagePayloadFromPage(
+				"graph", "graph", req.Query, req.RepoID, page, truncated, req.Limit, offset,
+			), req.Limit, offset), truth)
+			return
+		}
 	}
 
 	// Fall back to content-based search if no graph results

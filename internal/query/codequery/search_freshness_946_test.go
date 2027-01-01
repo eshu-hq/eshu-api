@@ -109,7 +109,15 @@ func TestCodeSearchFreshnessPolicy946(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
 				t.Fatalf("decode: %v", err)
 			}
-			fresh := env["truth"].(map[string]any)["freshness"].(map[string]any)
+			truth := env["truth"].(map[string]any)
+			if truth["basis"] != string(TruthBasisContentIndex) {
+				t.Fatalf("%s basis = %v, want %q", tc.name, truth["basis"], TruthBasisContentIndex)
+			}
+			data := env["data"].(map[string]any)
+			if data["source_backend"] == "graph" {
+				t.Fatalf("%s source_backend = %v, must not mislabel content rows as graph", tc.name, data["source_backend"])
+			}
+			fresh := truth["freshness"].(map[string]any)
 			if fresh["state"] != "fresh" || fresh["observed_at"] != "2026-05-29T12:34:56Z" {
 				t.Fatalf("%s freshness = %v, want fresh at newest indexed_at", tc.name, fresh)
 			}
