@@ -23,19 +23,19 @@ func TestGetEntityContextFallsBackToContentBackedPythonDecoratedAsyncFunction(t 
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"function-1", "repo-1", "src/handler.py", "Function", "handler",
-					int64(12), int64(20), "python", "async def handler(): ...", []byte(`{"decorators":["@route"],"async":true}`),
+					int64(12), int64(20), "python", "async def handler(): ...", []byte(`{"decorators":["@route"],"async":true}`), nil,
 				},
 			},
 		},
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{},
 		},
@@ -98,19 +98,19 @@ func TestGetEntityContextFallsBackToContentBackedPythonAsyncFunction(t *testing.
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"function-1", "repo-1", "src/worker.py", "Function", "run",
-					int64(7), int64(15), "python", "async def run(): ...", []byte(`{"async":true}`),
+					int64(7), int64(15), "python", "async def run(): ...", []byte(`{"async":true}`), nil,
 				},
 			},
 		},
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{},
 		},
@@ -166,19 +166,19 @@ func TestGetEntityContextFallsBackToContentBackedPythonDecoratedFunction(t *test
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"function-1", "repo-1", "src/handler.py", "Function", "handler",
-					int64(12), int64(20), "python", "def handler(): ...", []byte(`{"decorators":["@route"]}`),
+					int64(12), int64(20), "python", "def handler(): ...", []byte(`{"decorators":["@route"]}`), nil,
 				},
 			},
 		},
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{},
 		},

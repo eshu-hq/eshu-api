@@ -116,12 +116,12 @@ func TestGetEntityContextFallsBackToContentEntities(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"component-1", "repo-1", "src/Button.tsx", "Component", "Button",
-					int64(1), int64(12), "tsx", "export function Button() {}", []byte(`{"framework":"react"}`),
+					int64(1), int64(12), "tsx", "export function Button() {}", []byte(`{"framework":"react"}`), nil,
 				},
 			},
 		},
@@ -201,12 +201,12 @@ func TestGetEntityContextFallsBackToContentRustImplBlockContext(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"impl-1", "repo-1", "src/point.rs", "ImplBlock", "Point",
-					int64(1), int64(18), "rust", "impl Point { fn new() -> Self { Self {} } }", []byte(`{"kind":"trait_impl","trait":"Display","target":"Point"}`),
+					int64(1), int64(18), "rust", "impl Point { fn new() -> Self { Self {} } }", []byte(`{"kind":"trait_impl","trait":"Display","target":"Point"}`), nil,
 				},
 			},
 		},

@@ -20,12 +20,12 @@ func TestGetEntityContextFallsBackToGitHubActionsWorkflowLocalReusablePath(t *te
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"gha-workflow-1", "repo-1", ".github/workflows/deploy.yaml", "File", "deploy",
-					int64(1), int64(20), "yaml", "jobs:\n  deploy:\n    uses: myorg/deployment-helm/.github/workflows/deploy.yaml@main\n  local:\n    uses: ./.github/workflows/release.yaml\n", []byte(`{}`),
+					int64(1), int64(20), "yaml", "jobs:\n  deploy:\n    uses: myorg/deployment-helm/.github/workflows/deploy.yaml@main\n  local:\n    uses: ./.github/workflows/release.yaml\n", []byte(`{}`), nil,
 				},
 			},
 		},
@@ -93,12 +93,12 @@ func TestGetEntityContextFallsBackToGitHubActionsWorkflowActions(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"gha-workflow-actions", "repo-1", ".github/workflows/ci.yml", "File", "ci",
-					int64(1), int64(12), "yaml", "jobs:\n  terraform:\n    steps:\n      - uses: hashicorp/setup-terraform@v3\n      - run: |\n          echo octocat/example-action@v1\n", []byte(`{}`),
+					int64(1), int64(12), "yaml", "jobs:\n  terraform:\n    steps:\n      - uses: hashicorp/setup-terraform@v3\n      - run: |\n          echo octocat/example-action@v1\n", []byte(`{}`), nil,
 				},
 			},
 		},

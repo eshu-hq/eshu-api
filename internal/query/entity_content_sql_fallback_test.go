@@ -72,12 +72,12 @@ func TestGetEntityContextFallsBackToDataAssetContentEntity(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"data-asset-1", "repo-1", "target/manifest.json", "DataAsset", "analytics.public.order_metrics",
-					int64(1), int64(1), "json", "", []byte(`{"kind":"model","database":"analytics","schema":"public"}`),
+					int64(1), int64(1), "json", "", []byte(`{"kind":"model","database":"analytics","schema":"public"}`), nil,
 				},
 			},
 		},

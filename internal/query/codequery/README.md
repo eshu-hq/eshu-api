@@ -64,12 +64,14 @@ surface. The directory is over the dirgate file cap and is held at its `baseline
 - **Live proofs stay in upstream core.** Backend-compatibility live proofs
   against disposable graph instances remain in upstream `eshu`; `eshu-api`
   keeps unit-level query-shape and handler tests here.
-- **Unified indexed-at freshness.** `handleSymbolSearch` stamps
-  `truth.freshness.observed_at` from the newest returned
-  `content_entities.indexed_at` via `querycontract.ApplyIndexedAtFreshness`
-  without fabricating `missing_collector_completion` solely from commit/index
-  age, matching repository freshness, stats, story, context, and content reads
-  for quiet current Git repositories.
+- **Unified indexed-at freshness.** `handleSymbolSearch` and `handleSearch`
+  (global name index, repository-scoped content fallback, and content-lane
+  `rank_cursor` walk) stamp `truth.freshness.observed_at` from the newest
+  returned `content_entities.indexed_at` via
+  `querycontract.ApplyIndexedAtFreshness` without fabricating
+  `missing_collector_completion` solely from commit/index age, matching
+  repository freshness, stats, story, context, content, branches, coverage,
+  and content reads for quiet current Git repositories.
 
 ## Offset paging
 

@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/codemodel"
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/search/rank"
 	"github.com/eshu-hq/eshu-api/internal/query/tracing"
 )
@@ -34,15 +36,15 @@ var codeRankWalkContentKeys = []string{
 // request reads it; the content lane when the graph lane returns no rows or
 // no graph is configured. It returns the lane that answered or failed, so the
 // caller can pick the failure message.
-func (h *CodeHandler) selectCodeSearchLane(ctx context.Context, req codeRankWalkRequest, probeLimit int) (string, []map[string]any, error) {
+func (h *CodeHandler) selectCodeSearchLane(ctx context.Context, req codeRankWalkRequest, probeLimit int) (string, []map[string]any, map[string]time.Time, error) {
 	if h.Neo4j != nil {
 		rows, err := h.searchGraphEntitiesWithExact(ctx, req.repoID, req.query, req.language, probeLimit, req.exact)
 		if err != nil || len(rows) > 0 {
-			return rank.LaneGraph, rows, err
+			return rank.LaneGraph, rows, nil, err
 		}
 	}
-	rows, err := h.searchEntityContentWithExact(ctx, req.repoID, req.query, req.language, probeLimit, req.exact)
-	return rank.LaneContent, rows, err
+	rows, indexedAtByID, err := h.searchEntityContentWithExactAndFreshness(ctx, req.repoID, req.query, req.language, probeLimit, req.exact)
+	return rank.LaneContent, rows, indexedAtByID, err
 }
 
 // handleRankWalk serves find_code as a walk over the first rank.WindowSize
@@ -69,7 +71,7 @@ func (h *CodeHandler) handleRankWalk(w http.ResponseWriter, r *http.Request, req
 		return
 	}
 
-	lane, rows, err := h.selectCodeSearchLane(ctx, req, rank.WindowSize+1)
+	lane, rows, indexedAtByID, err := h.selectCodeSearchLane(ctx, req, rank.WindowSize+1)
 	if err != nil {
 		if writeCodeUnavailable(w, r, err, ErrContentSubstringIndexesNotReady, capability) {
 			return
@@ -109,7 +111,7 @@ func (h *CodeHandler) handleRankWalk(w http.ResponseWriter, r *http.Request, req
 		answerCodeRankRefusal(w, r, err, capability)
 		return
 	}
-	h.writeRankWalkPage(w, r, req, page, byID, scores, capability)
+	h.writeRankWalkPage(w, r, req, page, byID, scores, indexedAtByID, capability)
 }
 
 // answerCodeRankRefusal answers a failed find_code rank walk. A *rank.Error
@@ -131,7 +133,7 @@ func answerCodeRankRefusal(w http.ResponseWriter, r *http.Request, err error, ca
 // because serving a short page would lose the row.
 func (h *CodeHandler) writeRankWalkPage(
 	w http.ResponseWriter, r *http.Request, req codeRankWalkRequest, page rank.Page,
-	byID map[string]map[string]any, scores map[string]float64, capability string,
+	byID map[string]map[string]any, scores map[string]float64, indexedAtByID map[string]time.Time, capability string,
 ) {
 	rows, err := rank.MapPage(byID, scores, page.IDs)
 	if err != nil {
@@ -161,5 +163,7 @@ func (h *CodeHandler) writeRankWalkPage(
 	payload["pagination"] = pagination.CursorLowerBound(
 		len(rows), req.limit, req.token != rank.StartToken, page.NextCursor != "", nextArgs, "",
 	)
-	WriteSuccess(w, r, http.StatusOK, payload, BuildTruthEnvelope(h.profile(), capability, basis, detail))
+	truth := BuildTruthEnvelope(h.profile(), capability, basis, detail)
+	querycontract.ApplyIndexedAtFreshness(truth, newestIndexedAtForRows(rows, indexedAtByID))
+	WriteSuccess(w, r, http.StatusOK, payload, truth)
 }

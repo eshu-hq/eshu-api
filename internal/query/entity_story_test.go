@@ -199,12 +199,12 @@ func TestGetEntityContextFallsBackToContentEntitiesIncludesStory(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"component-1", "repo-1", "src/Button.tsx", "Component", "Button",
-					int64(1), int64(12), "tsx", "export function Button() {}", []byte(`{"framework":"react"}`),
+					int64(1), int64(12), "tsx", "export function Button() {}", []byte(`{"framework":"react"}`), nil,
 				},
 			},
 		},

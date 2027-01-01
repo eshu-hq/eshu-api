@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 
 	contentartifacts "github.com/eshu-hq/eshu-api/internal/content/artifacts"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
@@ -131,6 +132,13 @@ const getFileContentWithIndexedAtQuery = `
 		WHERE repo_id = $1 AND relative_path = $2
 	`
 
+func nullableTimeUTC(t sql.NullTime) time.Time {
+	if !t.Valid {
+		return time.Time{}
+	}
+	return t.Time.UTC()
+}
+
 // GetFileContent returns one file by repo_id and relative_path.
 func (cr *ContentReader) GetFileContent(ctx context.Context, repoID, relativePath string) (*FileContent, error) {
 	ctx, span := cr.tracer.Start(
@@ -225,7 +233,7 @@ func (cr *ContentReader) SearchFileContent(ctx context.Context, repoID, pattern 
 	query := `
 		SELECT repo_id, relative_path, coalesce(commit_sha, ''),
 		       '', content_hash, line_count, coalesce(language, ''),
-		       coalesce(artifact_type, '')
+		       coalesce(artifact_type, ''), indexed_at
 		FROM content_files
 		WHERE repo_id = $1 AND content_lower LIKE '%' || lower($2) || '%'
 		ORDER BY relative_path
@@ -241,11 +249,13 @@ func (cr *ContentReader) SearchFileContent(ctx context.Context, repoID, pattern 
 	var results []FileContent
 	for rows.Next() {
 		var f FileContent
+		var indexedAt sql.NullTime
 		if err := rows.Scan(&f.RepoID, &f.RelativePath, &f.CommitSHA,
-			&f.Content, &f.ContentHash, &f.LineCount, &f.Language, &f.ArtifactType); err != nil {
+			&f.Content, &f.ContentHash, &f.LineCount, &f.Language, &f.ArtifactType, &indexedAt); err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan file search result: %w", err)
 		}
+		f.IndexedAt = nullableTimeUTC(indexedAt)
 		results = append(results, f)
 	}
 	if err := rows.Err(); err != nil {

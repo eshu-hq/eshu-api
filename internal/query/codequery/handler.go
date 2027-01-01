@@ -173,7 +173,7 @@ func (h *CodeHandler) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.RepoID == "" {
-		results, err := h.searchGlobalEntityNames(r.Context(), req.Query, req.Language, probeLimit, req.Exact)
+		results, indexedAtByID, err := h.searchGlobalEntityNamesWithFreshness(r.Context(), req.Query, req.Language, probeLimit, req.Exact)
 		if err != nil {
 			if writeCodeUnavailable(w, r, err, entity.ErrEntityNameSearchUnavailable, capability) ||
 				writeCodeUnavailable(w, r, err, ErrContentSubstringIndexesNotReady, capability) {
@@ -182,32 +182,39 @@ func (h *CodeHandler) handleSearch(w http.ResponseWriter, r *http.Request) {
 			writeCodeReadFailure(w, r, err, capability, codeSearchContentIndexFailedMessage)
 			return
 		}
-		WriteSuccess(w, r, http.StatusOK, attachCodeSearchPagination(codemodel.CodeSearchPagePayloadAt(
-			"content", "postgres_content_name_index", req.Query, "", results, req.Limit, offset,
-		), req.Limit, offset), BuildTruthEnvelope(h.profile(), capability, TruthBasisContentIndex, "resolved from the current content entity name index"))
+		page, truncated := codemodel.CodeSearchPageRows(results, req.Limit, offset)
+		truth := BuildTruthEnvelope(h.profile(), capability, TruthBasisContentIndex, "resolved from the current content entity name index")
+		querycontract.ApplyIndexedAtFreshness(truth, newestIndexedAtForRows(page, indexedAtByID))
+		WriteSuccess(w, r, http.StatusOK, attachCodeSearchPagination(codemodel.CodeSearchPagePayloadFromPage(
+			"content", "postgres_content_name_index", req.Query, "", page, truncated, req.Limit, offset,
+		), req.Limit, offset), truth)
 		return
 	}
 
-	// Repository-selected search retains the indexed graph query path.
-	graphResults, err := h.searchGraphEntitiesWithExact(ctx, req.RepoID, req.Query, req.Language, probeLimit, req.Exact)
-	if err != nil {
-		if writeCodeUnavailable(w, r, err, ErrContentSubstringIndexesNotReady, capability) {
+	// Repository-selected search retains the indexed graph query path when Neo4j is wired.
+	if h.Neo4j != nil {
+		graphResults, err := h.searchGraphEntitiesWithExact(ctx, req.RepoID, req.Query, req.Language, probeLimit, req.Exact)
+		if err != nil {
+			if writeCodeUnavailable(w, r, err, ErrContentSubstringIndexesNotReady, capability) {
+				return
+			}
+			writeCodeReadFailure(w, r, err, capability, codeSearchGraphFailedMessage)
 			return
 		}
-		writeCodeReadFailure(w, r, err, capability, codeSearchGraphFailedMessage)
-		return
-	}
 
-	// If graph search returns results, return them
-	if len(graphResults) > 0 {
-		WriteSuccess(w, r, http.StatusOK, attachCodeSearchPagination(codemodel.CodeSearchPagePayloadAt(
-			"graph", "graph", req.Query, req.RepoID, graphResults, req.Limit, offset,
-		), req.Limit, offset), BuildTruthEnvelope(h.profile(), capability, TruthBasisAuthoritativeGraph, "resolved from graph-backed entity search"))
-		return
+		// If graph search returns results, return them
+		if len(graphResults) > 0 {
+			page, truncated := codemodel.CodeSearchPageRows(graphResults, req.Limit, offset)
+			truth := BuildTruthEnvelope(h.profile(), capability, TruthBasisAuthoritativeGraph, "resolved from graph-backed entity search")
+			WriteSuccess(w, r, http.StatusOK, attachCodeSearchPagination(codemodel.CodeSearchPagePayloadFromPage(
+				"graph", "graph", req.Query, req.RepoID, page, truncated, req.Limit, offset,
+			), req.Limit, offset), truth)
+			return
+		}
 	}
 
 	// Fall back to content-based search if no graph results
-	contentResults, err := h.searchEntityContentWithExact(ctx, req.RepoID, req.Query, req.Language, probeLimit, req.Exact)
+	contentResults, contentIndexedAtByID, err := h.searchEntityContentWithExactAndFreshness(ctx, req.RepoID, req.Query, req.Language, probeLimit, req.Exact)
 	if err != nil {
 		if writeCodeUnavailable(w, r, err, ErrContentSubstringIndexesNotReady, capability) {
 			return
@@ -238,9 +245,11 @@ func (h *CodeHandler) handleSearch(w http.ResponseWriter, r *http.Request) {
 		querycontract.SettleRowPagePositions(page)
 	}
 
+	truth := BuildTruthEnvelope(h.profile(), capability, TruthBasisContentIndex, truthDetail)
+	querycontract.ApplyIndexedAtFreshness(truth, newestIndexedAtForRows(page, contentIndexedAtByID))
 	WriteSuccess(w, r, http.StatusOK, attachCodeSearchPagination(codemodel.CodeSearchPagePayloadFromPage(
 		"content", sourceBackend, req.Query, req.RepoID, page, truncated, req.Limit, offset,
-	), req.Limit, offset), BuildTruthEnvelope(h.profile(), capability, TruthBasisContentIndex, truthDetail))
+	), req.Limit, offset), truth)
 }
 
 func attachCodeSearchPagination(payload map[string]any, limit, offset int) map[string]any {
@@ -323,6 +332,11 @@ func (h *CodeHandler) searchGraphEntitiesWithExact(ctx context.Context, repoID, 
 }
 
 func (h *CodeHandler) searchEntityContentWithExact(ctx context.Context, repoID, pattern, language string, limit int, exact bool) ([]map[string]any, error) {
+	results, _, err := h.searchEntityContentWithExactAndFreshness(ctx, repoID, pattern, language, limit, exact)
+	return results, err
+}
+
+func (h *CodeHandler) searchEntityContentWithExactAndFreshness(ctx context.Context, repoID, pattern, language string, limit int, exact bool) ([]map[string]any, map[string]time.Time, error) {
 	// The whole body is the request's Postgres phase: every store call
 	// below reads the content store, and the merge is in-handler shaping
 	// of those rows.
@@ -335,22 +349,22 @@ func (h *CodeHandler) searchEntityContentWithExact(ctx context.Context, repoID, 
 	)
 	access := codeGrantAccessFilter(ctx)
 	if access.Empty() || (repoID != "" && !access.AllowsRepositoryID(repoID)) {
-		return []map[string]any{}, nil
+		return []map[string]any{}, nil, nil
 	}
 	if repoID != "" {
 		if strings.TrimSpace(language) != "" || exact {
 			nameMatches, sourceMatches, err = h.Content.SearchCodeCandidates(ctx, repoID, pattern, language, limit, exact)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		} else {
 			nameMatches, err = h.Content.SearchEntitiesByName(ctx, repoID, "", pattern, limit)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			sourceMatches, err = h.Content.SearchEntityContent(ctx, repoID, pattern, limit)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 	} else if access.Scoped() {
@@ -358,14 +372,14 @@ func (h *CodeHandler) searchEntityContentWithExact(ctx context.Context, repoID, 
 			if len(nameMatches) < limit {
 				rows, searchErr := h.Content.SearchEntitiesByName(ctx, allowedRepoID, "", pattern, limit-len(nameMatches))
 				if searchErr != nil {
-					return nil, searchErr
+					return nil, nil, searchErr
 				}
 				nameMatches = append(nameMatches, rows...)
 			}
 			if len(sourceMatches) < limit {
 				rows, searchErr := h.Content.SearchEntityContent(ctx, allowedRepoID, pattern, limit-len(sourceMatches))
 				if searchErr != nil {
-					return nil, searchErr
+					return nil, nil, searchErr
 				}
 				sourceMatches = append(sourceMatches, rows...)
 			}
@@ -376,11 +390,11 @@ func (h *CodeHandler) searchEntityContentWithExact(ctx context.Context, repoID, 
 	} else {
 		nameMatches, err = h.Content.SearchEntitiesByNameAnyRepo(ctx, "", pattern, limit)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		sourceMatches, err = h.Content.SearchEntityContentAnyRepo(ctx, pattern, limit)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 
@@ -393,6 +407,7 @@ func (h *CodeHandler) searchEntityContentWithExact(ctx context.Context, repoID, 
 
 	results := make([]map[string]any, 0, len(nameMatches)+len(sourceMatches))
 	seen := make(map[string]struct{}, len(nameMatches)+len(sourceMatches))
+	var indexedAtByID map[string]time.Time
 	appendResult := func(entity EntityContent) {
 		if entity.EntityID == "" {
 			return
@@ -400,6 +415,14 @@ func (h *CodeHandler) searchEntityContentWithExact(ctx context.Context, repoID, 
 		if len(allowedLanguages) > 0 {
 			if _, ok := allowedLanguages[entity.Language]; !ok {
 				return
+			}
+		}
+		if !entity.IndexedAt.IsZero() {
+			if indexedAtByID == nil {
+				indexedAtByID = make(map[string]time.Time)
+			}
+			if entity.IndexedAt.After(indexedAtByID[entity.EntityID]) {
+				indexedAtByID[entity.EntityID] = entity.IndexedAt
 			}
 		}
 		if _, ok := seen[entity.EntityID]; ok {
@@ -434,7 +457,7 @@ func (h *CodeHandler) searchEntityContentWithExact(ctx context.Context, repoID, 
 		appendResult(entity)
 	}
 
-	return results, nil
+	return results, indexedAtByID, nil
 }
 
 func (h *CodeHandler) runComplexityQuery(ctx context.Context, cypher string, params map[string]any) (map[string]any, error) {

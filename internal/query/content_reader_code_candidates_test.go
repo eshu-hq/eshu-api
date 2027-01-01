@@ -22,12 +22,12 @@ func TestSearchCodeCandidatesFiltersBeforeLimitAndUsesCustomPlan(t *testing.T) {
 	}
 	columns := []string{
 		"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-		"start_line", "end_line", "language", "source_cache", "metadata",
+		"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 	}
 	db := openContentReaderTestDB(t, []contentReaderQueryResult{
 		{
 			columns: columns,
-			rows:    [][]driver.Value{{"name-target", "repo-a", "c.go", "Function", "decode", int64(1), int64(2), "go", "", []byte(`{}`)}},
+			rows:    [][]driver.Value{{"name-target", "repo-a", "c.go", "Function", "decode", int64(1), int64(2), "go", "", []byte(`{}`), nil}},
 			queryContainsInOrder: []string{
 				"WHERE repo_id = $1 AND entity_name ILIKE '%' || $2 || '%'",
 				"AND language = ANY($3::text[])",
@@ -37,7 +37,7 @@ func TestSearchCodeCandidatesFiltersBeforeLimitAndUsesCustomPlan(t *testing.T) {
 		},
 		{
 			columns: columns,
-			rows:    [][]driver.Value{{"source-target", "repo-a", "d.go", "Function", "other", int64(1), int64(2), "go", "decode", []byte(`{}`)}},
+			rows:    [][]driver.Value{{"source-target", "repo-a", "d.go", "Function", "other", int64(1), int64(2), "go", "decode", []byte(`{}`), nil}},
 			queryContainsInOrder: []string{
 				"WHERE repo_id = $1 AND source_cache ILIKE '%' || $2 || '%'",
 				"AND language = ANY($3::text[])",
@@ -66,9 +66,9 @@ func TestSearchCodeCandidatesExactWithoutLanguage(t *testing.T) {
 	db := openContentReaderTestDB(t, []contentReaderQueryResult{{
 		columns: []string{
 			"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-			"start_line", "end_line", "language", "source_cache", "metadata",
+			"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 		},
-		rows: [][]driver.Value{{"exact-target", "repo-a", "c.go", "Function", "decode", int64(1), int64(2), "go", "", []byte(`{}`)}},
+		rows: [][]driver.Value{{"exact-target", "repo-a", "c.go", "Function", "decode", int64(1), int64(2), "go", "", []byte(`{}`), nil}},
 		queryContainsInOrder: []string{
 			"WHERE repo_id = $1 AND entity_name = $2",
 			"ORDER BY relative_path, start_line, entity_id", "LIMIT $3",
@@ -95,9 +95,9 @@ func TestSearchCodeCandidatesExactWithLanguageVariants(t *testing.T) {
 	db := openContentReaderTestDB(t, []contentReaderQueryResult{{
 		columns: []string{
 			"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-			"start_line", "end_line", "language", "source_cache", "metadata",
+			"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 		},
-		rows: [][]driver.Value{{"exact-jsx", "repo-a", "c.jsx", "Function", "decode", int64(1), int64(2), "jsx", "", []byte(`{}`)}},
+		rows: [][]driver.Value{{"exact-jsx", "repo-a", "c.jsx", "Function", "decode", int64(1), int64(2), "jsx", "", []byte(`{}`), nil}},
 		queryContainsInOrder: []string{
 			"WHERE repo_id = $1 AND entity_name = $2",
 			"AND language = ANY($3::text[])",

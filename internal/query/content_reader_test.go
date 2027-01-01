@@ -264,19 +264,19 @@ func TestCodeHandlerSearchEntityContentIncludesMetadata(t *testing.T) {
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{},
 		},
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"entity-1", "repo-1", "src/app.py", "Function", "handler",
-					int64(1), int64(5), "python", "async def handler(): ...", []byte(`{"decorators":["route"],"async":true}`),
+					int64(1), int64(5), "python", "async def handler(): ...", []byte(`{"decorators":["route"],"async":true}`), nil,
 				},
 			},
 		},
@@ -319,19 +319,19 @@ func TestCodeHandlerSearchEntityContentIncludesEntityNameMatches(t *testing.T) {
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"component-1", "repo-1", "src/Button.tsx", "Component", "Button",
-					int64(1), int64(10), "tsx", "export default memo(() => null)", []byte(`{"framework":"react"}`),
+					int64(1), int64(10), "tsx", "export default memo(() => null)", []byte(`{"framework":"react"}`), nil,
 				},
 			},
 		},
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{},
 		},

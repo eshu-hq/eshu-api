@@ -72,12 +72,12 @@ func TestGetEntityContextFallsBackToArgoCDApplicationSetContentEntity(t *testing
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"argocd-appset-1", "repo-1", "argocd/applicationset.yaml", "ArgoCDApplicationSet", "platform-appset",
-					int64(1), int64(24), "yaml", "kind: ApplicationSet", []byte(`{"generator_source_repos":"https://github.com/myorg/platform-config.git","generator_source_paths":"argocd/platform/*/config.yaml","template_source_repos":"https://github.com/myorg/platform-runtime.git","template_source_paths":"deploy/overlays/prod","dest_server":"https://kubernetes.default.svc","dest_namespace":"platform"}`),
+					int64(1), int64(24), "yaml", "kind: ApplicationSet", []byte(`{"generator_source_repos":"https://github.com/myorg/platform-config.git","generator_source_paths":"argocd/platform/*/config.yaml","template_source_repos":"https://github.com/myorg/platform-runtime.git","template_source_paths":"deploy/overlays/prod","dest_server":"https://kubernetes.default.svc","dest_namespace":"platform"}`), nil,
 				},
 			},
 		},

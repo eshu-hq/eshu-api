@@ -32,15 +32,16 @@ func (cr *ContentReader) GetEntityContent(ctx context.Context, entityID string) 
 	row := cr.db.QueryRowContext(ctx, `
 		SELECT entity_id, repo_id, relative_path, entity_type, entity_name,
 		       start_line, end_line, coalesce(language, ''), coalesce(source_cache, ''),
-		       metadata
+		       metadata, indexed_at
 		FROM content_entities
 		WHERE entity_id = $1
 	`, entityID)
 
 	var e EntityContent
 	var rawMetadata []byte
+	var indexedAt sql.NullTime
 	err := row.Scan(&e.EntityID, &e.RepoID, &e.RelativePath, &e.EntityType,
-		&e.EntityName, &e.StartLine, &e.EndLine, &e.Language, &e.SourceCache, &rawMetadata)
+		&e.EntityName, &e.StartLine, &e.EndLine, &e.Language, &e.SourceCache, &rawMetadata, &indexedAt)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -48,6 +49,7 @@ func (cr *ContentReader) GetEntityContent(ctx context.Context, entityID string) 
 		span.RecordError(err)
 		return nil, fmt.Errorf("get entity content: %w", err)
 	}
+	e.IndexedAt = nullableTimeUTC(indexedAt)
 	e.Metadata, err = decodeEntityMetadata(rawMetadata)
 	if err != nil {
 		span.RecordError(err)
@@ -82,7 +84,7 @@ func (cr *ContentReader) GetEntityContentInRepositories(
 	row := cr.db.QueryRowContext(ctx, `
 		SELECT entity_id, repo_id, relative_path, entity_type, entity_name,
 		       start_line, end_line, coalesce(language, ''), coalesce(source_cache, ''),
-		       metadata
+		       metadata, indexed_at
 		FROM content_entities
 		WHERE entity_id = $1
 		  AND repo_id = ANY(string_to_array($2, E'\x1f'))
@@ -90,8 +92,9 @@ func (cr *ContentReader) GetEntityContentInRepositories(
 
 	var e EntityContent
 	var rawMetadata []byte
+	var indexedAt sql.NullTime
 	err := row.Scan(&e.EntityID, &e.RepoID, &e.RelativePath, &e.EntityType,
-		&e.EntityName, &e.StartLine, &e.EndLine, &e.Language, &e.SourceCache, &rawMetadata)
+		&e.EntityName, &e.StartLine, &e.EndLine, &e.Language, &e.SourceCache, &rawMetadata, &indexedAt)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -99,6 +102,7 @@ func (cr *ContentReader) GetEntityContentInRepositories(
 		span.RecordError(err)
 		return nil, fmt.Errorf("get scoped entity content: %w", err)
 	}
+	e.IndexedAt = nullableTimeUTC(indexedAt)
 	e.Metadata, err = decodeEntityMetadata(rawMetadata)
 	if err != nil {
 		span.RecordError(err)

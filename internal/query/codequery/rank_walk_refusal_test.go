@@ -29,7 +29,7 @@ func TestCodeRankWalkPageWithAMissingRowIsAFixedServerError(t *testing.T) {
 	ctx, span := provider.Tracer("test").Start(context.Background(), "request")
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/code/search", nil).WithContext(ctx)
-	handler.writeRankWalkPage(rec, req, codeRankWalkRequest{query: "q", repoID: "repo-a", limit: 2}, page, byID, map[string]float64{"a": 1}, "code_search.fuzzy_symbol")
+	handler.writeRankWalkPage(rec, req, codeRankWalkRequest{query: "q", repoID: "repo-a", limit: 2}, page, byID, map[string]float64{"a": 1}, nil, "code_search.fuzzy_symbol")
 	span.End()
 	body := rec.Body.String()
 	if rec.Code != http.StatusInternalServerError || !strings.Contains(body, codeSearchRankFailedMessage) {

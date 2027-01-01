@@ -227,7 +227,7 @@ func (r workloadsPGRows) Columns() []string {
 	case workloadsPGRowBool:
 		return []string{"exists"}
 	case workloadsPGRowConsumer:
-		return []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"}
+		return []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"}
 	default:
 		return []string{"col"}
 	}
@@ -250,6 +250,7 @@ func (r *workloadsPGRows) Next(dest []driver.Value) error {
 	dest[5] = int64(1)
 	dest[6] = "yaml"
 	dest[7] = "config"
+	dest[8] = nil
 	return nil
 }
 

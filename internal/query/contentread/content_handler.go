@@ -219,7 +219,9 @@ func (h *ContentHandler) readEntity(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := boundEntityContentRead(*ec)
-	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact entity content lookup"))
+	truth := querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact entity content lookup")
+	querycontract.ApplyIndexedAtFreshness(truth, ec.IndexedAt)
+	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
 }
 
 // searchFiles searches file content by pattern.
@@ -293,7 +295,9 @@ func (h *ContentHandler) searchFiles(w http.ResponseWriter, r *http.Request) {
 	if req.order() == contentSearchOrderUnordered {
 		body["order"] = contentSearchOrderOrdered
 	}
-	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from bounded file content search"))
+	truth := querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from bounded file content search")
+	querycontract.ApplyIndexedAtFreshness(truth, newestFileIndexedAt(results))
+	querycontract.WriteSuccess(w, r, http.StatusOK, body, truth)
 }
 
 // writeEntitySearchError answers a failed entity search in the shared order
@@ -385,7 +389,9 @@ func (h *ContentHandler) searchEntities(w http.ResponseWriter, r *http.Request) 
 	if req.order() == contentSearchOrderUnordered {
 		body["order"] = contentSearchOrderOrdered
 	}
-	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from bounded entity content search"))
+	truth := querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from bounded entity content search")
+	querycontract.ApplyIndexedAtFreshness(truth, newestEntityIndexedAt(results))
+	querycontract.WriteSuccess(w, r, http.StatusOK, body, truth)
 }
 
 func (h *ContentHandler) resolveRepositorySelectorForAccess(

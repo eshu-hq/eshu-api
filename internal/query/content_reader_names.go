@@ -5,6 +5,7 @@ package query
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -174,7 +175,7 @@ func (cr *ContentReader) searchFileContentAnyRepo(
 	query := fmt.Sprintf(`
 		SELECT repo_id, relative_path, coalesce(commit_sha, ''),
 		       '', content_hash, line_count, coalesce(language, ''),
-		       coalesce(artifact_type, '')
+		       coalesce(artifact_type, ''), indexed_at
 		FROM content_files
 		WHERE eshu_require_content_substring_indexes_ready()
 		  AND content %s '%%' || $1 || '%%'
@@ -192,19 +193,15 @@ func (cr *ContentReader) searchFileContentAnyRepo(
 	var results []FileContent
 	for rows.Next() {
 		var file FileContent
+		var indexedAt sql.NullTime
 		if err := rows.Scan(
-			&file.RepoID,
-			&file.RelativePath,
-			&file.CommitSHA,
-			&file.Content,
-			&file.ContentHash,
-			&file.LineCount,
-			&file.Language,
-			&file.ArtifactType,
+			&file.RepoID, &file.RelativePath, &file.CommitSHA, &file.Content,
+			&file.ContentHash, &file.LineCount, &file.Language, &file.ArtifactType, &indexedAt,
 		); err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan cross-repo file search result: %w", err)
 		}
+		file.IndexedAt = nullableTimeUTC(indexedAt)
 		results = append(results, file)
 	}
 	if err := rows.Err(); err != nil {
@@ -238,7 +235,7 @@ func (cr *ContentReader) SearchEntitiesByNameAnyRepo(
 	query := `
 		SELECT entity_id, repo_id, relative_path, entity_type, entity_name,
 		       start_line, end_line, coalesce(language, ''), coalesce(source_cache, ''),
-		       metadata
+		       metadata, indexed_at
 		FROM content_entities
 		WHERE entity_name ILIKE '%' || $1 || '%'
 	`
@@ -270,21 +267,15 @@ func (cr *ContentReader) SearchEntitiesByNameAnyRepo(
 	for rows.Next() {
 		var entity EntityContent
 		var rawMetadata []byte
+		var indexedAt sql.NullTime
 		if err := rows.Scan(
-			&entity.EntityID,
-			&entity.RepoID,
-			&entity.RelativePath,
-			&entity.EntityType,
-			&entity.EntityName,
-			&entity.StartLine,
-			&entity.EndLine,
-			&entity.Language,
-			&entity.SourceCache,
-			&rawMetadata,
+			&entity.EntityID, &entity.RepoID, &entity.RelativePath, &entity.EntityType, &entity.EntityName,
+			&entity.StartLine, &entity.EndLine, &entity.Language, &entity.SourceCache, &rawMetadata, &indexedAt,
 		); err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan entity name result: %w", err)
 		}
+		entity.IndexedAt = nullableTimeUTC(indexedAt)
 		entity.Metadata, err = decodeEntityMetadata(rawMetadata)
 		if err != nil {
 			span.RecordError(err)
@@ -443,7 +434,7 @@ func (cr *ContentReader) SearchEntityContentAnyRepo(
 	rows, err := cr.db.QueryContext(ctx, `
 		SELECT entity_id, repo_id, relative_path, entity_type, entity_name,
 		       start_line, end_line, coalesce(language, ''), coalesce(source_cache, ''),
-		       metadata
+		       metadata, indexed_at
 		FROM content_entities
 		WHERE eshu_require_content_substring_indexes_ready()
 		  AND source_cache ILIKE '%' || $1 || '%'
@@ -461,21 +452,15 @@ func (cr *ContentReader) SearchEntityContentAnyRepo(
 	for rows.Next() {
 		var entity EntityContent
 		var rawMetadata []byte
+		var indexedAt sql.NullTime
 		if err := rows.Scan(
-			&entity.EntityID,
-			&entity.RepoID,
-			&entity.RelativePath,
-			&entity.EntityType,
-			&entity.EntityName,
-			&entity.StartLine,
-			&entity.EndLine,
-			&entity.Language,
-			&entity.SourceCache,
-			&rawMetadata,
+			&entity.EntityID, &entity.RepoID, &entity.RelativePath, &entity.EntityType, &entity.EntityName,
+			&entity.StartLine, &entity.EndLine, &entity.Language, &entity.SourceCache, &rawMetadata, &indexedAt,
 		); err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan cross-repo entity search result: %w", err)
 		}
+		entity.IndexedAt = nullableTimeUTC(indexedAt)
 		entity.Metadata, err = decodeEntityMetadata(rawMetadata)
 		if err != nil {
 			span.RecordError(err)

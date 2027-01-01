@@ -92,7 +92,7 @@ func (c *coreContentWiringConn) QueryContext(_ context.Context, query string, _ 
 		}
 		if len(c.script.unscopedFileHits) > 0 && strings.Contains(q, "'hit'") {
 			return &coreContentWiringRows{
-				columns: []string{"row_kind", "repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"},
+				columns: []string{"row_kind", "repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"},
 				rows:    append([][]driver.Value(nil), c.script.unscopedFileHits...),
 			}, nil
 		}
@@ -367,7 +367,7 @@ func TestNewCoreServeMuxRoutesContentSearchLogsToInjectedLogger(t *testing.T) {
 
 	// 3. search snippet enrichment degraded to omission (with secret pattern inside driver error)
 	script.unscopedFileHits = [][]driver.Value{{
-		"hit", "repository:r_1", "a.go", "sha-1", "", "hash-1", int64(3), "go", "source",
+		"hit", "repository:r_1", "a.go", "sha-1", "", "hash-1", int64(3), "go", "source", nil,
 	}}
 	script.snippetReReadErr = &pgconn.PgError{
 		Code:    "22021",

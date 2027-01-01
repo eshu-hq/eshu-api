@@ -4,6 +4,7 @@
 package unscoped
 
 import (
+	"database/sql"
 	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
@@ -18,11 +19,11 @@ const fileOperation = "search_file_content_any_repo_page"
 // key and metadata with an empty content column; the inner window selects
 // content so the outer filter can test the pattern.
 const (
-	columnsFromContent = `repo_id, relative_path, coalesce(commit_sha, ''), '', content_hash, line_count, coalesce(language, ''), coalesce(artifact_type, '')`
+	columnsFromContent = `repo_id, relative_path, coalesce(commit_sha, ''), '', content_hash, line_count, coalesce(language, ''), coalesce(artifact_type, ''), indexed_at`
 	// columnsFromContentIn is the inner window's column list. It carries the
 	// stored lowercase copy instead of the raw content: the outer filter
 	// tests only content_lower, so the raw value is never detoasted (#7975).
-	columnsFromContentIn = `repo_id, relative_path, commit_sha, content_hash, line_count, language, artifact_type, content_lower`
+	columnsFromContentIn = `repo_id, relative_path, commit_sha, content_hash, line_count, language, artifact_type, content_lower, indexed_at`
 )
 
 // A step reads one key-ordered window of rows and tests the pattern only on
@@ -50,7 +51,7 @@ const stepFirstSQL = `
  ORDER BY repo_id, relative_path
  LIMIT $3::bigint)
 UNION ALL
-(SELECT 'edge', repo_id, relative_path, '', '', '', 0, '', ''
+(SELECT 'edge', repo_id, relative_path, '', '', '', 0, '', '', NULL::timestamptz
  FROM content_files
  ORDER BY repo_id, relative_path
  OFFSET ($2::bigint - 1) LIMIT 1)`
@@ -68,7 +69,7 @@ const stepAfterSQL = `
  ORDER BY repo_id, relative_path
  LIMIT $3::bigint)
 UNION ALL
-(SELECT 'edge', repo_id, relative_path, '', '', '', 0, '', ''
+(SELECT 'edge', repo_id, relative_path, '', '', '', 0, '', '', NULL::timestamptz
  FROM content_files
  WHERE (repo_id, relative_path) > ($6::text, $7::text)
  ORDER BY repo_id, relative_path
@@ -149,11 +150,15 @@ var fileShape = shape[querycontract.FileContent, querycontract.SearchCursor]{
 	},
 	scan: func(rows db.Rows) (string, querycontract.FileContent, error) {
 		var (
-			kind string
-			file querycontract.FileContent
+			kind      string
+			file      querycontract.FileContent
+			indexedAt sql.NullTime
 		)
 		err := rows.Scan(&kind, &file.RepoID, &file.RelativePath, &file.CommitSHA, &file.Content,
-			&file.ContentHash, &file.LineCount, &file.Language, &file.ArtifactType)
+			&file.ContentHash, &file.LineCount, &file.Language, &file.ArtifactType, &indexedAt)
+		if indexedAt.Valid {
+			file.IndexedAt = indexedAt.Time.UTC()
+		}
 		return kind, file, err
 	},
 	edgeKey: func(file querycontract.FileContent) querycontract.SearchCursor {

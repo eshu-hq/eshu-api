@@ -209,7 +209,7 @@ func (tx *fakeTx) runEntityTail(query string, args []any) (db.Rows, error) {
 
 func entityRow(kind string, row fakeEntityRow) []any {
 	if kind == kindEdge {
-		return []any{kind, row.id, row.repo, row.path, "", "", int64(row.start), int64(0), "", "", nil}
+		return []any{kind, row.id, row.repo, row.path, "", "", int64(row.start), int64(0), "", "", nil, nil}
 	}
-	return []any{kind, row.id, row.repo, row.path, row.typ, row.name, int64(row.start), int64(row.end), row.lang, row.source, row.metadata}
+	return []any{kind, row.id, row.repo, row.path, row.typ, row.name, int64(row.start), int64(row.end), row.lang, row.source, row.metadata, nil}
 }

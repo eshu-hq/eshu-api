@@ -15,12 +15,30 @@ import (
 // searchGlobalEntityNames runs the global entity-name lookup through
 // the search leaf. The handler names this spelling.
 func (h *CodeHandler) searchGlobalEntityNames(ctx context.Context, name, language string, limit int, exact bool) ([]map[string]any, error) {
+	results, _, err := h.searchGlobalEntityNamesWithFreshness(ctx, name, language, limit, exact)
+	return results, err
+}
+
+func (h *CodeHandler) searchGlobalEntityNamesWithFreshness(ctx context.Context, name, language string, limit int, exact bool) ([]map[string]any, map[string]time.Time, error) {
 	// The leaf reads only the content store, so the whole call is the
 	// request's Postgres phase.
 	pgStart := time.Now()
-	results, err := search.SearchGlobalEntityNames(ctx, contentStoreOf(h), name, language, limit, exact)
+	results, indexedAtByID, err := search.SearchGlobalEntityNamesWithFreshness(ctx, contentStoreOf(h), name, language, limit, exact)
 	querycontract.ObservePG(ctx, time.Since(pgStart))
-	return results, err
+	return results, indexedAtByID, err
+}
+
+func newestIndexedAtForRows(rows []map[string]any, indexedAtByID map[string]time.Time) time.Time {
+	if len(indexedAtByID) == 0 {
+		return time.Time{}
+	}
+	var newest time.Time
+	for _, row := range rows {
+		if ts := indexedAtByID[StringVal(row, "entity_id")]; ts.After(newest) {
+			newest = ts
+		}
+	}
+	return newest
 }
 
 // This file is the narrow surviving remnant of the #6060 lane-A P0 shim

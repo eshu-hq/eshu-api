@@ -20,11 +20,11 @@ func TestSearchEntitiesSingleRepoUsesUnpreparedPlanAndKeepsPage(t *testing.T) {
 	db := openContentReaderTestDB(t, []contentReaderQueryResult{{
 		columns: []string{
 			"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-			"start_line", "end_line", "language", "source_cache", "metadata",
+			"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 		},
 		rows: [][]driver.Value{{
 			"entity-2", "repo-1", "b.go", "Function", "second",
-			int64(2), int64(3), "go", "a", []byte(`{}`),
+			int64(2), int64(3), "go", "a", []byte(`{}`), nil,
 		}},
 		queryContainsInOrder: []string{
 			"WHERE repo_id = $1 AND source_cache ILIKE '%' || $2 || '%'",

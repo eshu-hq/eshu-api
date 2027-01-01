@@ -44,7 +44,7 @@ func TestFastPathDefaultsToSourceOnlyPredicate(t *testing.T) {
 // include_lockfiles reach the grouped statement as binds and variant choice.
 func TestSearchGroupedWithOptionsBindsFilters(t *testing.T) {
 	t.Parallel()
-	fdb := newFastPathFakeDB([][]any{{"repo-a", int64(1)}})
+	fdb := newFastPathFakeDB([][]any{{"repo-a", int64(1), nil}})
 	s := &unscoped.Searcher{Store: fdb, Budget: 2000 * ms, Now: fdb.clock.Now, Logger: quietLogger}
 	if _, err := s.SearchGroupedWithOptions(context.Background(), "terraform", 10, 0, unscoped.SearchOptions{
 		IncludeLockfiles: true, Language: "go", PathPrefix: "src/",
@@ -132,7 +132,7 @@ func TestEntityStepLockfilePredicateIsOuterOnly(t *testing.T) {
 // in PathPrefix binds.
 func TestPathPrefixEscapesLikeMetacharacters(t *testing.T) {
 	t.Parallel()
-	fdb := newFastPathFakeDB([][]any{{"repo-a", int64(1)}})
+	fdb := newFastPathFakeDB([][]any{{"repo-a", int64(1), nil}})
 	s := &unscoped.Searcher{Store: fdb, Budget: 2000 * ms, Now: fdb.clock.Now, Logger: quietLogger}
 	if _, err := s.SearchGroupedWithOptions(context.Background(), "terraform", 10, 0, unscoped.SearchOptions{PathPrefix: `src/a_b%c\/`}); err != nil {
 		t.Fatalf("SearchGroupedWithOptions() error = %v", err)
@@ -148,7 +148,7 @@ func TestPathPrefixEscapesLikeMetacharacters(t *testing.T) {
 func TestSearchEntitiesUnorderedUsesFastPath(t *testing.T) {
 	t.Parallel()
 	fdb := newFastPathFakeDB([][]any{
-		{"entity-1", "repo-a", "main.go", "Function", "Run", int64(1), int64(5), "go", "func Run() {}", []byte(`{}`)},
+		{"entity-1", "repo-a", "main.go", "Function", "Run", int64(1), int64(5), "go", "func Run() {}", []byte(`{}`), nil},
 	})
 	s := &unscoped.Searcher{Store: fdb, Budget: 2000 * ms, Now: fdb.clock.Now, Logger: quietLogger}
 	page, err := s.SearchEntitiesUnordered(context.Background(), "terraform", 10, unscoped.SearchOptions{})

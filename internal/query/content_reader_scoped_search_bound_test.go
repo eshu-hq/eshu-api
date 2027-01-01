@@ -27,7 +27,7 @@ func TestSearchFileContentScopedUsesContentLowerExecModeAndBoundedLateral(t *tes
 		t.Parallel()
 		store := &recordingScopedGroupedStore{
 			scopedSearchFakeStore: scopedSearchFakeStore{
-				rows: [][]any{{"repo-js", "src/router.js", "sha1", "", "hash1", 42, "javascript", "", "const router = express.Router()", int64(3)}},
+				rows: [][]any{{"repo-js", "src/router.js", "sha1", "", "hash1", 42, "javascript", "", "const router = express.Router()", int64(3), nil}},
 			},
 		}
 		cr := NewContentReaderWithReadStore(store)
@@ -69,7 +69,7 @@ func TestSearchFileContentScopedUsesContentLowerExecModeAndBoundedLateral(t *tes
 		t.Parallel()
 		store := &recordingScopedGroupedStore{
 			scopedSearchFakeStore: scopedSearchFakeStore{
-				rows: [][]any{{"repo-a", "src/router.js", "sha1", "", "hash1", 10, "javascript", "", "router", int64(1)}},
+				rows: [][]any{{"repo-a", "src/router.js", "sha1", "", "hash1", 10, "javascript", "", "router", int64(1), nil}},
 			},
 		}
 		cr := NewContentReaderWithReadStore(store)
@@ -90,7 +90,7 @@ func TestSearchFileContentScopedUsesContentLowerExecModeAndBoundedLateral(t *tes
 		t.Parallel()
 		store := &recordingScopedGroupedStore{
 			scopedSearchFakeStore: scopedSearchFakeStore{
-				rows: [][]any{{"repo-js", "src/router.js", "sha1", "", "hash1", 42, "javascript", ""}},
+				rows: [][]any{{"repo-js", "src/router.js", "sha1", "", "hash1", 42, "javascript", "", nil}},
 			},
 		}
 		cr := NewContentReaderWithReadStore(store)

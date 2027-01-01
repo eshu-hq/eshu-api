@@ -22,10 +22,10 @@ func TestSearchEntityNamesPushesFiltersBeforeLimit(t *testing.T) {
 	t.Parallel()
 
 	db := openContentReaderTestDB(t, []contentReaderQueryResult{{
-		columns: []string{"entity_id", "repo_id", "relative_path", "entity_type", "entity_name", "start_line", "end_line", "language", "source_cache", "metadata", "repo_name"},
+		columns: []string{"entity_id", "repo_id", "relative_path", "entity_type", "entity_name", "start_line", "end_line", "language", "source_cache", "metadata", "repo_name", "indexed_at"},
 		rows: [][]driver.Value{
-			{"entity-1", "repo-a", "a.go", "Function", "Server", int64(1), int64(2), "go", "", []byte(`{}`), "Repository A"},
-			{"entity-2", "repo-a", "a.go", "Function", "Server", int64(3), int64(4), "go", "", []byte(`{}`), "Repository A"},
+			{"entity-1", "repo-a", "a.go", "Function", "Server", int64(1), int64(2), "go", "", []byte(`{}`), "Repository A", nil},
+			{"entity-2", "repo-a", "a.go", "Function", "Server", int64(3), int64(4), "go", "", []byte(`{}`), "Repository A", nil},
 		},
 		queryContainsInOrder: []string{
 			"eshu_require_content_substring_indexes_ready()",

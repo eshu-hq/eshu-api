@@ -360,7 +360,7 @@ func (h *Handler) snapshotStaleAfter() time.Duration {
 }
 
 // applyListFreshness stamps truth.freshness from the newest observation the
-// returned rows carry, applying the shared staleness policy (#941).
+// returned rows carry, applying the shared staleness policy (#941, #946).
 func (h *Handler) applyListFreshness(envelope *querycontract.TruthEnvelope, rows []ResourceRow) {
 	if len(rows) == 0 {
 		envelope.Freshness = querycontract.TruthFreshness{
@@ -375,26 +375,38 @@ func (h *Handler) applyListFreshness(envelope *querycontract.TruthEnvelope, rows
 			newest = row.ObservedAt
 		}
 	}
-	envelope.Freshness = querycontract.TruthFreshness{State: querycontract.FreshnessFresh}
-	querycontract.ApplyObservedAtFreshness(
-		envelope, newest, h.now(), h.snapshotStaleAfter(),
-		querycontract.FreshnessCauseMissingCollectorCompletion,
-	)
+	h.applyLiveObjectObservedAtFreshness(envelope, newest)
 }
 
 // applySummaryFreshness stamps truth.freshness from the newest observation the
-// counted rows carry, applying the shared staleness policy (#941).
+// counted rows carry, applying the shared staleness policy (#941, #946).
 func (h *Handler) applySummaryFreshness(envelope *querycontract.TruthEnvelope, s ResourceSummary) {
-	if s.TotalObjects == 0 || s.MaxObservedAt.IsZero() {
+	if s.TotalObjects == 0 {
 		envelope.Freshness = querycontract.TruthFreshness{
 			State:  querycontract.FreshnessUnavailable,
 			Detail: "no live kubernetes objects matched the filter",
 		}
 		return
 	}
+	h.applyLiveObjectObservedAtFreshness(envelope, s.MaxObservedAt)
+}
+
+// applyLiveObjectObservedAtFreshness applies one shared freshness contract to
+// non-empty live Kubernetes list and summary reads (#946): matched live
+// objects with zero observation timestamps cannot be attested as fresh and
+// report unavailable, while non-zero timestamps apply the shared staleness
+// policy.
+func (h *Handler) applyLiveObjectObservedAtFreshness(envelope *querycontract.TruthEnvelope, observedAt time.Time) {
+	if observedAt.IsZero() {
+		envelope.Freshness = querycontract.TruthFreshness{
+			State:  querycontract.FreshnessUnavailable,
+			Detail: "live kubernetes objects carry no observation timestamp",
+		}
+		return
+	}
 	envelope.Freshness = querycontract.TruthFreshness{State: querycontract.FreshnessFresh}
 	querycontract.ApplyObservedAtFreshness(
-		envelope, s.MaxObservedAt, h.now(), h.snapshotStaleAfter(),
+		envelope, observedAt, h.now(), h.snapshotStaleAfter(),
 		querycontract.FreshnessCauseMissingCollectorCompletion,
 	)
 }

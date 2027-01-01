@@ -6,6 +6,7 @@ package search
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract/taxonomy"
 
@@ -25,13 +26,27 @@ func SearchGlobalEntityNames(
 	limit int,
 	exact bool,
 ) ([]map[string]any, error) {
+	results, _, err := SearchGlobalEntityNamesWithFreshness(ctx, store, name, language, limit, exact)
+	return results, err
+}
+
+// SearchGlobalEntityNamesWithFreshness runs SearchGlobalEntityNames and also
+// returns the indexed_at timestamps keyed by entity_id so handlers can stamp
+// truth.freshness.observed_at on the returned page (#946).
+func SearchGlobalEntityNamesWithFreshness(
+	ctx context.Context,
+	store querycontract.ContentStore,
+	name, language string,
+	limit int,
+	exact bool,
+) ([]map[string]any, map[string]time.Time, error) {
 	access := querycontract.RepositoryAccessFilterFromContext(ctx)
 	if access.Empty() {
-		return []map[string]any{}, nil
+		return []map[string]any{}, nil, nil
 	}
 	searcher, ok := store.(entity.EntityNameSearcher)
 	if !ok {
-		return nil, entity.ErrEntityNameSearchUnavailable
+		return nil, nil, entity.ErrEntityNameSearchUnavailable
 	}
 	search := entity.EntityNameSearch{Name: name, Match: entity.EntityNameMatchSubstring, Scope: entity.EntityNameScopeAll, Limit: limit}
 	if exact {
@@ -46,9 +61,10 @@ func SearchGlobalEntityNames(
 	}
 	rows, err := searcher.SearchEntityNames(ctx, search)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	results := make([]map[string]any, 0, len(rows))
+	var indexedAtByID map[string]time.Time
 	for _, entity := range rows {
 		result := map[string]any{
 			"entity_id": entity.EntityID, "entity_name": entity.EntityName, "entity_type": entity.EntityType,
@@ -58,6 +74,14 @@ func SearchGlobalEntityNames(
 		}
 		entitysemantics.AttachSemanticSummary(result)
 		results = append(results, result)
+		if !entity.IndexedAt.IsZero() && entity.EntityID != "" {
+			if indexedAtByID == nil {
+				indexedAtByID = make(map[string]time.Time, len(rows))
+			}
+			if entity.IndexedAt.After(indexedAtByID[entity.EntityID]) {
+				indexedAtByID[entity.EntityID] = entity.IndexedAt
+			}
+		}
 	}
-	return results, nil
+	return results, indexedAtByID, nil
 }

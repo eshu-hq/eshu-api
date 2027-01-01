@@ -81,12 +81,14 @@ func (cr *ContentReader) searchFileContentScoped(
 		var file FileContent
 		var snippet sql.NullString
 		var line sql.NullInt64
+		var indexedAt sql.NullTime
 		if err := rows.Scan(&file.RepoID, &file.RelativePath, &file.CommitSHA, &file.Content,
 			&file.ContentHash, &file.LineCount, &file.Language, &file.ArtifactType,
-			&snippet, &line); err != nil {
+			&snippet, &line, &indexedAt); err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan paged file search result: %w", err)
 		}
+		file.IndexedAt = nullableTimeUTC(indexedAt)
 		// NULLs stay zero-valued (omitted on the wire): exact or absent,
 		// never approximate.
 		if snippet.Valid {
@@ -431,7 +433,7 @@ func (cr *ContentReader) searchFilesGroupedScoped(
 		pathPattern = querycontract.EscapeLikeLiteral(pathPrefix) + "%"
 	}
 	groupedScopedSQL := `
-		SELECT repo_id, count(*)::bigint AS match_count
+		SELECT repo_id, count(*)::bigint AS match_count, max(indexed_at) AS last_indexed_at
 		FROM content_files
 		WHERE repo_id = ANY(string_to_array($1, E'\x1f'))
 		  AND content_lower LIKE '%' || lower($2) || '%'` + sourcePred + `
@@ -451,10 +453,12 @@ func (cr *ContentReader) searchFilesGroupedScoped(
 
 	for rows.Next() {
 		var g querycontract.RepoContentMatchGroup
-		if err := rows.Scan(&g.RepoID, &g.MatchCount); err != nil {
+		var indexedAt sql.NullTime
+		if err := rows.Scan(&g.RepoID, &g.MatchCount, &indexedAt); err != nil {
 			span.RecordError(err)
 			return querycontract.FileSearchGroupPage{}, fmt.Errorf("scan grouped file search result: %w", err)
 		}
+		g.IndexedAt = nullableTimeUTC(indexedAt)
 		groups = append(groups, g)
 	}
 	if err := rows.Err(); err != nil {

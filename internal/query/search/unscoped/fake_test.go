@@ -5,6 +5,7 @@ package unscoped_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -369,7 +370,7 @@ func fakeFileFiltersMatch(language, pathPattern string, row fakeRow) bool {
 }
 
 func fileRow(kind string, row fakeRow) []any {
-	return []any{kind, row.repo, row.path, "sha", "", "hash-" + row.path, int64(10), "go", "source"}
+	return []any{kind, row.repo, row.path, "sha", "", "hash-" + row.path, int64(10), "go", "source", nil}
 }
 
 type fakeRows struct {
@@ -411,6 +412,12 @@ func (r *fakeRows) Scan(dest ...any) error {
 				*ptr = nil
 			} else {
 				*ptr = row[i].([]byte)
+			}
+		case *sql.NullTime:
+			if row[i] == nil {
+				*ptr = sql.NullTime{}
+			} else {
+				*ptr = sql.NullTime{Time: row[i].(time.Time), Valid: true}
 			}
 		default:
 			return fmt.Errorf("fake: unsupported scan destination %T", d)

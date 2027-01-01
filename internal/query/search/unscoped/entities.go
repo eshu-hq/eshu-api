@@ -4,6 +4,7 @@
 package unscoped
 
 import (
+	"database/sql"
 	"math"
 	"time"
 
@@ -32,12 +33,12 @@ const entityOperation = "search_entity_content_any_repo_page"
 // entity_id. A tail takes $1 pattern, $2 matches wanted, then for the "after"
 // form $3/$4/$5/$6.
 const (
-	entityColumnsFromContent = `entity_id, repo_id, relative_path, entity_type, entity_name, start_line, end_line, coalesce(language, ''), coalesce(source_cache, ''), metadata`
-	entityColumnsIn          = `entity_id, repo_id, relative_path, entity_type, entity_name, start_line, end_line, language, source_cache, metadata`
+	entityColumnsFromContent = `entity_id, repo_id, relative_path, entity_type, entity_name, start_line, end_line, coalesce(language, ''), coalesce(source_cache, ''), metadata, indexed_at`
+	entityColumnsIn          = `entity_id, repo_id, relative_path, entity_type, entity_name, start_line, end_line, language, source_cache, metadata, indexed_at`
 	entityKeyOrder           = `repo_id, relative_path, start_line, entity_id`
 	entityKeysetAfter        = `(repo_id, relative_path, start_line, entity_id) > ($4::text, $5::text, $6::integer, $7::text)`
 	entityTailKeysetAfter    = `(repo_id, relative_path, start_line, entity_id) > ($3::text, $4::text, $5::integer, $6::text)`
-	entityEdgeDefaults       = `'edge', entity_id, repo_id, relative_path, '', '', start_line, 0, '', '', NULL`
+	entityEdgeDefaults       = `'edge', entity_id, repo_id, relative_path, '', '', start_line, 0, '', '', NULL, NULL::timestamptz`
 )
 
 // entityNonLockfilePred is the partial-index predicate of migration 526,
@@ -181,12 +182,16 @@ var entityShape = shape[querycontract.EntitySearchHit, querycontract.SearchCurso
 	// it through its one metadata decode.
 	scan: func(rows db.Rows) (string, querycontract.EntitySearchHit, error) {
 		var (
-			kind string
-			hit  querycontract.EntitySearchHit
+			kind      string
+			hit       querycontract.EntitySearchHit
+			indexedAt sql.NullTime
 		)
 		err := rows.Scan(&kind, &hit.Entity.EntityID, &hit.Entity.RepoID, &hit.Entity.RelativePath,
 			&hit.Entity.EntityType, &hit.Entity.EntityName, &hit.Entity.StartLine, &hit.Entity.EndLine,
-			&hit.Entity.Language, &hit.Entity.SourceCache, &hit.MetadataRaw)
+			&hit.Entity.Language, &hit.Entity.SourceCache, &hit.MetadataRaw, &indexedAt)
+		if indexedAt.Valid {
+			hit.Entity.IndexedAt = indexedAt.Time.UTC()
+		}
 		return kind, hit, err
 	},
 	edgeKey: func(hit querycontract.EntitySearchHit) querycontract.SearchCursor {

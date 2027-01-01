@@ -95,16 +95,6 @@ func (c codeSearchDBConn) QueryContext(_ context.Context, query string, args []d
 		// not-found. Eight columns, never scanned.
 		return &codeSearchDBRows{cols: []string{"id", "name", "path", "local_path", "remote_url", "repo_slug", "has_remote", "scope_id"}}, nil
 	case strings.Contains(query, "entity_name ILIKE"):
-		cols := []string{"entity_id", "repo_id", "relative_path", "entity_type", "entity_name", "start_line", "end_line", "language", "source_cache", "metadata", "indexed_at"}
-		if strings.Contains(query, "repo_id = $1") {
-			if codeSearchQueryMatchesNone(args) {
-				return &codeSearchDBRows{cols: cols}, nil
-			}
-			return &codeSearchDBRows{
-				cols: cols,
-				rows: [][]driver.Value{append(codeSearchHandleRow(), nil), append(codeSearchRenderRow(), nil)},
-			}, nil
-		}
 		if codeSearchQueryMatchesNone(args) {
 			return &codeSearchDBRows{}, nil
 		}
@@ -135,11 +125,11 @@ func codeSearchQueryMatchesNone(args []driver.NamedValue) bool {
 // codeSearchHandleRow is the HandleOrder entity the name and source
 // legs both return; codeSearchRenderRow is name-leg only.
 func codeSearchHandleRow() []driver.Value {
-	return []driver.Value{"entity-handle", "repository:r1", "orders/handle.go", "function", "HandleOrder", int64(10), int64(20), "go", "func HandleOrder() { handle the order }", nil}
+	return []driver.Value{"entity-handle", "repository:r1", "orders/handle.go", "function", "HandleOrder", int64(10), int64(20), "go", "func HandleOrder() { handle the order }", nil, nil}
 }
 
 func codeSearchRenderRow() []driver.Value {
-	return []driver.Value{"entity-render", "repository:r1", "ui/render.go", "function", "renderApp", int64(1), int64(5), "go", "func renderApp() { render the app }", nil}
+	return []driver.Value{"entity-render", "repository:r1", "ui/render.go", "function", "renderApp", int64(1), int64(5), "go", "func renderApp() { render the app }", nil, nil}
 }
 
 type codeSearchDBRows struct {
@@ -152,7 +142,7 @@ func (r *codeSearchDBRows) Columns() []string {
 	if len(r.cols) != 0 {
 		return r.cols
 	}
-	return []string{"entity_id", "repo_id", "relative_path", "entity_type", "entity_name", "start_line", "end_line", "language", "source_cache", "metadata"}
+	return []string{"entity_id", "repo_id", "relative_path", "entity_type", "entity_name", "start_line", "end_line", "language", "source_cache", "metadata", "indexed_at"}
 }
 func (r *codeSearchDBRows) Close() error { return nil }
 

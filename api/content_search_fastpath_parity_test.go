@@ -85,10 +85,10 @@ func (c *contentSearchPGConn) QueryContext(_ context.Context, query string, _ []
 	case strings.Contains(query, "GROUP BY repo_id") && strings.Contains(query, "FROM content_files"):
 		c.store.record("SearchFilesGrouped")
 		return newStaticRows(
-			[]string{"repo_id", "match_count"},
+			[]string{"repo_id", "match_count", "last_indexed_at"},
 			[][]driver.Value{
-				{"repo-alpha", int64(5)},
-				{"repo-beta", int64(2)},
+				{"repo-alpha", int64(5), nil},
+				{"repo-beta", int64(2), nil},
 			},
 		), nil
 	case strings.Contains(query, "FROM ingestion_scopes"):
@@ -103,10 +103,10 @@ func (c *contentSearchPGConn) QueryContext(_ context.Context, query string, _ []
 	case strings.Contains(query, "UNION ALL") && strings.Contains(query, "'hit' AS kind"):
 		c.store.record("SearchFilesUnscoped")
 		return newStaticRows(
-			[]string{"kind", "repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"},
+			[]string{"kind", "repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"},
 			[][]driver.Value{
-				{"hit", "repo-alpha", "pkg/svc.go", "def456", "", "hash-a", int64(80), "go", "source"},
-				{"hit", "repo-beta", "cmd/app.go", "abc123", "", "hash-b", int64(40), "go", "source"},
+				{"hit", "repo-alpha", "pkg/svc.go", "def456", "", "hash-a", int64(80), "go", "source", nil},
+				{"hit", "repo-beta", "cmd/app.go", "abc123", "", "hash-b", int64(40), "go", "source", nil},
 			},
 		), nil
 	case strings.Contains(query, "FROM content_files") &&
@@ -114,10 +114,10 @@ func (c *contentSearchPGConn) QueryContext(_ context.Context, query string, _ []
 		!strings.Contains(query, "ORDER BY"):
 		c.store.record("SearchFilesUnordered")
 		return newStaticRows(
-			[]string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"},
+			[]string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"},
 			[][]driver.Value{
-				{"repo-beta", "cmd/app.go", "abc123", "", "hash-b", int64(40), "go", "source"},
-				{"repo-alpha", "pkg/svc.go", "def456", "", "hash-a", int64(80), "go", "source"},
+				{"repo-beta", "cmd/app.go", "abc123", "", "hash-b", int64(40), "go", "source", nil},
+				{"repo-alpha", "pkg/svc.go", "def456", "", "hash-a", int64(80), "go", "source", nil},
 			},
 		), nil
 	case strings.Contains(query, "FROM content_files"):

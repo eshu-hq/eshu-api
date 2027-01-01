@@ -145,13 +145,13 @@ func TestCodeHandlerSearchEntityContentResponseOmitsFingerprintKeys(t *testing.T
 
 	columns := []string{
 		"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-		"start_line", "end_line", "language", "source_cache", "metadata",
+		"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 	}
 	db := openContentReaderTestDB(t, []contentReaderQueryResult{
 		{columns: columns, rows: [][]driver.Value{}},
 		{columns: columns, rows: [][]driver.Value{{
 			"entity-1", "repo-1", "src/app.go", "Function", "handler",
-			int64(1), int64(80), "go", "func handler() {}", fingerprintedMetadataJSON(t),
+			int64(1), int64(80), "go", "func handler() {}", fingerprintedMetadataJSON(t), nil,
 		}}},
 	})
 
