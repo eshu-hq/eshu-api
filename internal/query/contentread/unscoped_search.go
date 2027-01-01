@@ -164,6 +164,7 @@ func (h *ContentHandler) writeUnscopedFileSearchPage(
 	unordered bool,
 ) {
 	results := h.rerankFileResults(r.Context(), req, page.Files)
+	querycontract.ApplyIndexedAtFreshness(truth, newestFileIndexedAt(results))
 	body := contentSearchResponse(results, req, page.More || page.Partial != nil)
 	if unordered {
 		body["order"] = contentSearchOrderUnordered
@@ -243,6 +244,7 @@ func (h *ContentHandler) searchFilesGrouped(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	truth := h.fileSearchTruth()
+	querycontract.ApplyIndexedAtFreshness(truth, newestGroupIndexedAt(page.Groups))
 	applyFileLockfileOmission(truth, req)
 	body := groupedContentSearchResponse(page.Groups, req, page.More || page.Partial != nil)
 	if len(repoIDs) == 0 {
@@ -382,6 +384,7 @@ func (h *ContentHandler) searchEntitiesUnscoped(
 
 	results := h.rerankEntityResults(ctx, req, page.Entities)
 	truth := h.entitySearchTruth()
+	querycontract.ApplyIndexedAtFreshness(truth, newestEntityIndexedAt(results))
 	applyEntityLockfileOmission(truth, req)
 	body := entityContentSearchResponse(results, req, page.More || page.Partial != nil)
 	if unordered {
@@ -435,4 +438,34 @@ func (h *ContentHandler) writeFileSearchError(w http.ResponseWriter, r *http.Req
 		return
 	}
 	tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, contentFileSearchFailedMessage)
+}
+
+func newestFileIndexedAt(files []querycontract.FileContent) time.Time {
+	var newest time.Time
+	for _, f := range files {
+		if f.IndexedAt.After(newest) {
+			newest = f.IndexedAt
+		}
+	}
+	return newest
+}
+
+func newestEntityIndexedAt(entities []querycontract.EntityContent) time.Time {
+	var newest time.Time
+	for _, e := range entities {
+		if e.IndexedAt.After(newest) {
+			newest = e.IndexedAt
+		}
+	}
+	return newest
+}
+
+func newestGroupIndexedAt(groups []querycontract.RepoContentMatchGroup) time.Time {
+	var newest time.Time
+	for _, g := range groups {
+		if g.IndexedAt.After(newest) {
+			newest = g.IndexedAt
+		}
+	}
+	return newest
 }

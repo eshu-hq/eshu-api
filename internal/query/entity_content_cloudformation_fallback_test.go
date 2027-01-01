@@ -20,12 +20,12 @@ func TestGetEntityContextFallsBackToCloudFormationNestedStackResource(t *testing
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"cloudformation-resource-1", "repo-1", "infra/stack.yaml", "CloudFormationResource", "NestedStack",
-					int64(1), int64(20), "yaml", "Type: AWS::CloudFormation::Stack", []byte(`{"resource_type":"AWS::CloudFormation::Stack","template_url":"https://example.com/nested-stack.yaml","condition":"EnableNested"}`),
+					int64(1), int64(20), "yaml", "Type: AWS::CloudFormation::Stack", []byte(`{"resource_type":"AWS::CloudFormation::Stack","template_url":"https://example.com/nested-stack.yaml","condition":"EnableNested"}`), nil,
 				},
 			},
 		},
@@ -86,12 +86,12 @@ func TestGetEntityContextLinksNestedStackTemplateURLToRepoLocalTemplate(t *testi
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"cloudformation-resource-1", "repo-1", "infra/root/stack.yaml", "CloudFormationResource", "NestedStack",
-					int64(1), int64(20), "yaml", "Type: AWS::CloudFormation::Stack", []byte(`{"resource_type":"AWS::CloudFormation::Stack","template_url":"https://example.com/templates/nested/network.yaml"}`),
+					int64(1), int64(20), "yaml", "Type: AWS::CloudFormation::Stack", []byte(`{"resource_type":"AWS::CloudFormation::Stack","template_url":"https://example.com/templates/nested/network.yaml"}`), nil,
 				},
 			},
 		},
@@ -150,12 +150,12 @@ func TestGetEntityContextLeavesRemoteNestedStackTemplateURLUnlinked(t *testing.T
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"cloudformation-resource-1", "repo-1", "infra/root/stack.yaml", "CloudFormationResource", "NestedStack",
-					int64(1), int64(20), "yaml", "Type: AWS::CloudFormation::Stack", []byte(`{"resource_type":"AWS::CloudFormation::Stack","template_url":"https://example.com/templates/nested/network.yaml"}`),
+					int64(1), int64(20), "yaml", "Type: AWS::CloudFormation::Stack", []byte(`{"resource_type":"AWS::CloudFormation::Stack","template_url":"https://example.com/templates/nested/network.yaml"}`), nil,
 				},
 			},
 		},

@@ -5,6 +5,7 @@ package unscoped
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 
@@ -61,10 +62,14 @@ func (s *Searcher) SearchEntitiesUnordered(
 	partial, err := s.runFastPath(ctx, entityFastPathIdentity, entityUnorderedOperation, attribute.String("search.order", "unordered"), limit+1, stmt, args, func(rows db.Rows) error {
 		for rows.Next() {
 			var hit querycontract.EntitySearchHit
+			var indexedAt sql.NullTime
 			if err := rows.Scan(&hit.Entity.EntityID, &hit.Entity.RepoID, &hit.Entity.RelativePath,
 				&hit.Entity.EntityType, &hit.Entity.EntityName, &hit.Entity.StartLine, &hit.Entity.EndLine,
-				&hit.Entity.Language, &hit.Entity.SourceCache, &hit.MetadataRaw); err != nil {
+				&hit.Entity.Language, &hit.Entity.SourceCache, &hit.MetadataRaw, &indexedAt); err != nil {
 				return fmt.Errorf("scan unordered entity row: %w", err)
+			}
+			if indexedAt.Valid {
+				hit.Entity.IndexedAt = indexedAt.Time.UTC()
 			}
 			hits = append(hits, hit)
 		}

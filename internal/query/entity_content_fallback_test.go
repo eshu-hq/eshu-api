@@ -86,12 +86,12 @@ func TestResolveEntityFallsBackToAnyRepoContentMatchesAndAliases(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata", "repo_name",
+				"start_line", "end_line", "language", "source_cache", "metadata", "repo_name", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"function-1", "repo-2", "src/handler.py", "Function", "handler",
-					int64(12), int64(20), "python", "async def handler(): ...", []byte(`{"decorators":["@route"],"async":true}`), "Repository 2",
+					int64(12), int64(20), "python", "async def handler(): ...", []byte(`{"decorators":["@route"],"async":true}`), "Repository 2", nil,
 				},
 			},
 		},

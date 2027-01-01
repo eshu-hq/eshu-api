@@ -19,12 +19,12 @@ func TestContentReaderGetEntityContentIncludesMetadata(t *testing.T) {
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"entity-1", "repo-1", "src/app.ts", "Function", "renderApp",
-					int64(10), int64(24), "typescript", "function renderApp() {}", []byte(`{"docstring":"Renders the app.","decorators":["component"],"async":true}`),
+					int64(10), int64(24), "typescript", "function renderApp() {}", []byte(`{"docstring":"Renders the app.","decorators":["component"],"async":true}`), nil,
 				},
 			},
 		},
@@ -62,12 +62,12 @@ func TestContentReaderGetEntityContentInRepositoriesBindsRepositoryPredicate(t *
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"entity-1", "repo-allowed", "src/app.ts", "Function", "renderApp",
-					int64(10), int64(24), "typescript", "function renderApp() {}", []byte(`{"async":true}`),
+					int64(10), int64(24), "typescript", "function renderApp() {}", []byte(`{"async":true}`), nil,
 				},
 			},
 		},
@@ -183,12 +183,12 @@ func TestContentReaderSearchEntityContentIncludesMetadata(t *testing.T) {
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"entity-1", "repo-1", "src/app.tsx", "Function", "renderApp",
-					int64(10), int64(24), "tsx", "function renderApp() {}", []byte(`{"method_kind":"component","jsx_component_usage":["Button"]}`),
+					int64(10), int64(24), "tsx", "function renderApp() {}", []byte(`{"method_kind":"component","jsx_component_usage":["Button"]}`), nil,
 				},
 			},
 		},

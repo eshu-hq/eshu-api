@@ -5,6 +5,7 @@ package query
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 
@@ -193,7 +194,7 @@ func (cr *ContentReader) SearchEntityContent(ctx context.Context, repoID, patter
 	query := `
 		SELECT entity_id, repo_id, relative_path, entity_type, entity_name,
 		       start_line, end_line, coalesce(language, ''), coalesce(source_cache, ''),
-		       metadata
+		       metadata, indexed_at
 		FROM content_entities
 		WHERE repo_id = $1 AND source_cache ILIKE '%' || $2 || '%'
 		ORDER BY relative_path, start_line, entity_id
@@ -210,11 +211,13 @@ func (cr *ContentReader) SearchEntityContent(ctx context.Context, repoID, patter
 	for rows.Next() {
 		var e EntityContent
 		var rawMetadata []byte
+		var indexedAt sql.NullTime
 		if err := rows.Scan(&e.EntityID, &e.RepoID, &e.RelativePath, &e.EntityType,
-			&e.EntityName, &e.StartLine, &e.EndLine, &e.Language, &e.SourceCache, &rawMetadata); err != nil {
+			&e.EntityName, &e.StartLine, &e.EndLine, &e.Language, &e.SourceCache, &rawMetadata, &indexedAt); err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan entity search result: %w", err)
 		}
+		e.IndexedAt = nullableTimeUTC(indexedAt)
 		e.Metadata, err = decodeEntityMetadata(rawMetadata)
 		if err != nil {
 			span.RecordError(err)
@@ -288,7 +291,7 @@ func buildCodeCandidateQuery(
 	query := fmt.Sprintf(`
 		SELECT entity_id, repo_id, relative_path, entity_type, entity_name,
 		       start_line, end_line, coalesce(language, ''), coalesce(source_cache, ''),
-		       metadata
+		       metadata, indexed_at
 		FROM content_entities
 		WHERE repo_id = $1 AND %s%s
 		ORDER BY relative_path, start_line, entity_id
@@ -326,14 +329,16 @@ func (cr *ContentReader) readCodeCandidates(
 	for rows.Next() {
 		var entity EntityContent
 		var rawMetadata []byte
+		var indexedAt sql.NullTime
 		if err := rows.Scan(
 			&entity.EntityID, &entity.RepoID, &entity.RelativePath,
 			&entity.EntityType, &entity.EntityName, &entity.StartLine,
-			&entity.EndLine, &entity.Language, &entity.SourceCache, &rawMetadata,
+			&entity.EndLine, &entity.Language, &entity.SourceCache, &rawMetadata, &indexedAt,
 		); err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan %s: %w", operation, err)
 		}
+		entity.IndexedAt = nullableTimeUTC(indexedAt)
 		entity.Metadata, err = decodeEntityMetadata(rawMetadata)
 		if err != nil {
 			span.RecordError(err)

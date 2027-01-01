@@ -7,9 +7,11 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+	repoquery "github.com/eshu-hq/eshu-api/internal/query/querycontract/repository"
 	"github.com/eshu-hq/eshu-api/internal/query/repository/readmodel"
 )
 
@@ -95,22 +97,19 @@ func (h *Handler) getRepositoryBranches(w http.ResponseWriter, r *http.Request) 
 		if readmodel.RefsContainTag(remainder) {
 			response["tags_truncated"] = true
 		}
-		querycontract.WriteSuccess(
-			w,
-			r,
-			http.StatusOK,
-			response,
-			querycontract.BuildTruthEnvelope(
-				h.profile(),
-				"platform_impact.context_overview",
-				querycontract.TruthBasisContentIndex,
-				"reports source-backed git refs captured during repository ingestion",
-			),
+		truth := querycontract.BuildTruthEnvelope(
+			h.profile(),
+			"platform_impact.context_overview",
+			querycontract.TruthBasisContentIndex,
+			"reports source-backed git refs captured during repository ingestion",
 		)
+		querycontract.ApplyIndexedAtFreshness(truth, newestRepositoryRefTimestamp(refs))
+		querycontract.WriteSuccess(w, r, http.StatusOK, response, truth)
 		return
 	}
 
 	branches := make([]map[string]any, 0, 1)
+	var fallbackIndexedAt time.Time
 	if h.Content != nil {
 		commitSHA := h.indexedCommitSHA(ctx, repoID)
 		if commitSHA != "" {
@@ -121,12 +120,20 @@ func (h *Handler) getRepositoryBranches(w http.ResponseWriter, r *http.Request) 
 			if coverage, err := h.Content.RepositoryCoverage(ctx, repoID); err == nil {
 				if latest := latestCoverageTimestamp(coverage.FileIndexedAt, coverage.EntityIndexedAt); !latest.IsZero() {
 					entry["last_indexed_at"] = formatCoverageTimestamp(latest)
+					fallbackIndexedAt = latest
 				}
 			}
 			branches = append(branches, entry)
 		}
 	}
 
+	truth := querycontract.BuildTruthEnvelope(
+		h.profile(),
+		"platform_impact.context_overview",
+		querycontract.TruthBasisContentIndex,
+		"reports the single indexed commit ref because source-backed git refs are unavailable; no branch names are invented",
+	)
+	querycontract.ApplyIndexedAtFreshness(truth, fallbackIndexedAt)
 	querycontract.WriteSuccess(
 		w,
 		r,
@@ -138,13 +145,24 @@ func (h *Handler) getRepositoryBranches(w http.ResponseWriter, r *http.Request) 
 			"truncated":      false, // the single-entry fallback never paginates
 			"pagination":     pagination.CursorExact(len(branches), limit, len(branches), cursor != nil, false, nil, ""),
 		},
-		querycontract.BuildTruthEnvelope(
-			h.profile(),
-			"platform_impact.context_overview",
-			querycontract.TruthBasisContentIndex,
-			"reports the single indexed commit ref because source-backed git refs are unavailable; no branch names are invented",
-		),
+		truth,
 	)
+}
+
+func newestRepositoryRefTimestamp(refs []repoquery.RepositoryRef) time.Time {
+	var newestObserved, newestIndexed time.Time
+	for _, ref := range refs {
+		if ref.ObservedAt.After(newestObserved) {
+			newestObserved = ref.ObservedAt
+		}
+		if ref.IndexedAt.After(newestIndexed) {
+			newestIndexed = ref.IndexedAt
+		}
+	}
+	if !newestObserved.IsZero() {
+		return newestObserved
+	}
+	return newestIndexed
 }
 
 // indexedCommitSHA returns the commit SHA recorded for the repository's indexed

@@ -5,6 +5,7 @@ package query
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -92,6 +93,12 @@ func (r *entityScriptedRows) Scan(dest ...any) error {
 			} else {
 				*ptr = r.data[r.pos][i].([]byte)
 			}
+		case *sql.NullTime:
+			if r.data[r.pos][i] == nil {
+				*ptr = sql.NullTime{}
+			} else {
+				*ptr = sql.NullTime{Time: r.data[r.pos][i].(time.Time), Valid: true}
+			}
 		default:
 			return errors.New("entity scripted rows: unsupported scan destination")
 		}
@@ -102,7 +109,7 @@ func (r *entityScriptedRows) Scan(dest ...any) error {
 func entityUnscopedHit(id, repo, path string, start int64) []any {
 	return []any{
 		"hit", id, repo, path, "Function", "name-" + id, start, start + 8, "go",
-		"func " + id + "() {}", []byte(`{"kind":"test","body_fp_exact":"strip-me"}`),
+		"func " + id + "() {}", []byte(`{"kind":"test","body_fp_exact":"strip-me"}`), nil,
 	}
 }
 

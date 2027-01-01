@@ -3,7 +3,10 @@
 
 package querycontract
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // PagedContentSearcher is implemented by content stores that can push offset
 // and multi-repo scope into SQL instead of paginating in handler memory.
@@ -189,6 +192,9 @@ type RepoContentMatchGroup struct {
 	RepoID     string `json:"repo_id"`
 	RepoName   string `json:"repo_name,omitempty"`
 	MatchCount int64  `json:"match_count"`
+	// IndexedAt records the newest content_files.indexed_at in this group
+	// (#946). Excluded from row JSON; handlers use it to stamp truth.freshness.
+	IndexedAt time.Time `json:"-"`
 }
 
 // FileSearchGroupPage is one page of a grouped file-content search ordered by

@@ -318,6 +318,12 @@ func (r *scopedSearchFakeRows) Scan(dest ...any) error {
 			} else {
 				*d = sql.NullInt64{Int64: row[i].(int64), Valid: true}
 			}
+		case *sql.NullTime:
+			if row[i] == nil {
+				*d = sql.NullTime{}
+			} else {
+				*d = sql.NullTime{Time: row[i].(time.Time), Valid: true}
+			}
 		default:
 			return errors.New("fake row cannot scan destination")
 		}
@@ -364,7 +370,7 @@ func TestSearchFileContentScopedRecordsOKThroughChokepoint(t *testing.T) {
 		t.Fatalf("NewInstruments() error = %v", err)
 	}
 	cr := NewContentReaderWithReadStore(&scopedSearchFakeStore{
-		rows: [][]any{{"repo-a", "a/b.go", "sha", "needle here", "hash", 10, "go", "", "needle here", int64(1)}},
+		rows: [][]any{{"repo-a", "a/b.go", "sha", "needle here", "hash", 10, "go", "", "needle here", int64(1), nil}},
 	}).WithInstruments(inst)
 
 	results, err := cr.searchFileContentScoped(context.Background(), "search_file_content_page", "needle", fileContentSingleScopeWhere(1, 2), []any{"repo-a", "needle"}, 10, 0)

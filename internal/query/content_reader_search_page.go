@@ -238,7 +238,7 @@ func fileContentScopedQuery(where string, rawPatternArg, limitArg, offsetArg int
 	return fmt.Sprintf(`
 		WITH matched AS (
 			SELECT repo_id, relative_path, commit_sha, content_hash, line_count,
-			       language, artifact_type, content, content_lower
+			       language, artifact_type, content, content_lower, indexed_at
 			FROM content_files
 			WHERE %s
 			ORDER BY repo_id, relative_path
@@ -250,7 +250,8 @@ func fileContentScopedQuery(where string, rawPatternArg, limitArg, offsetArg int
 		       CASE WHEN spos.pos = 0 THEN NULL
 		            ELSE substring(m.content FROM greatest(spos.pos - 40, 1) FOR 120) END AS match_snippet,
 		       CASE WHEN spos.pos = 0 OR spos.pos - 1 > %d THEN NULL
-		            ELSE (1 + (length(shead.head) - length(replace(shead.head, chr(10), '')))) END AS match_line
+		            ELSE (1 + (length(shead.head) - length(replace(shead.head, chr(10), '')))) END AS match_line,
+		       m.indexed_at
 		FROM matched AS m,
 		     LATERAL (SELECT position(lower($%d) IN m.content_lower) AS pos) AS spos,
 		     LATERAL (SELECT substring(m.content_lower FROM 1 FOR greatest(spos.pos - 1, 0)) AS head) AS shead

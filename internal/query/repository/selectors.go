@@ -41,7 +41,7 @@ func (h *Handler) getRepositoryCoverage(w http.ResponseWriter, r *http.Request) 
 	repoID = resolvedRepoID
 
 	// Get content store coverage
-	coverage, err := h.queryContentStoreCoverage(r.Context(), repoID)
+	coverage, indexedAt, err := h.queryContentStoreCoverageWithIndexedAt(r.Context(), repoID)
 	if err != nil {
 		if querycontract.WriteGraphReadError(w, r, err, "platform_impact.context_overview") {
 			return
@@ -50,7 +50,18 @@ func (h *Handler) getRepositoryCoverage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	querycontract.WriteJSON(w, http.StatusOK, coverage)
+	basis := querycontract.TruthBasisHybrid
+	if querycontract.BoolVal(coverage, "server_content_available") {
+		basis = querycontract.TruthBasisContentIndex
+	}
+	envelope := querycontract.BuildTruthEnvelope(
+		h.profile(),
+		"platform_impact.context_overview",
+		basis,
+		"resolved from bounded repository content and graph coverage",
+	)
+	querycontract.ApplyIndexedAtFreshness(envelope, indexedAt)
+	querycontract.WriteSuccess(w, r, http.StatusOK, coverage, envelope)
 }
 
 // resolveRepositorySelector resolves a repository selector (canonical id, name,

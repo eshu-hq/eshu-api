@@ -136,9 +136,9 @@ func TestSearchGroupedHappyPathTruncationAndSQLShape(t *testing.T) {
 	t.Parallel()
 
 	fdb := newFastPathFakeDB([][]any{
-		{"repo-b", int64(42)},
-		{"repo-a", int64(17)},
-		{"repo-c", int64(3)},
+		{"repo-b", int64(42), nil},
+		{"repo-a", int64(17), nil},
+		{"repo-c", int64(3), nil},
 	})
 	fdb.queryCost = 171 * ms
 	s := &unscoped.Searcher{Store: fdb, Budget: 2000 * ms, Now: fdb.clock.Now, Logger: quietLogger}
@@ -286,8 +286,8 @@ func TestSearchUnorderedTrigramFastPathExactAndTruncated(t *testing.T) {
 	t.Run("exact under limit", func(t *testing.T) {
 		t.Parallel()
 		fdb := newFastPathFakeDB([][]any{
-			{"repo-z", "z.tf", "sha1", "", "h1", int64(10), "hcl", "config"},
-			{"repo-a", "a.tf", "sha2", "", "h2", int64(20), "hcl", "config"},
+			{"repo-z", "z.tf", "sha1", "", "h1", int64(10), "hcl", "config", nil},
+			{"repo-a", "a.tf", "sha2", "", "h2", int64(20), "hcl", "config", nil},
 		})
 		fdb.queryCost = 9 * ms
 		s := &unscoped.Searcher{Store: fdb, Budget: 2000 * ms, Now: fdb.clock.Now, Logger: quietLogger}
@@ -317,9 +317,9 @@ func TestSearchUnorderedTrigramFastPathExactAndTruncated(t *testing.T) {
 	t.Run("limit+1 early stop marks documents_not_searched unknown", func(t *testing.T) {
 		t.Parallel()
 		fdb := newFastPathFakeDB([][]any{
-			{"repo-1", "1.go", "s1", "", "h1", int64(5), "go", "source"},
-			{"repo-2", "2.go", "s2", "", "h2", int64(5), "go", "source"},
-			{"repo-3", "3.go", "s3", "", "h3", int64(5), "go", "source"},
+			{"repo-1", "1.go", "s1", "", "h1", int64(5), "go", "source", nil},
+			{"repo-2", "2.go", "s2", "", "h2", int64(5), "go", "source", nil},
+			{"repo-3", "3.go", "s3", "", "h3", int64(5), "go", "source", nil},
 		})
 		fdb.queryCost = 5 * ms
 		s := &unscoped.Searcher{Store: fdb, Budget: 2000 * ms, Now: fdb.clock.Now, Logger: quietLogger}

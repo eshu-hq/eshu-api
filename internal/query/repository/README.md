@@ -201,14 +201,16 @@ Every repository reader enforces one consistent freshness contract on
   stamped and no cause; non-current verdicts report `building` or `stale` with
   their closed cause and bounded `next_check`.
 - `GET /api/v0/repositories/{repo_id}/stats` (`get_repo_summary`), `/story`,
-  `/context`, and `/content` share `querycontract.ApplyIndexedAtFreshness`:
+  `/context`, `/content`, `/branches`, and `/coverage` share
+  `querycontract.ApplyIndexedAtFreshness`:
   they stamp `truth.freshness.observed_at` from the already-loaded
-  `content_files.indexed_at` / `content_entities.indexed_at` timestamps without
+  `content_files.indexed_at`, `content_entities.indexed_at`, or
+  `repository_refs.observed_at`/`indexed_at` timestamps without
   issuing extra store reads (respecting capability store-audit declarations,
   sealed read-admission contracts, and L4/L6 statement-dispatch budgets) and
   without fabricating `missing_collector_completion` solely from 24h
   commit/index age — agreeing with `GET /api/v0/repositories/{repo_id}/freshness`,
-  `contentread`, and `codequery` symbol lookup on quiet `current` Git
+  `contentread`, and `codequery` on quiet `current` Git
   repositories. Proven non-current verdicts (`not_selected`, `behind`,
   `unobserved`, `building`, `retiring`, `retired`) are served by
   `GET /api/v0/repositories/{repo_id}/freshness` via

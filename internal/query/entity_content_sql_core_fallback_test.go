@@ -79,12 +79,12 @@ func TestGetEntityContextFallsBackToSQLTableContentEntity(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"sql-table-1", "repo-1", "schema.sql", "SqlTable", "public.audit_logs",
-					int64(1), int64(4), "sql", "", []byte(`{"schema":"public","qualified_name":"public.audit_logs"}`),
+					int64(1), int64(4), "sql", "", []byte(`{"schema":"public","qualified_name":"public.audit_logs"}`), nil,
 				},
 			},
 		},

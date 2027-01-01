@@ -37,12 +37,12 @@ func TestContentReaderSearchFileContentAnyRepo(t *testing.T) {
 		{
 			columns: []string{
 				"repo_id", "relative_path", "commit_sha", "content",
-				"content_hash", "line_count", "language", "artifact_type",
+				"content_hash", "line_count", "language", "artifact_type", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"deployment-charts", "charts/sample-service-api/values-qa.yaml", "", "",
-					"hash-1", int64(18), "yaml", "helm_values",
+					"hash-1", int64(18), "yaml", "helm_values", nil,
 				},
 			},
 		},

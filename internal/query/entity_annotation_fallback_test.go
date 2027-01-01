@@ -86,24 +86,24 @@ func TestGetEntityContextFallsBackToJavaAnnotationContentEntity(t *testing.T) {
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"annotation-1", "repo-1", "src/Logged.java", "Annotation", "Logged",
-					int64(2), int64(2), "java", "@Logged", []byte(`{"kind":"applied","target_kind":"method_declaration"}`),
+					int64(2), int64(2), "java", "@Logged", []byte(`{"kind":"applied","target_kind":"method_declaration"}`), nil,
 				},
 			},
 		},
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"method-1", "repo-1", "src/Logged.java", "Function", "handle",
-					int64(4), int64(8), "java", "@Logged\nvoid handle() {}", []byte(`{"method_kind":"instance"}`),
+					int64(4), int64(8), "java", "@Logged\nvoid handle() {}", []byte(`{"method_kind":"instance"}`), nil,
 				},
 			},
 		},
@@ -303,19 +303,19 @@ func TestGetEntityContextFallsBackToPythonAssignmentTypeAnnotationContentEntity(
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"annotation-1", "repo-1", "src/settings.py", "TypeAnnotation", "timeout",
-					int64(3), int64(3), "python", "timeout: int = 30", []byte(`{"type":"int","annotation_kind":"assignment"}`),
+					int64(3), int64(3), "python", "timeout: int = 30", []byte(`{"type":"int","annotation_kind":"assignment"}`), nil,
 				},
 			},
 		},
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{},
 		},
@@ -374,19 +374,19 @@ func TestGetEntityContextFallsBackToPythonParameterTypeAnnotationContentEntity(t
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"annotation-1", "repo-1", "src/app.py", "TypeAnnotation", "name",
-					int64(3), int64(3), "python", "def greet(name: str) -> str:", []byte(`{"type":"str","annotation_kind":"parameter","context":"greet"}`),
+					int64(3), int64(3), "python", "def greet(name: str) -> str:", []byte(`{"type":"str","annotation_kind":"parameter","context":"greet"}`), nil,
 				},
 			},
 		},
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{},
 		},

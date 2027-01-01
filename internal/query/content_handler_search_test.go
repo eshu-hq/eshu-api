@@ -28,12 +28,12 @@ func TestContentHandlerSearchFilesAcceptsPatternAndRepoIDs(t *testing.T) {
 			columns: []string{
 				"repo_id", "relative_path", "commit_sha", "content",
 				"content_hash", "line_count", "language", "artifact_type",
-				"match_snippet", "match_line",
+				"match_snippet", "match_line", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"repo-1", "src/app.ts", "", "",
-					"hash-1", int64(24), "typescript", "source", "renderApp excerpt", int64(3),
+					"hash-1", int64(24), "typescript", "source", "renderApp excerpt", int64(3), nil,
 				},
 			},
 		},
@@ -84,12 +84,12 @@ func TestContentHandlerSearchEntitiesAcceptsPatternAndRepoIDs(t *testing.T) {
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"entity-1", "repo-1", "src/app.ts", "Function", "renderApp",
-					int64(10), int64(20), "typescript", "function renderApp() {}", []byte(`{"kind":"handler"}`),
+					int64(10), int64(20), "typescript", "function renderApp() {}", []byte(`{"kind":"handler"}`), nil,
 				},
 			},
 		},
@@ -141,12 +141,12 @@ func TestContentHandlerSearchFilesBoundsExplicitMultiRepoSearch(t *testing.T) {
 			columns: []string{
 				"repo_id", "relative_path", "commit_sha", "content",
 				"content_hash", "line_count", "language", "artifact_type",
-				"match_snippet", "match_line",
+				"match_snippet", "match_line", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"repo-1", "src/one.ts", "", "",
-					"hash-1", int64(11), "typescript", "source", "renderApp excerpt", int64(3),
+					"hash-1", int64(11), "typescript", "source", "renderApp excerpt", int64(3), nil,
 				},
 			},
 		},
@@ -207,12 +207,12 @@ func TestContentHandlerSearchEntitiesBoundsExplicitMultiRepoSearch(t *testing.T)
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"entity-1", "repo-1", "src/one.ts", "Function", "renderApp",
-					int64(5), int64(9), "typescript", "function renderApp() {}", []byte(`{"kind":"handler"}`),
+					int64(5), int64(9), "typescript", "function renderApp() {}", []byte(`{"kind":"handler"}`), nil,
 				},
 			},
 		},
@@ -266,10 +266,10 @@ func TestContentHandlerSearchFilesUsesSinglePagedQueryForExplicitRepoIDs(t *test
 			columns: []string{
 				"repo_id", "relative_path", "commit_sha", "content",
 				"content_hash", "line_count", "language", "artifact_type",
-				"match_snippet", "match_line",
+				"match_snippet", "match_line", "indexed_at",
 			},
 			rows: [][]driver.Value{
-				{"repo-2", "src/two.ts", "", "", "hash-2", int64(14), "typescript", "source", "renderApp excerpt", int64(3)},
+				{"repo-2", "src/two.ts", "", "", "hash-2", int64(14), "typescript", "source", "renderApp excerpt", int64(3), nil},
 			},
 		},
 	})

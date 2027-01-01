@@ -100,7 +100,13 @@ legacy SQL callers.
 - `resources_cursor.go` — opaque, versioned keyset cursor tied to a digest of
   the filter, so a cursor cannot be replayed against a different filter.
 - `resources_handler.go` — `GET /api/v0/kubernetes/resources` and
-  `/resources/summary`, `RepoLiveObjectBinder`.
+  `/resources/summary`, `RepoLiveObjectBinder`. Both routes share one
+  freshness policy (`applyLiveObjectObservedAtFreshness`): empty matches
+  report `unavailable` (`no live kubernetes objects matched the filter`),
+  non-empty matches with zero observation timestamps also report `unavailable`
+  (`live kubernetes objects carry no observation timestamp`), and non-zero
+  timestamps apply `querycontract.ApplyObservedAtFreshness` with
+  `DefaultSnapshotStaleAfter` (24h) and `missing_collector_completion`.
 - `enrich.go` — `LiveEnricher`, `LiveSection` and `GrantFromAccess`: the
   bounded live section other answers attach (the repository deployed-infrastructure trace first). One binding read plus at most one
   keyed lookup, `LiveEnrichmentMaxObjects` objects; errors come back with a

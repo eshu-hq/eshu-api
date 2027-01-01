@@ -96,14 +96,10 @@ func fakeContentRowsFor(query string, args []driver.NamedValue) (driver.Rows, er
 	case strings.Contains(query, "entity_name ILIKE"):
 		// SearchEntitiesByName(repo, "", name, limit): only the
 		// seeded (repo_1, payments) pair matches.
-		cols := []string{
-			"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-			"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
-		}
 		if len(args) >= 2 && argString(args[0]) == "repo_1" && argString(args[1]) == corpusExposureSourceName {
-			return &fakeContentRows{cols: cols, rows: [][]driver.Value{append(corpusExposureRow(), nil)}}, nil
+			return &fakeContentRows{rows: [][]driver.Value{corpusExposureRow()}}, nil
 		}
-		return &fakeContentRows{cols: cols}, nil
+		return &fakeContentRows{}, nil
 	case strings.Contains(query, "entity_id = $1"):
 		// GetEntityContent(id): only the seeded id resolves.
 		if len(args) >= 1 && argString(args[0]) == corpusExposureEntityID {
@@ -126,7 +122,7 @@ func corpusExposureRow() []driver.Value {
 	return []driver.Value{
 		corpusExposureEntityID, "repo_1", "src/handler.go", "function",
 		corpusExposureSourceName, int64(1), int64(10), "go", "",
-		[]byte(corpusExposureMetadata),
+		[]byte(corpusExposureMetadata), nil,
 	}
 }
 
@@ -163,7 +159,7 @@ func (r *fakeContentRows) Columns() []string {
 	}
 	return []string{
 		"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-		"start_line", "end_line", "language", "source_cache", "metadata",
+		"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 	}
 }
 

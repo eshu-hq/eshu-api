@@ -19,12 +19,12 @@ func TestHandleRelationshipsFallsBackToContentEntityReferences(t *testing.T) {
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"function-1", "repo-1", "src/App.tsx", "Function", "renderApp",
-					int64(5), int64(20), "tsx", "return <Button />", []byte(`{"jsx_component_usage":["Button"]}`),
+					int64(5), int64(20), "tsx", "return <Button />", []byte(`{"jsx_component_usage":["Button"]}`), nil,
 				},
 			},
 		},
@@ -91,12 +91,12 @@ func TestHandleRelationshipsFallsBackToContentComponentInboundReferences(t *test
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"component-1", "repo-1", "src/Button.tsx", "Component", "Button",
-					int64(1), int64(12), "tsx", "export function Button() {}", []byte(`{"framework":"react"}`),
+					int64(1), int64(12), "tsx", "export function Button() {}", []byte(`{"framework":"react"}`), nil,
 				},
 			},
 		},
@@ -163,12 +163,12 @@ func TestHandleRelationshipsFiltersContentFallbackByDirectionAndType(t *testing.
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"function-1", "repo-1", "src/App.tsx", "Function", "renderApp",
-					int64(5), int64(20), "tsx", "return <Button />", []byte(`{"jsx_component_usage":["Button"]}`),
+					int64(5), int64(20), "tsx", "return <Button />", []byte(`{"jsx_component_usage":["Button"]}`), nil,
 				},
 			},
 		},
@@ -236,12 +236,12 @@ func TestHandleRelationshipsFallsBackToContentNameLookup(t *testing.T) {
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"component-1", "repo-1", "src/Button.tsx", "Component", "Button",
-					int64(1), int64(12), "tsx", "export function Button() {}", []byte(`{"framework":"react"}`),
+					int64(1), int64(12), "tsx", "export function Button() {}", []byte(`{"framework":"react"}`), nil,
 				},
 			},
 		},
@@ -305,12 +305,12 @@ func TestHandleRelationshipsFallsBackToContentRustImplBlockOwnership(t *testing.
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"fn-new", "repo-1", "src/point.rs", "Function", "new",
-					int64(3), int64(7), "rust", "fn new() -> Self { Self {} }", []byte(`{"impl_context":"Point"}`),
+					int64(3), int64(7), "rust", "fn new() -> Self { Self {} }", []byte(`{"impl_context":"Point"}`), nil,
 				},
 			},
 		},
@@ -383,12 +383,12 @@ func TestHandleRelationshipsWithoutContentRelationshipBuilderReturns503(t *testi
 		{
 			columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			rows: [][]driver.Value{
 				{
 					"function-unconfigured", "repo-1", "src/App.tsx", "Function", "renderApp",
-					int64(5), int64(20), "tsx", "return <Button />", []byte(`{}`),
+					int64(5), int64(20), "tsx", "return <Button />", []byte(`{}`), nil,
 				},
 			},
 		},

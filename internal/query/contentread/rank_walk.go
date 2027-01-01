@@ -232,10 +232,12 @@ func (h *ContentHandler) writeEntityRankWalkPage(
 	response["pagination"] = pagination.CursorLowerBound(
 		len(pageRows), req.limit(), req.RankCursor != rank.StartToken, page.NextCursor != "", nextArgs, "",
 	)
-	querycontract.WriteSuccess(w, r, http.StatusOK, response, querycontract.BuildTruthEnvelope(
+	truth := querycontract.BuildTruthEnvelope(
 		h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex,
 		"resolved from bounded entity content search, walked in hybrid BM25+vector relevance order over the first 200 lexical rows",
-	))
+	)
+	querycontract.ApplyIndexedAtFreshness(truth, newestEntityIndexedAt(pageRows))
+	querycontract.WriteSuccess(w, r, http.StatusOK, response, truth)
 }
 
 // entityWindow builds the walk window from the lexical rows. Each row's

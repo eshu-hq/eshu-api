@@ -48,12 +48,17 @@ func (h *Handler) QueryContentStoreCoverage(ctx context.Context, repoID string) 
 }
 
 func (h *Handler) queryContentStoreCoverage(ctx context.Context, repoID string) (map[string]any, error) {
+	coverage, _, err := h.queryContentStoreCoverageWithIndexedAt(ctx, repoID)
+	return coverage, err
+}
+
+func (h *Handler) queryContentStoreCoverageWithIndexedAt(ctx context.Context, repoID string) (map[string]any, time.Time, error) {
 	var contentCoverage querycontract.RepositoryContentCoverage
 	if h.Content != nil {
 		var err error
 		contentCoverage, err = h.Content.RepositoryCoverage(ctx, repoID)
 		if err != nil {
-			return nil, fmt.Errorf("query content coverage: %w", err)
+			return nil, time.Time{}, fmt.Errorf("query content coverage: %w", err)
 		}
 		if contentCoverage.Available {
 			return repositoryCoverageResponse(
@@ -61,16 +66,16 @@ func (h *Handler) queryContentStoreCoverage(ctx context.Context, repoID string) 
 				repositoryGraphCoverageStats{Skipped: true},
 				contentCoverage,
 				"graph coverage stats skipped because content store coverage is available",
-			), nil
+			), latestCoverageTimestamp(contentCoverage.FileIndexedAt, contentCoverage.EntityIndexedAt), nil
 		}
 	}
 
 	graphStats, graphErr := h.queryRepositoryGraphCoverageStatsWithTimeout(ctx, repoID)
 	if graphErr != nil {
-		return nil, fmt.Errorf("query graph coverage stats: %w", graphErr)
+		return nil, time.Time{}, fmt.Errorf("query graph coverage stats: %w", graphErr)
 	}
 
-	return repositoryCoverageResponse(repoID, graphStats, contentCoverage, ""), nil
+	return repositoryCoverageResponse(repoID, graphStats, contentCoverage, ""), time.Time{}, nil
 }
 
 // repositoryCoverageResponse shapes the coverage payload. When

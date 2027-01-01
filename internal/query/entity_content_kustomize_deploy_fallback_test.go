@@ -20,12 +20,12 @@ func TestGetEntityContextFallsBackToKustomizeOverlayTypedDeploySources(t *testin
 		{
 			Columns: []string{
 				"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
-				"start_line", "end_line", "language", "source_cache", "metadata",
+				"start_line", "end_line", "language", "source_cache", "metadata", "indexed_at",
 			},
 			Rows: [][]driver.Value{
 				{
 					"kustomize-overlay-typed-1", "repo-1", "deploy/kustomization.yaml", "KustomizeOverlay", "kustomization",
-					int64(1), int64(20), "yaml", "kind: Kustomization", []byte(`{"resource_refs":"https://github.com/myorg/shared-manifests.git//payments?ref=main,shared/component","helm_refs":"https://charts.bitnami.com/bitnami,ingress-nginx,nginx","image_refs":"ghcr.io/example/nginx,nginx"}`),
+					int64(1), int64(20), "yaml", "kind: Kustomization", []byte(`{"resource_refs":"https://github.com/myorg/shared-manifests.git//payments?ref=main,shared/component","helm_refs":"https://charts.bitnami.com/bitnami,ingress-nginx,nginx","image_refs":"ghcr.io/example/nginx,nginx"}`), nil,
 				},
 			},
 		},

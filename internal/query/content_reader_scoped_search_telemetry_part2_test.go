@@ -90,7 +90,7 @@ func TestSearchFilesGroupedScopedRecordsTelemetryAndExecMode(t *testing.T) {
 			}
 			store := &recordingScopedGroupedStore{
 				scopedSearchFakeStore: scopedSearchFakeStore{
-					rows: [][]any{{"repo-1", int64(3)}},
+					rows: [][]any{{"repo-1", int64(3), nil}},
 				},
 			}
 			cr := NewContentReaderWithReadStore(store).WithInstruments(inst)

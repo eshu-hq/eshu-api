@@ -41,15 +41,15 @@ func TestEnrichServiceQueryContextAddsServiceAndRelationshipSignals(t *testing.T
 			rows:    [][]driver.Value{},
 		},
 		{
-			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"},
+			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"},
 			rows: [][]driver.Value{
-				{"repo-consumer-9", "configs/service.json", "sha-3", "", "hash-3", int64(3), "json", "json"},
+				{"repo-consumer-9", "configs/service.json", "sha-3", "", "hash-3", int64(3), "json", "json", nil},
 			},
 		},
 		{
-			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"},
+			columns: []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type", "indexed_at"},
 			rows: [][]driver.Value{
-				{"repo-consumer-9", "deploy/values.yaml", "sha-4", "", "hash-4", int64(5), "yaml", "yaml"},
+				{"repo-consumer-9", "deploy/values.yaml", "sha-4", "", "hash-4", int64(5), "yaml", "yaml", nil},
 			},
 		},
 		{

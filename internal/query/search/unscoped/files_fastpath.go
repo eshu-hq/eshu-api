@@ -5,6 +5,7 @@ package unscoped
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -39,7 +40,7 @@ func groupedSQL(pred string) string {
 	if pred != "" {
 		where += "\n  AND " + pred
 	}
-	return "\nSELECT repo_id, count(*)::bigint AS match_count\n" +
+	return "\nSELECT repo_id, count(*)::bigint AS match_count, max(indexed_at) AS last_indexed_at\n" +
 		"FROM content_files\n" +
 		where + "\n" +
 		"  AND ($4 = '' OR coalesce(language, '') = $4)\n" +
@@ -137,8 +138,12 @@ func (s *Searcher) SearchGroupedWithOptions(
 	partial, err := s.runFastPath(ctx, fileFastPathIdentity, groupedOperation, attribute.String("search.group_by", "repo_id"), limit+1, stmt, args, func(rows db.Rows) error {
 		for rows.Next() {
 			var g querycontract.RepoContentMatchGroup
-			if err := rows.Scan(&g.RepoID, &g.MatchCount); err != nil {
+			var indexedAt sql.NullTime
+			if err := rows.Scan(&g.RepoID, &g.MatchCount, &indexedAt); err != nil {
 				return fmt.Errorf("scan grouped content row: %w", err)
+			}
+			if indexedAt.Valid {
+				g.IndexedAt = indexedAt.Time.UTC()
 			}
 			groups = append(groups, g)
 		}
@@ -220,17 +225,15 @@ func (s *Searcher) SearchUnorderedWithOptions(
 	partial, err := s.runFastPath(ctx, fileFastPathIdentity, unorderedOperation, attribute.String("search.order", "unordered"), limit+1, stmt, args, func(rows db.Rows) error {
 		for rows.Next() {
 			var file querycontract.FileContent
+			var indexedAt sql.NullTime
 			if err := rows.Scan(
-				&file.RepoID,
-				&file.RelativePath,
-				&file.CommitSHA,
-				&file.Content,
-				&file.ContentHash,
-				&file.LineCount,
-				&file.Language,
-				&file.ArtifactType,
+				&file.RepoID, &file.RelativePath, &file.CommitSHA, &file.Content,
+				&file.ContentHash, &file.LineCount, &file.Language, &file.ArtifactType, &indexedAt,
 			); err != nil {
 				return fmt.Errorf("scan unordered content row: %w", err)
+			}
+			if indexedAt.Valid {
+				file.IndexedAt = indexedAt.Time.UTC()
 			}
 			files = append(files, file)
 		}

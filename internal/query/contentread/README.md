@@ -74,11 +74,14 @@ pass that reaches the ranking work, through
 (`search_entity_content` or `search_file_content`), `search.rerank.rows`, and
 `search.rerank.applied`.
 
-`readFile` and `readFileLines` stamp `truth.freshness.observed_at` from
-`content_files.indexed_at` via `querycontract.ApplyIndexedAtFreshness` without
-fabricating `missing_collector_completion` solely from commit/index age,
-agreeing with repository freshness, stats, story, context, content, and symbol
-lookup on quiet current Git repositories.
+`readFile`, `readFileLines`, `readEntity`, `searchFiles` (scoped, unscoped
+ordered/unordered, and grouped), and `searchEntities` (scoped, unscoped
+ordered/unordered, and rank walk) stamp `truth.freshness.observed_at` from
+`content_files.indexed_at` or `content_entities.indexed_at` via
+`querycontract.ApplyIndexedAtFreshness` without fabricating
+`missing_collector_completion` solely from commit/index age, agreeing with
+repository freshness, stats, story, context, content, branches, coverage, and
+code/symbol search on quiet current Git repositories.
 
 ## Rank walk (`rank_walk.go`)
 

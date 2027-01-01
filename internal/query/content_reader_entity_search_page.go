@@ -5,6 +5,7 @@ package query
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"time"
@@ -78,7 +79,7 @@ func (cr *ContentReader) searchEntityContentScoped(
 	query := fmt.Sprintf(`
 		SELECT entity_id, repo_id, relative_path, entity_type, entity_name,
 		       start_line, end_line, coalesce(language, ''), coalesce(source_cache, ''),
-		       metadata
+		       metadata, indexed_at
 		FROM content_entities
 		WHERE %s
 		ORDER BY repo_id, relative_path, start_line, entity_id
@@ -103,10 +104,12 @@ func (cr *ContentReader) searchEntityContentScoped(
 	for rows.Next() {
 		var entity EntityContent
 		var rawMetadata []byte
-		if err := rows.Scan(&entity.EntityID, &entity.RepoID, &entity.RelativePath, &entity.EntityType, &entity.EntityName, &entity.StartLine, &entity.EndLine, &entity.Language, &entity.SourceCache, &rawMetadata); err != nil {
+		var indexedAt sql.NullTime
+		if err := rows.Scan(&entity.EntityID, &entity.RepoID, &entity.RelativePath, &entity.EntityType, &entity.EntityName, &entity.StartLine, &entity.EndLine, &entity.Language, &entity.SourceCache, &rawMetadata, &indexedAt); err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan paged entity search result: %w", err)
 		}
+		entity.IndexedAt = nullableTimeUTC(indexedAt)
 		entity.Metadata, err = decodeEntityMetadata(rawMetadata)
 		if err != nil {
 			span.RecordError(err)

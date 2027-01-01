@@ -5,6 +5,7 @@ package query
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"sort"
@@ -46,12 +47,14 @@ func (cr *ContentReader) SearchEntityNames(ctx context.Context, search entity.En
 	for rows.Next() {
 		var entity EntityContent
 		var rawMetadata []byte
+		var indexedAt sql.NullTime
 		if err := rows.Scan(&entity.EntityID, &entity.RepoID, &entity.RelativePath, &entity.EntityType,
 			&entity.EntityName, &entity.StartLine, &entity.EndLine, &entity.Language, &entity.SourceCache, &rawMetadata,
-			&entity.RepoName); err != nil {
+			&entity.RepoName, &indexedAt); err != nil {
 			span.RecordError(err)
 			return nil, fmt.Errorf("scan entity name search result: %w", err)
 		}
+		entity.IndexedAt = nullableTimeUTC(indexedAt)
 		entity.Metadata, err = decodeEntityMetadata(rawMetadata)
 		if err != nil {
 			span.RecordError(err)
@@ -77,7 +80,7 @@ func buildEntityNameSearchQuery(search entity.EntityNameSearch) (string, []any) 
 		WITH matched AS MATERIALIZED (
 			SELECT entity_id, repo_id, relative_path, entity_type, entity_name,
 			       start_line, end_line, coalesce(language, '') AS language,
-			       coalesce(source_cache, '') AS source_cache, metadata
+			       coalesce(source_cache, '') AS source_cache, metadata, indexed_at
 			FROM content_entities
 			WHERE eshu_require_content_substring_indexes_ready()
 			  AND entity_name ` + operator
@@ -123,7 +126,8 @@ func buildEntityNameSearchQuery(search entity.EntityNameSearch) (string, []any) 
 		SELECT matched.entity_id, matched.repo_id, matched.relative_path,
 		       matched.entity_type, matched.entity_name, matched.start_line,
 		       matched.end_line, matched.language, matched.source_cache,
-		       matched.metadata, coalesce(repository.repo_name, '') AS repo_name
+		       matched.metadata, coalesce(repository.repo_name, '') AS repo_name,
+		       matched.indexed_at
 		FROM matched
 		LEFT JOIN repository_catalog AS repository ON repository.repo_id = matched.repo_id
 		ORDER BY matched.repo_id, matched.relative_path, matched.start_line,
