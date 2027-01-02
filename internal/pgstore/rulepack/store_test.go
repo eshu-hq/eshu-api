@@ -265,8 +265,9 @@ func TestStoreLoadInputFactsReadOnlyAndDeltaOverlay(t *testing.T) {
 		if len(facts) != 1 || !truncated {
 			t.Fatalf("expected 1 overlaid fact with truncated=true (base hit fetchLimit), got len=%d truncated=%v", len(facts), truncated)
 		}
-		if !strings.Contains(fakeDB.Queries[0].Query, "s.scope_kind = 'repository' AND s.source_key = ANY($4::text[])") {
-			t.Fatalf("activeInputFactsSQL missing repository source_key predicate: %s", fakeDB.Queries[0].Query)
+		if !strings.Contains(fakeDB.Queries[0].Query, "f.domain_family = ANY($1)") ||
+			!strings.Contains(fakeDB.Queries[0].Query, "s.scope_kind = 'repository' AND s.source_key = ANY($5::text[])") {
+			t.Fatalf("activeInputFactsPartitionedSQL missing domain_family or repository source_key predicate: %s", fakeDB.Queries[0].Query)
 		}
 	})
 

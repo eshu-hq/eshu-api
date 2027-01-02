@@ -43,6 +43,22 @@ ORDER BY f.observed_at ASC, f.fact_id ASC
 LIMIT $6
 `
 
+const activeInputFactsPartitionedSQL = `
+SELECT f.fact_id, f.fact_kind, f.scope_id, f.generation_id, f.payload,
+       f.observed_at, f.is_tombstone, COALESCE(f.stable_fact_key, '')
+FROM fact_records AS f
+INNER JOIN ingestion_scopes AS s
+  ON s.scope_id = f.scope_id
+ AND s.active_generation_id = f.generation_id
+WHERE f.domain_family = ANY($1)
+  AND f.fact_kind = ANY($2)
+  AND NOT f.is_tombstone
+  AND ($3 = '' OR f.scope_id = $3)
+  AND (NOT $4::boolean OR ((s.scope_kind = 'repository' AND s.source_key = ANY($5::text[])) OR s.scope_id = ANY($6::text[])))
+ORDER BY f.observed_at ASC, f.fact_id ASC
+LIMIT $7
+`
+
 const deltaActiveScopesSQL = `
 SELECT s.scope_id, s.active_generation_id,
        COALESCE(NULLIF(TRIM(g.delta_union_base_commit_sha), ''), NULLIF(TRIM(g.delta_baseline_commit_sha), ''), '')
@@ -77,6 +93,19 @@ WHERE f.scope_id = $1
   AND NOT f.is_tombstone
 ORDER BY f.observed_at ASC, f.fact_id ASC
 LIMIT $4
+`
+
+const generationFactsPartitionedSQL = `
+SELECT f.fact_id, f.fact_kind, f.scope_id, f.generation_id, f.payload,
+       f.observed_at, f.is_tombstone, COALESCE(f.stable_fact_key, '')
+FROM fact_records AS f
+WHERE f.domain_family = ANY($1)
+  AND f.scope_id = $2
+  AND f.generation_id = $3
+  AND f.fact_kind = ANY($4)
+  AND NOT f.is_tombstone
+ORDER BY f.observed_at ASC, f.fact_id ASC
+LIMIT $5
 `
 
 const deltaScopeMarkerFactsSQL = `
@@ -116,14 +145,23 @@ func (s *Store) LoadInputFactsReadOnly(
 	}
 	fetchLimit := maxFacts + 1
 
+	domainFamilies := domainFamiliesForFactKinds(req.FactKinds)
 	var envelopes []factmeta.Envelope
 	var deltaTruncated bool
 	err := runInReadOnlySnapshot(ctx, s.database, func(q db.Queryer) error {
-		active, err := queryFactEnvelopes(ctx, q, activeInputFactsSQL, req.FactKinds, req.ScopeID, scoped, allowedRepos, allowedScopes, fetchLimit)
+		var (
+			active []factmeta.Envelope
+			err    error
+		)
+		if len(domainFamilies) > 0 {
+			active, err = queryFactEnvelopes(ctx, q, activeInputFactsPartitionedSQL, domainFamilies, req.FactKinds, req.ScopeID, scoped, allowedRepos, allowedScopes, fetchLimit)
+		} else {
+			active, err = queryFactEnvelopes(ctx, q, activeInputFactsSQL, req.FactKinds, req.ScopeID, scoped, allowedRepos, allowedScopes, fetchLimit)
+		}
 		if err != nil {
 			return fmt.Errorf("read active input facts: %w", err)
 		}
-		envelopes, deltaTruncated, err = overlayDeltaScopesInSnapshot(ctx, q, req.FactKinds, req.ScopeID, scoped, allowedRepos, allowedScopes, maxFacts, active)
+		envelopes, deltaTruncated, err = overlayDeltaScopesInSnapshot(ctx, q, domainFamilies, req.FactKinds, req.ScopeID, scoped, allowedRepos, allowedScopes, maxFacts, active)
 		return err
 	})
 	if err != nil {
@@ -144,6 +182,7 @@ func (s *Store) LoadInputFactsReadOnly(
 func overlayDeltaScopesInSnapshot(
 	ctx context.Context,
 	q db.Queryer,
+	domainFamilies []string,
 	factKinds []string,
 	scopeID string,
 	scoped bool,
@@ -196,7 +235,12 @@ func overlayDeltaScopesInSnapshot(
 		if !found {
 			continue
 		}
-		baseRows, err := queryFactEnvelopes(ctx, q, generationFactsSQL, d.scopeID, baseGenID, factKinds, fetchLimit)
+		var baseRows []factmeta.Envelope
+		if len(domainFamilies) > 0 {
+			baseRows, err = queryFactEnvelopes(ctx, q, generationFactsPartitionedSQL, domainFamilies, d.scopeID, baseGenID, factKinds, fetchLimit)
+		} else {
+			baseRows, err = queryFactEnvelopes(ctx, q, generationFactsSQL, d.scopeID, baseGenID, factKinds, fetchLimit)
+		}
 		if err != nil {
 			return nil, false, fmt.Errorf("read delta base facts for %s: %w", d.scopeID, err)
 		}
@@ -254,6 +298,29 @@ func collectStableFactKeys(rows []factmeta.Envelope) []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+// domainFamiliesForFactKinds resolves the deduplicated sorted set of
+// fact_records partition families when every requested fact kind is registered
+// in internal/factmeta. Returning nil for any unknown/custom kind falls back to
+// an unpruned scan so community packs with unregistered kinds never silently
+// drop rows.
+func domainFamiliesForFactKinds(factKinds []string) []string {
+	seen := make(map[string]struct{}, len(factKinds))
+	families := make([]string, 0, len(factKinds))
+	for _, kind := range factKinds {
+		family, err := factmeta.DomainFamilyForFactKind(kind)
+		if err != nil || family == "" {
+			return nil
+		}
+		if _, dup := seen[family]; dup {
+			continue
+		}
+		seen[family] = struct{}{}
+		families = append(families, family)
+	}
+	slices.Sort(families)
+	return families
 }
 
 func queryDeltaBaseGenID(ctx context.Context, q db.Queryer, scopeID, baseCommit string) (string, bool, error) {

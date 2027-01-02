@@ -78,42 +78,58 @@ func (s *Store) ListRulePacks(ctx context.Context, filter queryrulepack.ListFilt
 	var total int
 	var list []queryrulepack.RegistryRow
 	err := runInReadOnlySnapshot(ctx, s.database, func(q db.Queryer) error {
-		countRows, err := q.QueryContext(ctx, listRulePacksCountSQL, filter.Source, filter.Domain, filter.Status)
-		if err != nil {
-			return fmt.Errorf("count rule packs: %w", err)
+		var countErr error
+		total, countErr = countRulePacks(ctx, q, filter)
+		if countErr != nil {
+			return countErr
 		}
-		defer func() { _ = countRows.Close() }()
-		if countRows.Next() {
-			if err := countRows.Scan(&total); err != nil {
-				return fmt.Errorf("scan rule pack count: %w", err)
-			}
-		}
-		if err := countRows.Err(); err != nil {
-			return fmt.Errorf("iterate rule pack count: %w", err)
-		}
-
-		pageRows, err := q.QueryContext(ctx, listRulePacksPageSQL,
-			filter.Source, filter.Domain, filter.Status, filter.Limit, filter.Offset)
-		if err != nil {
-			return fmt.Errorf("list rule packs: %w", err)
-		}
-		defer func() { _ = pageRows.Close() }()
-		for pageRows.Next() {
-			row, scanErr := scanRegistryRow(pageRows)
-			if scanErr != nil {
-				return scanErr
-			}
-			list = append(list, row)
-		}
-		if err := pageRows.Err(); err != nil {
-			return fmt.Errorf("iterate rule packs: %w", err)
-		}
-		return nil
+		var pageErr error
+		list, pageErr = listRulePacksPage(ctx, q, filter)
+		return pageErr
 	})
 	if err != nil {
 		return nil, 0, err
 	}
 	return list, total, nil
+}
+
+func countRulePacks(ctx context.Context, q db.Queryer, filter queryrulepack.ListFilter) (int, error) {
+	countRows, err := q.QueryContext(ctx, listRulePacksCountSQL, filter.Source, filter.Domain, filter.Status)
+	if err != nil {
+		return 0, fmt.Errorf("count rule packs: %w", err)
+	}
+	defer func() { _ = countRows.Close() }()
+	var total int
+	if countRows.Next() {
+		if err := countRows.Scan(&total); err != nil {
+			return 0, fmt.Errorf("scan rule pack count: %w", err)
+		}
+	}
+	if err := countRows.Err(); err != nil {
+		return 0, fmt.Errorf("iterate rule pack count: %w", err)
+	}
+	return total, nil
+}
+
+func listRulePacksPage(ctx context.Context, q db.Queryer, filter queryrulepack.ListFilter) ([]queryrulepack.RegistryRow, error) {
+	pageRows, err := q.QueryContext(ctx, listRulePacksPageSQL,
+		filter.Source, filter.Domain, filter.Status, filter.Limit, filter.Offset)
+	if err != nil {
+		return nil, fmt.Errorf("list rule packs: %w", err)
+	}
+	defer func() { _ = pageRows.Close() }()
+	var list []queryrulepack.RegistryRow
+	for pageRows.Next() {
+		row, scanErr := scanRegistryRow(pageRows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		list = append(list, row)
+	}
+	if err := pageRows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate rule packs: %w", err)
+	}
+	return list, nil
 }
 
 // GetRulePack looks up one rule pack by name.
