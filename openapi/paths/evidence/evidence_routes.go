@@ -7,12 +7,6 @@ package evidence
 // drilldown GET, the admission-decisions GET, and the citation-packet
 // build POST.
 //
-// The admission-decisions entry serves its core 501 since the coreserve
-// v0.9.22 sync: core now points it at the defined NotImplemented
-// response instead of the undefined UnsupportedCapability one the
-// earlier pins omitted to keep the served document free of dangling
-// refs (see TestSpec_LocalRefsResolve).
-//
 // Provenance: every payload line below is verbatim from the pinned core
 // file go/internal/query/openapi/paths/evidence/routes.go
 // at commit 40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb (sha256
