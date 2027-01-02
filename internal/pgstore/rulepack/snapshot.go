@@ -19,7 +19,14 @@ import (
 	queryrulepack "github.com/eshu-hq/eshu-api/internal/query/rulepack"
 	sdkrulepack "github.com/eshu-hq/eshu-sdk/rulepack"
 	"github.com/eshu-hq/eshu-sdk/rulepack/evaluator"
+	"github.com/jackc/pgx/v5"
 )
+
+// deltaScopeMarkerQueryExecMode pins a custom plan on deltaScopeMarkerFactsSQL,
+// whose stable_fact_key = ANY($3::text[]) residual filter otherwise risks a
+// PostgreSQL generic-plan regression on repeated calls (matching
+// internal/pgstore/read/delta_overlay.go).
+const deltaScopeMarkerQueryExecMode = pgx.QueryExecModeCacheDescribe
 
 const activeInputFactsSQL = `
 SELECT f.fact_id, f.fact_kind, f.scope_id, f.generation_id, f.payload,
@@ -203,7 +210,7 @@ func overlayDeltaScopesInSnapshot(
 		// Read only the delta-generation repository markers and rows matching
 		// baseRows' stable_fact_key set so overlay stays bounded by maxFacts
 		// while still honoring both 'repository' and legacy 'repositoryFact' markers.
-		deltaScopeFacts, err := queryFactEnvelopes(ctx, q, deltaScopeMarkerFactsSQL, d.scopeID, d.deltaGenID, baseKeys)
+		deltaScopeFacts, err := queryFactEnvelopes(ctx, q, deltaScopeMarkerFactsSQL, deltaScopeMarkerQueryExecMode, d.scopeID, d.deltaGenID, baseKeys)
 		if err != nil {
 			return nil, false, fmt.Errorf("read delta markers for %s: %w", d.scopeID, err)
 		}

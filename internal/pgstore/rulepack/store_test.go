@@ -16,6 +16,7 @@ import (
 	pgrulepack "github.com/eshu-hq/eshu-api/internal/pgstore/rulepack"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	queryrulepack "github.com/eshu-hq/eshu-api/internal/query/rulepack"
+	"github.com/jackc/pgx/v5"
 )
 
 func TestStoreListGetAndDecisionCounts(t *testing.T) {
@@ -225,6 +226,9 @@ func TestStoreLoadInputFactsReadOnlyAndDeltaOverlay(t *testing.T) {
 		}
 		if !strings.Contains(fakeDB.Queries[4].Query, "'repositoryFact'") || !strings.Contains(fakeDB.Queries[4].Query, "f.stable_fact_key = ANY($3::text[])") {
 			t.Fatalf("deltaScopeMarkerFactsSQL must bound reads by stable_fact_key and accept repositoryFact: %s", fakeDB.Queries[4].Query)
+		}
+		if len(fakeDB.Queries[4].Args) == 0 || fakeDB.Queries[4].Args[0] != pgx.QueryExecModeCacheDescribe {
+			t.Fatalf("deltaScopeMarkerFactsSQL must pass pgx.QueryExecModeCacheDescribe as leading arg, got %v", fakeDB.Queries[4].Args)
 		}
 	})
 
