@@ -51,7 +51,34 @@ func RelationshipStoryProvenance(row map[string]any) map[string]any {
 	if querycontract.BoolVal(row, "why_trail_truncated") {
 		provenance["why_trail_truncated"] = true
 	}
+	if rp := relationshipStoryRulePackProvenance(row); len(rp) > 0 {
+		provenance["rule_pack"] = rp
+	}
 	return provenance
+}
+
+func relationshipStoryRulePackProvenance(row map[string]any) map[string]any {
+	name := strings.TrimSpace(querycontract.StringVal(row, "rule_pack"))
+	if name == "" {
+		return nil
+	}
+	out := map[string]any{"name": name}
+	if version := strings.TrimSpace(querycontract.StringVal(row, "rule_pack_version")); version != "" {
+		out["version"] = version
+	}
+	if digest := strings.TrimSpace(querycontract.StringVal(row, "pack_digest")); digest != "" {
+		out["pack_digest"] = digest
+	}
+	if truthLevel := strings.TrimSpace(querycontract.StringVal(row, "truth_level")); truthLevel != "" {
+		out["truth_level"] = truthLevel
+	}
+	if evidenceSource := strings.TrimSpace(querycontract.StringVal(row, "evidence_source")); evidenceSource != "" {
+		out["evidence_source"] = evidenceSource
+	}
+	if matched := querycontract.StringSliceVal(row, "matched_rules"); len(matched) > 0 {
+		out["matched_rules"] = matched
+	}
+	return out
 }
 
 // relationshipStoryConfidenceTier maps a numeric confidence to a named tier so
@@ -80,7 +107,7 @@ func relationshipStoryConfidenceState(hasConfidence bool) string {
 }
 
 func relationshipStoryProvenanceMethod(row map[string]any) string {
-	for _, key := range []string{"resolution_method", "confidence_basis", "resolution_source", "evidence_type", "evidence_source", "call_kind"} {
+	for _, key := range []string{"resolution_method", "confidence_basis", "resolution_source", "evidence_type", "evidence_source", "rule_pack", "call_kind"} {
 		if value := strings.TrimSpace(querycontract.StringVal(row, key)); value != "" {
 			return value
 		}
@@ -105,6 +132,7 @@ func relationshipStoryProvenanceSourceFamily(row map[string]any) string {
 	if strings.TrimSpace(querycontract.StringVal(row, "confidence_basis")) != "" ||
 		strings.TrimSpace(querycontract.StringVal(row, "resolution_source")) != "" ||
 		strings.TrimSpace(querycontract.StringVal(row, "evidence_type")) != "" ||
+		strings.TrimSpace(querycontract.StringVal(row, "rule_pack")) != "" ||
 		len(querycontract.StringSliceVal(row, "evidence_kinds")) > 0 ||
 		querycontract.IntVal(row, "evidence_count") > 0 {
 		return relationshipStoryProvenanceCorrelationEdge
@@ -113,6 +141,14 @@ func relationshipStoryProvenanceSourceFamily(row map[string]any) string {
 }
 
 func relationshipStoryProvenanceTruthState(row map[string]any, sourceFamily string, hasConfidence bool) string {
+	if strings.TrimSpace(querycontract.StringVal(row, "rule_pack")) != "" {
+		switch strings.ToLower(strings.TrimSpace(querycontract.StringVal(row, "truth_level"))) {
+		case "exact", "derived":
+			return relationshipStoryTruthDerived
+		case "heuristic":
+			return relationshipStoryTruthHeuristic
+		}
+	}
 	if sourceFamily == relationshipStoryProvenanceUnsupported || !hasConfidence {
 		return relationshipStoryTruthUnsupported
 	}

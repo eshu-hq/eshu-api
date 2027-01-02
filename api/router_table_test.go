@@ -112,7 +112,7 @@ func routeTableTables() []any {
 		relationshipWave, codeScanWave, codeInvestigationWave,
 		codeSecretsWave, codeCypherWave, codeLanguageWave, codeFlowWave,
 		codeSearchWave, entityWave, impactWave, driftWave, w8bNarrowWave,
-		compextWave, g2Wave, d6Wave, w8aWave, freshnessWave, contentWave,
+		compextWave, g2Wave, rulePacksWave, d6Wave, w8aWave, freshnessWave, contentWave,
 		contentSearchWave, v0911ReadRoutes, v0912ReadRoutes, v0913ReadRoutes, v0914ReadRoutes,
 		v0914KubernetesReadRoutes, v0918ObservabilityReadRoutes, v0918IncidentReadRoutes,
 		v0919ReadRoutes, v0920Wave3CloudRoutes, v0920Wave3SecurityRoutes,

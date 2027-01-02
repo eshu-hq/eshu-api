@@ -147,6 +147,9 @@ func TestWaveComputeLanesTable(t *testing.T) {
 		WaveLaneWorkloadsContext:                  true,
 		WaveLaneWorkloadsStory:                    true,
 		WaveLaneAnswerQualityScore:                true,
+		WaveLaneRulePacksList:                     true,
+		WaveLaneRulePacksDetail:                   true,
+		WaveLaneRulePacksDiff:                     true,
 	}
 	lanes := WaveComputeLanes()
 	if len(lanes) != len(wantLanes) {

@@ -104,6 +104,7 @@ var cloudResourceRelOuterColumns = []string{
 	"actions", "action_count", "evaluation_scope", "grant_sources", "wildcard_tier", "conditioned", "condition_keys",
 	"principal_kind", "primitives", "primitive_count", "protocols", "port_ranges",
 	"reachability_scope", "target_auth_posture", "resolution_mode", "confidence_tier", "evidence_source",
+	"truth_level", "rule_pack", "rule_pack_version",
 	"edge_relationship_type", "rationale", "source_tool",
 }
 
@@ -230,6 +231,9 @@ func cloudResourceRelBranchCypher(
 		"       coalesce(r.resolution_mode, '') AS resolution_mode,\n" +
 		"       coalesce(r.confidence_tier, '') AS confidence_tier,\n" +
 		"       coalesce(r.evidence_source, '') AS evidence_source,\n" +
+		"       coalesce(r.truth_level, '') AS truth_level,\n" +
+		"       coalesce(r.rule_pack, '') AS rule_pack,\n" +
+		"       coalesce(r.rule_pack_version, '') AS rule_pack_version,\n" +
 		"       coalesce(r.relationship_type, '') AS edge_relationship_type,\n" +
 		"       coalesce(r.rationale, '') AS rationale,\n" +
 		"       coalesce(r.source_tool, '') AS source_tool\n" +
@@ -415,7 +419,21 @@ func extractAllowlistedRelEdgeAttrs(row map[string]any) map[string]any {
 	setNonEmptyAttr(attrs, "target_auth_posture", StringVal(row, "target_auth_posture"))
 	setNonEmptyAttr(attrs, "resolution_mode", StringVal(row, "resolution_mode"))
 	setNonEmptyAttr(attrs, "confidence_tier", StringVal(row, "confidence_tier"))
-	setNonEmptyAttr(attrs, "evidence_source", StringVal(row, "evidence_source"))
+	evidenceSource := StringVal(row, "evidence_source")
+	truthLevel := StringVal(row, "truth_level")
+	rulePack := StringVal(row, "rule_pack")
+	rulePackVersion := StringVal(row, "rule_pack_version")
+	setNonEmptyAttr(attrs, "evidence_source", evidenceSource)
+	setNonEmptyAttr(attrs, "truth_level", truthLevel)
+	setNonEmptyAttr(attrs, "rule_pack", rulePack)
+	setNonEmptyAttr(attrs, "rule_pack_version", rulePackVersion)
+	if rulePack != "" {
+		rp := map[string]any{"name": rulePack}
+		setNonEmptyAttr(rp, "version", rulePackVersion)
+		setNonEmptyAttr(rp, "truth_level", truthLevel)
+		setNonEmptyAttr(rp, "evidence_source", evidenceSource)
+		attrs["rule_pack_provenance"] = rp
+	}
 	setNonEmptyAttr(attrs, "relationship_type", StringVal(row, "edge_relationship_type"))
 	setNonEmptyAttr(attrs, "rationale", StringVal(row, "rationale"))
 	setNonEmptyAttr(attrs, "source_tool", StringVal(row, "source_tool"))

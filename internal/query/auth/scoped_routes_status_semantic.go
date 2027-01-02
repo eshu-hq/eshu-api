@@ -78,6 +78,26 @@ func scopedComponentExtensionRoute(r *http.Request) bool {
 	return componentID != "" && !strings.Contains(componentID, "/")
 }
 
+func scopedRulePackListRoute(r *http.Request) bool {
+	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/rule-packs"
+}
+
+func scopedRulePackDetailRoute(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	const prefix = "/api/v0/rule-packs/"
+	if !strings.HasPrefix(r.URL.Path, prefix) {
+		return false
+	}
+	name := strings.TrimPrefix(r.URL.Path, prefix)
+	return name != "" && !strings.Contains(name, "/")
+}
+
+func scopedRulePackDiffRoute(r *http.Request) bool {
+	return r.Method == http.MethodPost && r.URL.Path == "/api/v0/rule-packs/diff"
+}
+
 func scopedContextRoute(path string, prefix string) bool {
 	for _, suffix := range []string{"/context", "/story"} {
 		if !strings.HasPrefix(path, prefix) || !strings.HasSuffix(path, suffix) {

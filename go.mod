@@ -9,6 +9,7 @@ require (
 	github.com/eshu-hq/eshu-sdk/collector v0.6.1
 	github.com/eshu-hq/eshu-sdk/factschema v0.4.0
 	github.com/eshu-hq/eshu-sdk/otel v0.1.0
+	github.com/eshu-hq/eshu-sdk/rulepack v0.2.0
 	github.com/eshu-hq/eshu-sdk/runtimecontract v0.6.1
 	github.com/eshu-hq/eshu-sdk/terraformschema v0.1.0
 	github.com/eshu-hq/eshu-sdk/wirecontract v0.3.1

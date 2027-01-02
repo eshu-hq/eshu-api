@@ -74,3 +74,33 @@ func (s *Server) WithInvestigationPacketRenderHandler(h http.Handler) *Server {
 func (s *Server) WithInvestigationPacketRenderReady(ready bool) *Server {
 	return s.WithWaveComputeReady(WaveLaneInvestigationPacketRender, ready)
 }
+
+// WithRulePacksListHandler attaches h for the rule-packs list compute lane and returns s.
+func (s *Server) WithRulePacksListHandler(h http.Handler) *Server {
+	return s.WithWaveComputeHandler(WaveLaneRulePacksList, h)
+}
+
+// WithRulePacksListReady records readiness for the rule-packs list compute lane and returns s.
+func (s *Server) WithRulePacksListReady(ready bool) *Server {
+	return s.WithWaveComputeReady(WaveLaneRulePacksList, ready)
+}
+
+// WithRulePacksDetailHandler attaches h for the rule-packs detail compute lane and returns s.
+func (s *Server) WithRulePacksDetailHandler(h http.Handler) *Server {
+	return s.WithWaveComputeHandler(WaveLaneRulePacksDetail, h)
+}
+
+// WithRulePacksDetailReady records readiness for the rule-packs detail compute lane and returns s.
+func (s *Server) WithRulePacksDetailReady(ready bool) *Server {
+	return s.WithWaveComputeReady(WaveLaneRulePacksDetail, ready)
+}
+
+// WithRulePacksDiffHandler attaches h for the rule-packs diff compute lane and returns s.
+func (s *Server) WithRulePacksDiffHandler(h http.Handler) *Server {
+	return s.WithWaveComputeHandler(WaveLaneRulePacksDiff, h)
+}
+
+// WithRulePacksDiffReady records readiness for the rule-packs diff compute lane and returns s.
+func (s *Server) WithRulePacksDiffReady(ready bool) *Server {
+	return s.WithWaveComputeReady(WaveLaneRulePacksDiff, ready)
+}

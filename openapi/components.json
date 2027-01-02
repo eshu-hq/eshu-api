@@ -590,6 +590,10 @@
           "confidence_basis": {"type": "string", "description": "Correlation edge confidence basis: evidence_constant, evidence_aggregate, or assertion_override. Code CALLS/REFERENCES edges use resolution_method instead."},
           "reason": {"type": "string"}, "resolution_source": {"type": "string"}, "evidence_type": {"type": "string"},
           "evidence_kinds": {"type": "array", "items": {"type": "string"}}, "resolution_method": {"type": "string"},
+          "evidence_source": {"type": "string", "description": "Evidence source stamped on the relationship by a reducer or correlation rule pack."},
+          "truth_level": {"type": "string", "enum": ["exact", "derived", "heuristic"], "description": "Standardized Neo4j epistemic truth level stamped on the relationship."},
+          "rule_pack": {"type": "string", "description": "Name of the correlation-pack/v1 rule pack that emitted the relationship."},
+          "rule_pack_version": {"type": "string", "description": "Version of the correlation-pack/v1 rule pack that emitted the relationship."},
           "provenance": {"type": "object", "description": "Uniform per-relationship provenance block for API and MCP relationship-story rows.", "properties": {
             "confidence": {"type": "number"}, "confidence_state": {"type": "string", "enum": ["reported", "unsupported"]},
             "confidence_tier": {"type": "string", "enum": ["high", "medium", "low", "unsupported"], "description": "Named tier derived from confidence (high >= 0.9, medium >= 0.7, else low; unsupported when the edge carries no confidence). Presentation derivation only; never upgrades truth_state."},
@@ -597,9 +601,23 @@
             "source_family": {"type": "string", "enum": ["code_edge", "value_flow_edge", "correlation_edge", "unsupported"]}, "reason": {"type": "string"},
             "truth_state": {"type": "string", "enum": ["derived", "heuristic", "unsupported"]},
             "why_trail": {"type": "array", "description": "Bounded ordered value-flow trail for TAINT_FLOWS_TO evidence, when available.", "items": {"type": "object"}}, "why_trail_truncated": {"type": "boolean"},
+            "rule_pack": {"$ref": "#/components/schemas/ProvenanceRulePack"},
             "derived": {"type": "boolean"}, "heuristic": {"type": "boolean"}, "unsupported": {"type": "boolean"}
           }},
           "centrality": {"type": "integer", "description": "Bounded centrality: the neighbor's degree within the resolved result set. Relationship story rows are ordered by this value, descending, with deterministic tie-breaking."}
+        }
+      },
+      "ProvenanceRulePack": {
+        "type": "object",
+        "description": "Structured rule-pack provenance stamped on graph nodes and relationships emitted by correlation-pack/v1 rule packs.",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string", "description": "Rule pack name."},
+          "version": {"type": "string", "description": "Rule pack version."},
+          "pack_digest": {"type": "string", "description": "Canonical SHA-256 digest of the rule pack."},
+          "truth_level": {"type": "string", "enum": ["exact", "derived", "heuristic"], "description": "Epistemic truth level stamped by the rule pack."},
+          "evidence_source": {"type": "string", "description": "Evidence source identifier stamped by the rule pack."},
+          "matched_rules": {"type": "array", "items": {"type": "string"}, "description": "Bounded rule names in the pack that matched."}
         }
       },
       "CodeFlowRequest": {

@@ -87,11 +87,11 @@ func TestReadGrantsComplete(t *testing.T) {
 	t.Parallel()
 	read := ReadGrants()
 	assertCensusShape(t, "ReadGrants", read)
-	if len(read) != 138 {
-		t.Fatalf("ReadGrants rows = %d, want the frozen 138", len(read))
+	if len(read) != 139 {
+		t.Fatalf("ReadGrants rows = %d, want the frozen 139", len(read))
 	}
-	if units := grantUnits(read); len(units) != 1391 {
-		t.Fatalf("ReadGrants units = %d, want the frozen 1391", len(units))
+	if units := grantUnits(read); len(units) != 1405 {
+		t.Fatalf("ReadGrants units = %d, want the frozen 1405", len(units))
 	}
 	assertSubset(t, "adminmut CollectorFailureReadGrants", adminmut.CollectorFailureReadGrants(), read)
 	// Least privilege: zero write privileges anywhere.
@@ -114,6 +114,8 @@ func TestReadGrantsComplete(t *testing.T) {
 		{"identity_sign_in_policies", "require_sso"},
 		{"identity_bootstrap_credentials", "setup_completed_at"},
 		{"code_function_fingerprint", "repo_id"},
+		{"rule_pack_registry", "pack_digest"},
+		{"rule_pack_registry", "pack_metadata"},
 	} {
 		// code_function_fingerprint's exact key column rides
 		// CodeContentReadGrants; assert the table is present at all.

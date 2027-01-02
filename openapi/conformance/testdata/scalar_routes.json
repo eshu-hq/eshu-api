@@ -346,6 +346,15 @@
     "category": "bounded_composite",
     "reason": "Builds one repository working context; every section's items list has a fixed per-section cap."
   },
+  "GET /api/v0/rule-packs/{name}": {
+    "arrays": [
+      "inputs",
+      "rules"
+    ],
+    "bound": "internal/query/rulepack/types.go:39",
+    "category": "single_item",
+    "reason": "Returns one registered rule pack by name with its decision counts and bounded detail arrays (inputs, rules) capped at DetailMaxListItems."
+  },
   "GET /api/v0/secrets-iam/posture-summary": {
     "arrays": [
       "summary.identity_trust_chains_by_state",
@@ -915,6 +924,19 @@
     "arrays": [],
     "category": "compute_over_request",
     "reason": "Validates the caller-supplied report bundle and returns one verdict object."
+  },
+  "POST /api/v0/rule-packs/diff": {
+    "arrays": [
+      "decisions.added",
+      "decisions.changed",
+      "decisions.removed",
+      "intents.added",
+      "intents.changed",
+      "intents.removed"
+    ],
+    "bound": "internal/query/rulepack/types.go:35",
+    "category": "compute_over_request",
+    "reason": "Evaluates caller-supplied candidate (and optional baseline) rule-pack YAML against a bounded read-only fact snapshot; each diff bucket is capped at DiffMaxOutputItems (500)."
   },
   "POST /api/v0/service/report/compose": {
     "arrays": [],

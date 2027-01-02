@@ -3,7 +3,7 @@ module github.com/eshu-hq/eshu-api/tools/corebootstrap
 go 1.26.12
 
 require (
-	github.com/eshu-hq/eshu/go v0.0.0-20261230040239-65c8c3f17ef9
+	github.com/eshu-hq/eshu/go v0.0.0-20270102085026-984f7b859e0a
 	github.com/jackc/pgx/v5 v5.14.0
 )
 
@@ -11,9 +11,9 @@ require (
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
-	github.com/eshu-hq/eshu-sdk/collector v0.5.0 // indirect
+	github.com/eshu-hq/eshu-sdk/collector v0.6.2 // indirect
 	github.com/eshu-hq/eshu-sdk/otel v0.1.0 // indirect
-	github.com/eshu-hq/eshu-sdk/runtimecontract v0.5.0 // indirect
+	github.com/eshu-hq/eshu-sdk/runtimecontract v0.6.1 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect

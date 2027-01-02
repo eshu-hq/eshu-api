@@ -5,6 +5,7 @@ package contract
 
 import (
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+	"github.com/eshu-hq/eshu-api/internal/query/rulepack"
 	tfcatalog "github.com/eshu-hq/eshu-api/internal/query/terraform/catalog"
 	"github.com/eshu-hq/eshu-api/internal/query/terraform/drift"
 )
@@ -214,6 +215,9 @@ var canonicalCapabilityOrder = []string{
 	"replatforming.selector_inventory",
 	"replatforming.plan.readiness",
 	"runtime_declaration.version.list",
+	"rule_pack.list",
+	"rule_pack.detail",
+	"rule_pack.diff",
 	"semantic_extraction.status",
 	"semantic_evidence.documentation_observations.list",
 	"semantic_evidence.code_hints.list",
@@ -231,5 +235,8 @@ func init() {
 	register(drift.Capability, drift.Support())
 	register(tfcatalog.ProvidersCapability, tfcatalog.ProvidersSupport())
 	register(tfcatalog.ModulesCapability, tfcatalog.ModulesSupport())
+	register(rulepack.ListCapability, rulepack.Support())
+	register(rulepack.DetailCapability, rulepack.Support())
+	register(rulepack.DiffCapability, rulepack.Support())
 	querycontract.SetCapabilityOrder(canonicalCapabilityOrder)
 }

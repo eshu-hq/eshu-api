@@ -81,3 +81,57 @@ var relationshipVerbByName = func() map[string]relationshipVerbEntry {
 	}
 	return index
 }()
+
+// RulePackProvenance is the structured rule-pack provenance block projected
+// onto edges produced by correlation-pack/v1 rule packs.
+type RulePackProvenance struct {
+	Name           string   `json:"name"`
+	Version        string   `json:"version,omitempty"`
+	PackDigest     string   `json:"pack_digest,omitempty"`
+	TruthLevel     string   `json:"truth_level,omitempty"`
+	EvidenceSource string   `json:"evidence_source,omitempty"`
+	MatchedRules   []string `json:"matched_rules,omitempty"`
+}
+
+// relationshipEdgeFromRow decodes one edge-slice row, including the additive
+// endpoint context and rule-pack provenance. A file path equal to its endpoint
+// name (File nodes) is dropped so the response does not repeat it.
+func relationshipEdgeFromRow(row map[string]any) relationshipEdge {
+	edge := relationshipEdge{
+		SourceID:        StringVal(row, "source_id"),
+		SourceName:      StringVal(row, "source_name"),
+		TargetID:        StringVal(row, "target_id"),
+		TargetName:      StringVal(row, "target_name"),
+		Evidence:        StringVal(row, "evidence"),
+		EvidenceSource:  StringVal(row, "evidence_source"),
+		TruthLevel:      StringVal(row, "truth_level"),
+		RulePack:        StringVal(row, "rule_pack"),
+		RulePackVersion: StringVal(row, "rule_pack_version"),
+		SourceTool:      StringVal(row, "source_tool"),
+		SourceLabel:     StringVal(row, "source_node_label"),
+		SourceRepoID:    StringVal(row, "source_repo_id"),
+		SourceFilePath:  StringVal(row, "source_file_path"),
+		TargetLabel:     StringVal(row, "target_node_label"),
+		TargetRepoID:    StringVal(row, "target_repo_id"),
+		TargetFilePath:  StringVal(row, "target_file_path"),
+	}
+	if edge.RulePack != "" {
+		edge.RulePackProvenance = &RulePackProvenance{
+			Name:           edge.RulePack,
+			Version:        edge.RulePackVersion,
+			TruthLevel:     edge.TruthLevel,
+			EvidenceSource: edge.EvidenceSource,
+		}
+	}
+	if edge.SourceLabel == "" {
+		edge.SourceLabel = StringVal(row, "source_label")
+	}
+	if edge.SourceFilePath == edge.SourceName {
+		edge.SourceFilePath = ""
+	}
+	if edge.TargetFilePath == edge.TargetName {
+		edge.TargetFilePath = ""
+	}
+	redactRelationshipEdgeTarget(&edge, row)
+	return edge
+}
