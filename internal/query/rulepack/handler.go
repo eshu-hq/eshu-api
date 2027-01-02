@@ -4,6 +4,7 @@
 package rulepack
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -72,7 +73,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 
 	summaries := make([]RulePackSummary, 0, len(rows))
 	for _, row := range rows {
-		summaries = append(summaries, summaryFromRegistryRow(row))
+		summaries = append(summaries, summaryFromRegistryRow(r.Context(), h.Logger, row))
 	}
 	truncated := filter.Offset+len(summaries) < total
 	var nextOffset *int
@@ -156,7 +157,7 @@ func (h *Handler) detail(w http.ResponseWriter, r *http.Request) {
 		counts = map[string]int{}
 	}
 
-	resp := detailFromRegistryRow(row, counts)
+	resp := detailFromRegistryRow(r.Context(), h.Logger, row, counts)
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 		h.profile(), DetailCapability, querycontract.TruthBasisRuntimeState, detailTruthReason,
 	))
@@ -242,8 +243,8 @@ func (h *Handler) writeStoreFailure(w http.ResponseWriter, r *http.Request, err 
 	)
 }
 
-func summaryFromRegistryRow(row RegistryRow) RulePackSummary {
-	meta := decodePackMetadata(row.PackMetadata)
+func summaryFromRegistryRow(ctx context.Context, logger *slog.Logger, row RegistryRow) RulePackSummary {
+	meta := decodePackMetadata(ctx, logger, row.Name, row.PackMetadata)
 	return RulePackSummary{
 		Name:             row.Name,
 		Domain:           row.Domain,
@@ -253,7 +254,7 @@ func summaryFromRegistryRow(row RegistryRow) RulePackSummary {
 		EvidenceSource:   row.EvidenceSource,
 		WorkerLane:       row.WorkerLane,
 		ProvenancePrefix: row.ProvenancePrefix,
-		GrantedOutputs:   decodeGrantedOutputs(row.GrantedOutputs),
+		GrantedOutputs:   decodeGrantedOutputs(ctx, logger, row.Name, row.GrantedOutputs),
 		Status:           row.Status,
 		Description:      meta.Description,
 		RegisteredAt:     formatNullableTime(row.RegisteredAt),
@@ -262,9 +263,9 @@ func summaryFromRegistryRow(row RegistryRow) RulePackSummary {
 	}
 }
 
-func detailFromRegistryRow(row RegistryRow, decisionCounts map[string]int) RulePackDetailResponse {
-	granted := decodeGrantedOutputs(row.GrantedOutputs)
-	meta := decodePackMetadata(row.PackMetadata)
+func detailFromRegistryRow(ctx context.Context, logger *slog.Logger, row RegistryRow, decisionCounts map[string]int) RulePackDetailResponse {
+	granted := decodeGrantedOutputs(ctx, logger, row.Name, row.GrantedOutputs)
+	meta := decodePackMetadata(ctx, logger, row.Name, row.PackMetadata)
 	registered := formatNullableTime(row.RegisteredAt)
 	inputs := make([]any, 0, min(len(meta.Inputs), DetailMaxListItems))
 	for i := 0; i < len(meta.Inputs) && i < DetailMaxListItems; i++ {
@@ -299,13 +300,18 @@ func detailFromRegistryRow(row RegistryRow, decisionCounts map[string]int) RuleP
 	}
 }
 
-func decodePackMetadata(raw []byte) PackMetadata {
+func decodePackMetadata(ctx context.Context, logger *slog.Logger, packName string, raw []byte) PackMetadata {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" {
 		return PackMetadata{}
 	}
 	var meta PackMetadata
 	if err := json.Unmarshal([]byte(trimmed), &meta); err != nil {
+		if logger != nil {
+			logger.WarnContext(ctx, "rule-pack pack_metadata JSON decode failed",
+				slog.String("rule_pack", packName),
+				slog.String("error", err.Error()))
+		}
 		return PackMetadata{}
 	}
 	meta.Description = strings.TrimSpace(meta.Description)
@@ -313,13 +319,21 @@ func decodePackMetadata(raw []byte) PackMetadata {
 	return meta
 }
 
-func decodeGrantedOutputs(raw []byte) any {
+func decodeGrantedOutputs(ctx context.Context, logger *slog.Logger, packName string, raw []byte) any {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" {
 		return map[string]any{}
 	}
 	var decoded any
-	if err := json.Unmarshal([]byte(trimmed), &decoded); err != nil || decoded == nil {
+	if err := json.Unmarshal([]byte(trimmed), &decoded); err != nil {
+		if logger != nil {
+			logger.WarnContext(ctx, "rule-pack granted_outputs JSON decode failed",
+				slog.String("rule_pack", packName),
+				slog.String("error", err.Error()))
+		}
+		return map[string]any{}
+	}
+	if decoded == nil {
 		return map[string]any{}
 	}
 	return decoded

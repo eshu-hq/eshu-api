@@ -59,12 +59,14 @@ WHERE name = $1
 `
 
 const decisionCountsByDomainSQL = `
-SELECT state, COUNT(*)
-FROM admission_decisions
-WHERE domain = $1
-  AND ($2::text[] IS NULL OR scope_id = ANY($2))
-GROUP BY state
-ORDER BY state ASC
+SELECT d.state, COUNT(*)
+FROM admission_decisions AS d
+LEFT JOIN ingestion_scopes AS s
+  ON s.scope_id = d.scope_id
+WHERE d.domain = $1
+  AND (NOT $2::boolean OR ((s.scope_kind = 'repository' AND s.source_key = ANY($3::text[])) OR d.scope_id = ANY($4::text[])))
+GROUP BY d.state
+ORDER BY d.state ASC
 `
 
 // ListRulePacks returns a bounded, deterministically ordered page of registered
@@ -148,15 +150,11 @@ func (s *Store) DecisionCountsByDomain(
 	if s == nil || s.database == nil || strings.TrimSpace(domain) == "" || access.Empty() {
 		return map[string]int{}, nil
 	}
-	allowedScopes, hasScopeRestriction := allowedScopeIDsForAccess(access)
-	if hasScopeRestriction && len(allowedScopes) == 0 {
+	allowedScopes, allowedRepos, scoped := scopedAccessGrants(access)
+	if scoped && len(allowedScopes) == 0 && len(allowedRepos) == 0 {
 		return map[string]int{}, nil
 	}
-	var scopeParam any
-	if hasScopeRestriction {
-		scopeParam = allowedScopes
-	}
-	rows, err := s.database.QueryContext(ctx, decisionCountsByDomainSQL, domain, scopeParam)
+	rows, err := s.database.QueryContext(ctx, decisionCountsByDomainSQL, domain, scoped, allowedRepos, allowedScopes)
 	if err != nil {
 		return nil, fmt.Errorf("decision counts for domain %q: %w", domain, err)
 	}

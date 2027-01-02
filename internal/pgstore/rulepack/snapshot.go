@@ -31,9 +31,9 @@ INNER JOIN ingestion_scopes AS s
 WHERE f.fact_kind = ANY($1)
   AND NOT f.is_tombstone
   AND ($2 = '' OR f.scope_id = $2)
-  AND ($3::text[] IS NULL OR f.scope_id = ANY($3))
+  AND (NOT $3::boolean OR ((s.scope_kind = 'repository' AND s.source_key = ANY($4::text[])) OR s.scope_id = ANY($5::text[])))
 ORDER BY f.observed_at ASC, f.fact_id ASC
-LIMIT $4
+LIMIT $6
 `
 
 const deltaActiveScopesSQL = `
@@ -45,7 +45,7 @@ INNER JOIN scope_generations AS g
  AND g.generation_id = s.active_generation_id
 WHERE g.is_delta = TRUE
   AND ($1 = '' OR s.scope_id = $1)
-  AND ($2::text[] IS NULL OR s.scope_id = ANY($2))
+  AND (NOT $2::boolean OR ((s.scope_kind = 'repository' AND s.source_key = ANY($3::text[])) OR s.scope_id = ANY($4::text[])))
 ORDER BY s.scope_id ASC
 `
 
@@ -78,7 +78,7 @@ SELECT f.fact_id, f.fact_kind, f.scope_id, f.generation_id, f.payload,
 FROM fact_records AS f
 WHERE f.scope_id = $1
   AND f.generation_id = $2
-  AND (f.fact_kind = 'repository' OR f.is_tombstone = TRUE OR f.fact_kind = ANY($3))
+  AND (f.fact_kind IN ('repository', 'repositoryFact') OR f.stable_fact_key = ANY($3::text[]))
 ORDER BY f.observed_at ASC, f.fact_id ASC
 `
 
@@ -96,11 +96,11 @@ func (s *Store) LoadInputFactsReadOnly(
 	if len(req.FactKinds) == 0 || req.Access.Empty() {
 		return []evaluator.Fact{}, false, nil
 	}
-	allowedScopes, hasScopeRestriction := allowedScopeIDsForAccess(req.Access)
-	if hasScopeRestriction && len(allowedScopes) == 0 {
+	allowedScopes, allowedRepos, scoped := scopedAccessGrants(req.Access)
+	if scoped && len(allowedScopes) == 0 && len(allowedRepos) == 0 {
 		return []evaluator.Fact{}, false, nil
 	}
-	if hasScopeRestriction && req.ScopeID != "" && !slices.Contains(allowedScopes, req.ScopeID) {
+	if scoped && len(allowedRepos) == 0 && req.ScopeID != "" && !slices.Contains(allowedScopes, req.ScopeID) {
 		return []evaluator.Fact{}, false, nil
 	}
 	maxFacts := req.MaxFacts
@@ -109,26 +109,22 @@ func (s *Store) LoadInputFactsReadOnly(
 	}
 	fetchLimit := maxFacts + 1
 
-	var scopeParam any
-	if hasScopeRestriction {
-		scopeParam = allowedScopes
-	}
-
 	var envelopes []factmeta.Envelope
+	var deltaTruncated bool
 	err := runInReadOnlySnapshot(ctx, s.database, func(q db.Queryer) error {
-		active, err := queryFactEnvelopes(ctx, q, activeInputFactsSQL, req.FactKinds, req.ScopeID, scopeParam, fetchLimit)
+		active, err := queryFactEnvelopes(ctx, q, activeInputFactsSQL, req.FactKinds, req.ScopeID, scoped, allowedRepos, allowedScopes, fetchLimit)
 		if err != nil {
 			return fmt.Errorf("read active input facts: %w", err)
 		}
-		envelopes, err = overlayDeltaScopesInSnapshot(ctx, q, req.FactKinds, req.ScopeID, scopeParam, fetchLimit, active)
+		envelopes, deltaTruncated, err = overlayDeltaScopesInSnapshot(ctx, q, req.FactKinds, req.ScopeID, scoped, allowedRepos, allowedScopes, maxFacts, active)
 		return err
 	})
 	if err != nil {
 		return nil, false, err
 	}
 
-	truncated := len(envelopes) > maxFacts
-	if truncated {
+	truncated := len(envelopes) > maxFacts || deltaTruncated
+	if len(envelopes) > maxFacts {
 		envelopes = envelopes[:maxFacts]
 	}
 	facts := make([]evaluator.Fact, 0, len(envelopes))
@@ -143,13 +139,16 @@ func overlayDeltaScopesInSnapshot(
 	q db.Queryer,
 	factKinds []string,
 	scopeID string,
-	scopeParam any,
-	fetchLimit int,
+	scoped bool,
+	allowedRepos []string,
+	allowedScopes []string,
+	maxFacts int,
 	active []factmeta.Envelope,
-) ([]factmeta.Envelope, error) {
-	deltaRows, err := q.QueryContext(ctx, deltaActiveScopesSQL, scopeID, scopeParam)
+) ([]factmeta.Envelope, bool, error) {
+	fetchLimit := maxFacts + 1
+	deltaRows, err := q.QueryContext(ctx, deltaActiveScopesSQL, scopeID, scoped, allowedRepos, allowedScopes)
 	if err != nil {
-		return nil, fmt.Errorf("read delta active scopes: %w", err)
+		return nil, false, fmt.Errorf("read delta active scopes: %w", err)
 	}
 	type deltaScope struct {
 		scopeID    string
@@ -161,7 +160,7 @@ func overlayDeltaScopesInSnapshot(
 		var d deltaScope
 		if scanErr := deltaRows.Scan(&d.scopeID, &d.deltaGenID, &d.baseCommit); scanErr != nil {
 			_ = deltaRows.Close()
-			return nil, fmt.Errorf("scan delta active scope: %w", scanErr)
+			return nil, false, fmt.Errorf("scan delta active scope: %w", scanErr)
 		}
 		if d.baseCommit != "" {
 			deltas = append(deltas, d)
@@ -169,11 +168,11 @@ func overlayDeltaScopesInSnapshot(
 	}
 	if err := deltaRows.Err(); err != nil {
 		_ = deltaRows.Close()
-		return nil, fmt.Errorf("iterate delta active scopes: %w", err)
+		return nil, false, fmt.Errorf("iterate delta active scopes: %w", err)
 	}
 	_ = deltaRows.Close()
 	if len(deltas) == 0 {
-		return active, nil
+		return active, false, nil
 	}
 
 	merged := slices.Clone(active)
@@ -181,27 +180,32 @@ func overlayDeltaScopesInSnapshot(
 	for _, env := range merged {
 		seen[env.FactID] = struct{}{}
 	}
+	baseTruncated := false
 	for _, d := range deltas {
 		baseGenID, found, err := queryDeltaBaseGenID(ctx, q, d.scopeID, d.baseCommit)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if !found {
 			continue
 		}
 		baseRows, err := queryFactEnvelopes(ctx, q, generationFactsSQL, d.scopeID, baseGenID, factKinds, fetchLimit)
 		if err != nil {
-			return nil, fmt.Errorf("read delta base facts for %s: %w", d.scopeID, err)
+			return nil, false, fmt.Errorf("read delta base facts for %s: %w", d.scopeID, err)
 		}
 		if len(baseRows) == 0 {
 			continue
 		}
-		// Read the complete delta-generation marker, tombstone, and matching-kind
-		// replacement set for d.scopeID without the global LIMIT so OverlayDeltaBase
-		// never resurrects a superseded or tombstoned base row when active was truncated.
-		deltaScopeFacts, err := queryFactEnvelopes(ctx, q, deltaScopeMarkerFactsSQL, d.scopeID, d.deltaGenID, factKinds)
+		if len(baseRows) > maxFacts {
+			baseTruncated = true
+		}
+		baseKeys := collectStableFactKeys(baseRows)
+		// Read only the delta-generation repository markers and rows matching
+		// baseRows' stable_fact_key set so overlay stays bounded by maxFacts
+		// while still honoring both 'repository' and legacy 'repositoryFact' markers.
+		deltaScopeFacts, err := queryFactEnvelopes(ctx, q, deltaScopeMarkerFactsSQL, d.scopeID, d.deltaGenID, baseKeys)
 		if err != nil {
-			return nil, fmt.Errorf("read delta markers for %s: %w", d.scopeID, err)
+			return nil, false, fmt.Errorf("read delta markers for %s: %w", d.scopeID, err)
 		}
 		parsed := factmeta.ParseDeltaScope(deltaScopeFacts)
 		if !parsed.IsDelta {
@@ -224,7 +228,25 @@ func overlayDeltaScopesInSnapshot(
 		}
 		return strings.Compare(a.FactID, b.FactID)
 	})
-	return merged, nil
+	return merged, baseTruncated, nil
+}
+
+func collectStableFactKeys(rows []factmeta.Envelope) []string {
+	seen := make(map[string]struct{}, len(rows))
+	keys := make([]string, 0, len(rows))
+	for _, row := range rows {
+		k := strings.TrimSpace(row.StableFactKey)
+		if k == "" {
+			continue
+		}
+		if _, dup := seen[k]; dup {
+			continue
+		}
+		seen[k] = struct{}{}
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 func queryDeltaBaseGenID(ctx context.Context, q db.Queryer, scopeID, baseCommit string) (string, bool, error) {
@@ -301,32 +323,31 @@ func envelopeToEvaluatorFact(env factmeta.Envelope) evaluator.Fact {
 	}
 }
 
-func allowedScopeIDsForAccess(access querycontract.RepositoryAccessFilter) ([]string, bool) {
+func scopedAccessGrants(access querycontract.RepositoryAccessFilter) (scopeIDs []string, repoIDs []string, scoped bool) {
 	if !access.Scoped() {
-		return nil, false
+		return nil, nil, false
 	}
-	seen := map[string]struct{}{}
-	out := make([]string, 0)
-	for _, id := range access.GrantedScopeIDs() {
-		id = strings.TrimSpace(id)
-		if id != "" {
-			if _, ok := seen[id]; !ok {
-				seen[id] = struct{}{}
-				out = append(out, id)
-			}
+	scopeIDs = dedupeSortedTrimmed(access.GrantedScopeIDs())
+	repoIDs = dedupeSortedTrimmed(access.GrantedRepositoryIDs())
+	return scopeIDs, repoIDs, true
+}
+
+func dedupeSortedTrimmed(values []string) []string {
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, raw := range values {
+		v := strings.TrimSpace(raw)
+		if v == "" {
+			continue
 		}
-	}
-	for _, id := range access.GrantedRepositoryIDs() {
-		id = strings.TrimSpace(id)
-		if id != "" {
-			if _, ok := seen[id]; !ok {
-				seen[id] = struct{}{}
-				out = append(out, id)
-			}
+		if _, dup := seen[v]; dup {
+			continue
 		}
+		seen[v] = struct{}{}
+		out = append(out, v)
 	}
 	slices.Sort(out)
-	return out, true
+	return out
 }
 
 // runInReadOnlySnapshot executes fn inside a READ ONLY ISOLATION LEVEL

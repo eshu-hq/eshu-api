@@ -4,12 +4,14 @@
 package rulepack_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -390,6 +392,28 @@ func TestHandlerGetRulePackDetail(t *testing.T) {
 		m.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/rule-packs/ec2_uses_profile", nil))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+	})
+
+	t.Run("malformed pack_metadata and granted_outputs log warnings", func(t *testing.T) {
+		var logBuf bytes.Buffer
+		logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+		badRow := sampleRow("corrupt_pack")
+		badRow.PackMetadata = []byte(`{invalid-meta`)
+		badRow.GrantedOutputs = []byte(`{invalid-grants`)
+		m := http.NewServeMux()
+		(&rulepack.Handler{
+			Store:  &stubStore{byName: map[string]rulepack.RegistryRow{"corrupt_pack": badRow}},
+			Logger: logger,
+		}).Mount(m)
+		rec := httptest.NewRecorder()
+		m.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/rule-packs/corrupt_pack", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
+		}
+		logged := logBuf.String()
+		if !strings.Contains(logged, "pack_metadata JSON decode failed") || !strings.Contains(logged, "granted_outputs JSON decode failed") {
+			t.Fatalf("expected warn logs for corrupt pack_metadata and granted_outputs, got %q", logged)
 		}
 	})
 

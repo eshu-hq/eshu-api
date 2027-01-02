@@ -114,7 +114,7 @@ func (h *Handler) diff(w http.ResponseWriter, r *http.Request) {
 				slog.String("error", regErr.Error()))
 		}
 	} else if found {
-		s := summaryFromRegistryRow(row)
+		s := summaryFromRegistryRow(r.Context(), h.Logger, row)
 		activeSummary = &s
 	}
 

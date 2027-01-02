@@ -94,14 +94,16 @@ func TestStoreListGetAndDecisionCounts(t *testing.T) {
 	}
 
 	scopedCounts, err := store.DecisionCountsByDomain(context.Background(), "aws_resource_relationship", querycontract.RepositoryAccessFilter{
-		AllowedScopeIDs: []string{"scope-a"},
+		AllowedScopeIDs:      []string{"scope-a"},
+		AllowedRepositoryIDs: []string{"org/repo-a"},
 	})
 	if err != nil || scopedCounts["admitted"] != 3 {
 		t.Fatalf("DecisionCountsByDomain(scoped) = (%+v, %v)", scopedCounts, err)
 	}
 	lastQuery := fakeDB.Queries[len(fakeDB.Queries)-1]
-	if !strings.Contains(lastQuery.Query, "scope_id = ANY($2)") {
-		t.Fatalf("scoped decision counts query missing scope filter: %s", lastQuery.Query)
+	if !strings.Contains(lastQuery.Query, "s.scope_kind = 'repository' AND s.source_key = ANY($3::text[])") ||
+		!strings.Contains(lastQuery.Query, "d.scope_id = ANY($4::text[])") {
+		t.Fatalf("scoped decision counts query missing repository+scope filter: %s", lastQuery.Query)
 	}
 	if len(fakeDB.Execs) != 0 {
 		t.Fatalf("expected zero ExecContext writes, got %d", len(fakeDB.Execs))
@@ -220,6 +222,47 @@ func TestStoreLoadInputFactsReadOnlyAndDeltaOverlay(t *testing.T) {
 		}
 		if !strings.Contains(fakeDB.Queries[2].Query, "g.activated_at IS NOT NULL") || strings.Contains(fakeDB.Queries[2].Query, "g.status = 'active'") {
 			t.Fatalf("deltaBaseGenerationSQL must check activated_at IS NOT NULL instead of status='active': %s", fakeDB.Queries[2].Query)
+		}
+		if !strings.Contains(fakeDB.Queries[4].Query, "'repositoryFact'") || !strings.Contains(fakeDB.Queries[4].Query, "f.stable_fact_key = ANY($3::text[])") {
+			t.Fatalf("deltaScopeMarkerFactsSQL must bound reads by stable_fact_key and accept repositoryFact: %s", fakeDB.Queries[4].Query)
+		}
+	})
+
+	t.Run("delta base truncation propagates facts_truncated even when overlay drops rows", func(t *testing.T) {
+		deltaRepoPayload := []byte(`{"delta_generation":true,"path":"/repo","delta_deleted_relative_paths":["deleted.go"]}`)
+		fakeDB := &fake.ExecQueryer{
+			QueryResponses: []fake.Rows{
+				// activeInputFactsSQL (empty for requested kind)
+				{Data: nil},
+				// deltaActiveScopesSQL
+				{Data: [][]any{{"scope-a", "gen-delta", "sha-base"}}},
+				// deltaBaseGenerationSQL
+				{Data: [][]any{{"scope-a", "gen-base"}}},
+				// generationFactsSQL returns maxFacts+1 (=2) base rows, one of which is deleted in delta
+				{Data: [][]any{
+					{"f-base-1", "file", "scope-a", "gen-base", []byte(`{"relative_path":"keep.go"}`), now, false, "k-keep"},
+					{"f-base-2", "file", "scope-a", "gen-base", []byte(`{"relative_path":"deleted.go"}`), now, false, "k-del"},
+				}},
+				// deltaScopeMarkerFactsSQL
+				{Data: [][]any{
+					{"f-repo", "repositoryFact", "scope-a", "gen-delta", deltaRepoPayload, now.Add(time.Minute), false, "repo-key"},
+				}},
+			},
+		}
+		store := pgrulepack.NewStore(fakeDB)
+		facts, truncated, err := store.LoadInputFactsReadOnly(context.Background(), queryrulepack.FactSnapshotRequest{
+			FactKinds: []string{"file"},
+			Access:    querycontract.RepositoryAccessFilter{AllowedRepositoryIDs: []string{"org/repo-a"}},
+			MaxFacts:  1,
+		})
+		if err != nil {
+			t.Fatalf("LoadInputFactsReadOnly(truncated delta) error = %v", err)
+		}
+		if len(facts) != 1 || !truncated {
+			t.Fatalf("expected 1 overlaid fact with truncated=true (base hit fetchLimit), got len=%d truncated=%v", len(facts), truncated)
+		}
+		if !strings.Contains(fakeDB.Queries[0].Query, "s.scope_kind = 'repository' AND s.source_key = ANY($4::text[])") {
+			t.Fatalf("activeInputFactsSQL missing repository source_key predicate: %s", fakeDB.Queries[0].Query)
 		}
 	})
 
