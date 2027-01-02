@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -223,6 +224,12 @@ func TestStoreLoadInputFactsReadOnlyAndDeltaOverlay(t *testing.T) {
 		}
 		if !strings.Contains(fakeDB.Queries[2].Query, "g.activated_at IS NOT NULL") || strings.Contains(fakeDB.Queries[2].Query, "g.status = 'active'") {
 			t.Fatalf("deltaBaseGenerationSQL must check activated_at IS NOT NULL instead of status='active': %s", fakeDB.Queries[2].Query)
+		}
+		if !strings.Contains(fakeDB.Queries[3].Query, "f.domain_family = ANY($1)") {
+			t.Fatalf("generationFactsPartitionedSQL missing domain_family predicate: %s", fakeDB.Queries[3].Query)
+		}
+		if families, ok := fakeDB.Queries[3].Args[0].([]string); !ok || !slices.Equal(families, []string{"code"}) {
+			t.Fatalf("generationFactsPartitionedSQL domain_family arg = %#v, want []string{\"code\"}", fakeDB.Queries[3].Args[0])
 		}
 		if !strings.Contains(fakeDB.Queries[4].Query, "'repositoryFact'") || !strings.Contains(fakeDB.Queries[4].Query, "f.stable_fact_key = ANY($3::text[])") {
 			t.Fatalf("deltaScopeMarkerFactsSQL must bound reads by stable_fact_key and accept repositoryFact: %s", fakeDB.Queries[4].Query)

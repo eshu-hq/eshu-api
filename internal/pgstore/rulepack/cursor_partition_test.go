@@ -89,14 +89,54 @@ func TestStoreLoadInputFactsPartitionPruning(t *testing.T) {
 		}
 	})
 
-	t.Run("falls back to unpruned SQL when a custom fact kind is unregistered", func(t *testing.T) {
+	t.Run("deduplicates and sorts multi-family inputs deterministically", func(t *testing.T) {
 		fakeDB := &fake.ExecQueryer{
 			QueryResponses: []fake.Rows{
-				{Data: [][]any{{
-					"f-custom", "community.custom_signal", "scope-1", "gen-1",
-					[]byte(`{"ok":true}`), now, false, "k-custom",
-				}}},
 				{Data: nil},
+				{Data: nil},
+			},
+		}
+		store := pgrulepack.NewStore(fakeDB)
+		if _, _, err := store.LoadInputFactsReadOnly(context.Background(), queryrulepack.FactSnapshotRequest{
+			FactKinds: []string{"file", "s3_bucket_posture", "aws_resource"},
+			Access:    querycontract.RepositoryAccessFilter{AllScopes: true},
+			MaxFacts:  50,
+		}); err != nil {
+			t.Fatalf("LoadInputFactsReadOnly(multi-family) error = %v", err)
+		}
+		q := fakeDB.Queries[0]
+		if !strings.Contains(q.Query, "f.domain_family = ANY($1)") {
+			t.Fatalf("expected partition-pruned SQL, got:\n%s", q.Query)
+		}
+		families, ok := q.Args[0].([]string)
+		if !ok || !slices.Equal(families, []string{"cloud_infra", "code"}) {
+			t.Fatalf("domain_family arg = %#v, want sorted []string{\"cloud_infra\", \"code\"}", q.Args[0])
+		}
+	})
+
+	t.Run("falls back to unpruned SQL for active and delta base reads when a custom fact kind is unregistered", func(t *testing.T) {
+		deltaRepoPayload := []byte(`{"delta_generation":true,"path":"/repo","delta_relative_paths":[],"delta_deleted_relative_paths":[]}`)
+		fakeDB := &fake.ExecQueryer{
+			QueryResponses: []fake.Rows{
+				// activeInputFactsSQL (unpruned)
+				{Data: [][]any{{
+					"f-custom-active", "community.custom_signal", "scope-1", "gen-delta",
+					[]byte(`{"ok":true}`), now.Add(time.Minute), false, "k-active",
+				}}},
+				// deltaActiveScopesSQL
+				{Data: [][]any{{"scope-1", "gen-delta", "sha-base"}}},
+				// deltaBaseGenerationSQL
+				{Data: [][]any{{"scope-1", "gen-base"}}},
+				// generationFactsSQL (unpruned)
+				{Data: [][]any{{
+					"f-custom-base", "community.custom_signal", "scope-1", "gen-base",
+					[]byte(`{"ok":true}`), now, false, "k-base",
+				}}},
+				// deltaScopeMarkerFactsSQL
+				{Data: [][]any{{
+					"f-repo", "repository", "scope-1", "gen-delta",
+					deltaRepoPayload, now.Add(time.Minute), false, "repo-key",
+				}}},
 			},
 		}
 		store := pgrulepack.NewStore(fakeDB)
@@ -105,11 +145,14 @@ func TestStoreLoadInputFactsPartitionPruning(t *testing.T) {
 			Access:    querycontract.RepositoryAccessFilter{AllScopes: true},
 			MaxFacts:  50,
 		})
-		if err != nil || truncated || len(facts) != 1 {
-			t.Fatalf("LoadInputFactsReadOnly(custom) = (%d facts, truncated=%v, err=%v)", len(facts), truncated, err)
+		if err != nil || truncated || len(facts) != 2 {
+			t.Fatalf("LoadInputFactsReadOnly(custom delta) = (%d facts, truncated=%v, err=%v)", len(facts), truncated, err)
 		}
 		if strings.Contains(fakeDB.Queries[0].Query, "domain_family") {
-			t.Fatalf("expected unpruned fallback SQL for unregistered fact kind, got:\n%s", fakeDB.Queries[0].Query)
+			t.Fatalf("expected unpruned active fallback SQL for unregistered fact kind, got:\n%s", fakeDB.Queries[0].Query)
+		}
+		if strings.Contains(fakeDB.Queries[3].Query, "domain_family") {
+			t.Fatalf("expected unpruned delta base fallback SQL for unregistered fact kind, got:\n%s", fakeDB.Queries[3].Query)
 		}
 	})
 }
