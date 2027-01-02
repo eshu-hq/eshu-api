@@ -298,4 +298,25 @@ var waveComputeTable = [...]waveComputeSpec{
 		budgetMessage:       "eshu-api: the answer quality score compute library did not answer within the request budget; retry",
 		containPanic:        true,
 	},
+	{
+		lane:                WaveLaneRulePacksList,
+		method:              http.MethodGet,
+		path:                rulePacksListPath,
+		unconfiguredMessage: "eshu-api: rule packs list compute is not configured",
+		budgetMessage:       "eshu-api: the rule packs list compute library did not answer within the request budget; retry",
+	},
+	{
+		lane:                WaveLaneRulePacksDetail,
+		method:              http.MethodGet,
+		path:                rulePacksDetailPath,
+		unconfiguredMessage: "eshu-api: rule packs detail compute is not configured",
+		budgetMessage:       "eshu-api: the rule packs detail compute library did not answer within the request budget; retry",
+	},
+	{
+		lane:                WaveLaneRulePacksDiff,
+		method:              http.MethodPost,
+		path:                rulePacksDiffPath,
+		unconfiguredMessage: "eshu-api: rule packs diff compute is not configured",
+		budgetMessage:       "eshu-api: the rule packs diff compute library did not answer within the request budget; retry",
+	},
 }

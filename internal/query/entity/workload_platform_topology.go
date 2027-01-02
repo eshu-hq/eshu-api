@@ -73,8 +73,32 @@ func platformTopologyEdge(
 	if targetName != "" {
 		edge["target_name"] = targetName
 	}
-	if evidenceSource := querycontract.StringVal(properties, "evidence_source"); evidenceSource != "" {
+	evidenceSource := querycontract.StringVal(properties, "evidence_source")
+	if evidenceSource != "" {
 		edge["evidence_source"] = evidenceSource
+	}
+	truthLevel := querycontract.StringVal(properties, "truth_level")
+	if truthLevel != "" {
+		edge["truth_level"] = truthLevel
+	}
+	rulePack := querycontract.StringVal(properties, "rule_pack")
+	rulePackVersion := querycontract.StringVal(properties, "rule_pack_version")
+	if rulePack != "" {
+		edge["rule_pack"] = rulePack
+		rp := map[string]any{"name": rulePack}
+		if rulePackVersion != "" {
+			edge["rule_pack_version"] = rulePackVersion
+			rp["version"] = rulePackVersion
+		}
+		if truthLevel != "" {
+			rp["truth_level"] = truthLevel
+		}
+		if evidenceSource != "" {
+			rp["evidence_source"] = evidenceSource
+		}
+		edge["rule_pack_provenance"] = rp
+	} else if rulePackVersion != "" {
+		edge["rule_pack_version"] = rulePackVersion
 	}
 	if sourceTool := querycontract.StringVal(properties, "source_tool"); sourceTool != "" {
 		edge["source_tool"] = sourceTool

@@ -263,6 +263,8 @@ func ScopedRouteNeedsNoCallerGrant(r *http.Request) bool {
 		return true
 	case scopedFactSchemaVersionRoute(r):
 		return true
+	case scopedRulePackReadRoute(r):
+		return true
 	case scopedVulnerabilityScannerContractRoute(r):
 		return true
 	case scopedSupplyChainAdvisoryCatalogRoute(r):

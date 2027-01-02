@@ -218,6 +218,7 @@ func rawFamilyPaths() string {
 		strings.TrimSpace(status.NVDBaselineTrip) + "\n" +
 		strings.TrimSpace(auth.Setup) + "\n" +
 		strings.TrimSpace(catalog.ComponentExtensions) + "\n" +
+		strings.TrimSpace(catalog.RulePacks) + "\n" +
 		strings.TrimSpace(catalog.SurfaceInventory) + "\n" +
 		strings.TrimSpace(cloud.Inventory) + "\n" +
 		strings.TrimSpace(cloud.SSMHostInventory) + "\n" +

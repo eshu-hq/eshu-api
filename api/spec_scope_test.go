@@ -230,6 +230,9 @@ func specScopeMounted() []string {
 	for _, entry := range g2Wave {
 		add(entry.Method + " " + entry.Path)
 	}
+	for _, entry := range rulePacksWave {
+		add(entry.Method + " " + entry.Path)
+	}
 	for _, entry := range compextWave {
 		add(entry.Method + " " + entry.Path)
 	}
@@ -369,8 +372,8 @@ func specScopeServed(t *testing.T, origin string) map[string]bool {
 func TestSpecScope_Frozen(t *testing.T) {
 	t.Parallel()
 
-	if got := len(specScopeMounted()); got != 344 {
-		t.Fatalf("mounted operations = %d, want 344 (+ 2 hosted codegraph routes detect-changes & repo-map, + GET /healthz alias): move the scope with the owning lane", got)
+	if got := len(specScopeMounted()); got != 347 {
+		t.Fatalf("mounted operations = %d, want 347 (+ 3 rule-pack routes list, detail, diff): move the scope with the owning lane", got)
 	}
 	if got := len(specScopeAbsent); got != 6 {
 		t.Fatalf("non-API exclusions = %d, want 6 (health, healthz, readyz, metrics, docs, redoc): each exclusion needs its by-design rationale", got)

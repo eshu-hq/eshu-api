@@ -169,6 +169,10 @@ func relationshipEdgesCypherForOptions(
 		"       target_id,\n" +
 		"       target_name,\n" +
 		"       evidence,\n" +
+		"       evidence_source,\n" +
+		"       truth_level,\n" +
+		"       rule_pack,\n" +
+		"       rule_pack_version,\n" +
 		"       source_tool, source_node_label, source_repo_id, source_file_path,\n" +
 		"       target_node_label, target_repo_id, target_file_path\n" +
 		"ORDER BY source_label, cursor_source_key, cursor_target_key\n" +
@@ -208,6 +212,10 @@ func relationshipEdgesBranchCypher(
 		targetIdentityCoalesce(entry)+" AS target_id",
 		"coalesce(t.name, t.path, t.id, t.uid) AS target_name",
 		"r.rationale AS evidence",
+		"r.evidence_source AS evidence_source",
+		"r.truth_level AS truth_level",
+		"r.rule_pack AS rule_pack",
+		"r.rule_pack_version AS rule_pack_version",
 		"r.source_tool AS source_tool",
 	)
 	returnCols = append(returnCols, relationshipEdgeEndpointProjections...)

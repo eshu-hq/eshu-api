@@ -14,6 +14,7 @@ import (
 	pgdeployconfig "github.com/eshu-hq/eshu-api/internal/pgstore/deploy/config"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
 	pgread "github.com/eshu-hq/eshu-api/internal/pgstore/read"
+	pgrulepack "github.com/eshu-hq/eshu-api/internal/pgstore/rulepack"
 	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
 	"github.com/eshu-hq/eshu-api/internal/query/admin"
 	"github.com/eshu-hq/eshu-api/internal/query/capability"
@@ -31,6 +32,7 @@ import (
 	obsassets "github.com/eshu-hq/eshu-api/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu-api/internal/query/observability/coverage"
 	"github.com/eshu-hq/eshu-api/internal/query/package/registry"
+	"github.com/eshu-hq/eshu-api/internal/query/rulepack"
 	runtimedeclaration "github.com/eshu-hq/eshu-api/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu-api/internal/query/search/unscoped"
 	"github.com/eshu-hq/eshu-api/internal/query/secrets"
@@ -470,6 +472,9 @@ func completeCoreStatusRouter(deps CoreServeDeps, stores *coreRouterStores, rout
 	router.ComponentExtensions = &ComponentExtensionsHandler{ComponentHome: deps.ComponentHome, Policy: deps.ComponentPolicy, Profile: profile}
 	router.ExtractionReadiness = &CollectorExtractionReadinessHandler{Profile: profile}
 	router.FactSchemaVersions = &FactSchemaVersionHandler{Profile: profile}
+	router.RulePacks = &rulepack.Handler{
+		Store: pgrulepack.NewStore(stores.reader), Profile: profile, Logger: stores.logger, Instruments: instruments,
+	}
 	router.Playbooks = &QueryPlaybookHandler{Profile: profile}
 	router.InvestigationWorkflows = &InvestigationWorkflowHandler{Profile: profile}
 	router.Metrics = &MetricsHandler{Source: stores.metrics, Profile: profile}

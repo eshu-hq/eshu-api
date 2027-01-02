@@ -74,6 +74,9 @@ const (
 	WaveLaneWorkloadsContext                  WaveComputeLane = "workloads_context"
 	WaveLaneWorkloadsStory                    WaveComputeLane = "workloads_story"
 	WaveLaneAnswerQualityScore                WaveComputeLane = "answer_quality_score"
+	WaveLaneRulePacksList                     WaveComputeLane = "rule_packs_list"
+	WaveLaneRulePacksDetail                   WaveComputeLane = "rule_packs_detail"
+	WaveLaneRulePacksDiff                     WaveComputeLane = "rule_packs_diff"
 )
 
 type waveComputeLane struct {

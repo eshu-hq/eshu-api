@@ -243,6 +243,9 @@ func RowsWithHandles(rows []map[string]any) []map[string]any {
 		// unspecified.
 		dropNilOrEmptyRowKey(item, "confidence")
 		dropNilOrEmptyRowKey(item, "resolution_method")
+		dropNilOrEmptyRowKey(item, "truth_level")
+		dropNilOrEmptyRowKey(item, "rule_pack")
+		dropNilOrEmptyRowKey(item, "rule_pack_version")
 		out = append(out, item)
 	}
 	return out

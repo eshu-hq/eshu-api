@@ -217,7 +217,9 @@ func (h *Handler) environmentSnapshot(
 		       c.kind as kind, c.provider as provider,
 		       r.confidence as confidence, r.reason as reason,
 		       r.relationship_basis as relationship_basis, r.resolution_mode as resolution_mode,
-		       r.evidence_source as evidence_source, r.service_anchor_source as service_anchor_source,
+		       r.evidence_source as evidence_source, r.truth_level as truth_level,
+		       r.rule_pack as rule_pack, r.rule_pack_version as rule_pack_version,
+		       r.service_anchor_source as service_anchor_source,
 		       r.service_anchor_reason as service_anchor_reason, r.source_fact_id as source_fact_id,
 		       r.stable_fact_key as stable_fact_key, r.source_system as source_system,
 		       r.source_record_id as source_record_id, r.collector_kind as collector_kind
@@ -237,7 +239,7 @@ func (h *Handler) environmentSnapshot(
 	resourceRows, truncated := impact.TrimImpactRows(resourceRows, limit)
 	cloudResources := make([]map[string]any, 0, len(resourceRows))
 	for _, row := range resourceRows {
-		cloudResources = append(cloudResources, map[string]any{
+		entry := map[string]any{
 			"id":                    compareStringVal(row, "id"),
 			"name":                  compareStringVal(row, "name"),
 			"environment":           compareStringVal(row, "environment"),
@@ -255,7 +257,28 @@ func (h *Handler) environmentSnapshot(
 			"source_system":         compareStringVal(row, "source_system"),
 			"source_record_id":      compareStringVal(row, "source_record_id"),
 			"collector_kind":        compareStringVal(row, "collector_kind"),
-		})
+		}
+		if tl := compareStringVal(row, "truth_level"); tl != "" {
+			entry["truth_level"] = tl
+		}
+		if rpName := compareStringVal(row, "rule_pack"); rpName != "" {
+			entry["rule_pack"] = rpName
+			rp := map[string]any{"name": rpName}
+			if rpVer := compareStringVal(row, "rule_pack_version"); rpVer != "" {
+				entry["rule_pack_version"] = rpVer
+				rp["version"] = rpVer
+			}
+			if tl := compareStringVal(row, "truth_level"); tl != "" {
+				rp["truth_level"] = tl
+			}
+			if es := compareStringVal(row, "evidence_source"); es != "" {
+				rp["evidence_source"] = es
+			}
+			entry["rule_pack_provenance"] = rp
+		} else if rpVer := compareStringVal(row, "rule_pack_version"); rpVer != "" {
+			entry["rule_pack_version"] = rpVer
+		}
+		cloudResources = append(cloudResources, entry)
 	}
 
 	return map[string]any{

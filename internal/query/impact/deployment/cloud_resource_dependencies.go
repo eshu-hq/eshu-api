@@ -70,6 +70,9 @@ RETURN DISTINCT coalesce(c.id, c.uid, c.resource_id, c.arn, c.name) AS id,
        coalesce(c.region, '') AS region,
        coalesce(rel.resolution_mode, '') AS resolution_mode,
        coalesce(rel.evidence_source, '') AS evidence_source,
+       coalesce(rel.truth_level, '') AS truth_level,
+       coalesce(rel.rule_pack, '') AS rule_pack,
+       coalesce(rel.rule_pack_version, '') AS rule_pack_version,
        coalesce(rel.relationship_basis, 'materialized_workload_cloud_relationship') AS relationship_basis,
        coalesce(rel.service_anchor_source, '') AS service_anchor_source,
        coalesce(rel.service_anchor_reason, '') AS service_anchor_reason,
@@ -78,7 +81,7 @@ RETURN DISTINCT coalesce(c.id, c.uid, c.resource_id, c.arn, c.name) AS id,
        coalesce(rel.source_system, '') AS source_system,
        coalesce(rel.source_record_id, '') AS source_record_id,
        coalesce(rel.collector_kind, '') AS collector_kind
-ORDER BY name, id, kind, resource_type, provider, environment, resource_id, arn, account_id, region, resolution_mode, evidence_source, relationship_basis, service_anchor_source, service_anchor_reason, source_fact_id, stable_fact_key, source_system, source_record_id, collector_kind
+ORDER BY name, id, kind, resource_type, provider, environment, resource_id, arn, account_id, region, resolution_mode, evidence_source, truth_level, rule_pack, rule_pack_version, relationship_basis, service_anchor_source, service_anchor_reason, source_fact_id, stable_fact_key, source_system, source_record_id, collector_kind
 LIMIT $limit`, access.GraphPredicate("repo"), access.GraphPredicateOnProperty("instance", "repo_id")), params)
 	if err != nil {
 		return nil, err
@@ -99,6 +102,9 @@ LIMIT $limit`, access.GraphPredicate("repo"), access.GraphPredicateOnProperty("i
 			"relationship_basis":    querycontract.StringVal(row, "relationship_basis"),
 			"resolution_mode":       querycontract.StringVal(row, "resolution_mode"),
 			"evidence_source":       querycontract.StringVal(row, "evidence_source"),
+			"truth_level":           querycontract.StringVal(row, "truth_level"),
+			"rule_pack":             querycontract.StringVal(row, "rule_pack"),
+			"rule_pack_version":     querycontract.StringVal(row, "rule_pack_version"),
 			"service_anchor_source": querycontract.StringVal(row, "service_anchor_source"),
 			"service_anchor_reason": querycontract.StringVal(row, "service_anchor_reason"),
 			"source_fact_id":        querycontract.StringVal(row, "source_fact_id"),
@@ -108,6 +114,15 @@ LIMIT $limit`, access.GraphPredicate("repo"), access.GraphPredicateOnProperty("i
 			"collector_kind":        querycontract.StringVal(row, "collector_kind"),
 		})
 		if len(resource) > 0 {
+			if rpName := querycontract.StringVal(row, "rule_pack"); rpName != "" {
+				rp := querycontract.CompactStringMap(map[string]any{
+					"name":            rpName,
+					"version":         querycontract.StringVal(row, "rule_pack_version"),
+					"truth_level":     querycontract.StringVal(row, "truth_level"),
+					"evidence_source": querycontract.StringVal(row, "evidence_source"),
+				})
+				resource["rule_pack_provenance"] = rp
+			}
 			resources = append(resources, resource)
 		}
 	}

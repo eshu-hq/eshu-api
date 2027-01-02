@@ -271,6 +271,7 @@ CREATE TABLE IF NOT EXISTS repository_retirements ();
 CREATE TABLE IF NOT EXISTS repository_selection_observations ();
 CREATE TABLE IF NOT EXISTS repository_selectors ();
 CREATE TABLE IF NOT EXISTS resolved_relationships ();
+CREATE TABLE IF NOT EXISTS rule_pack_registry ();
 CREATE TABLE IF NOT EXISTS runtime_ingester_control ();
 CREATE TABLE IF NOT EXISTS sbom_components_current ();
 CREATE TABLE IF NOT EXISTS scanner_advisory_desired_policy ();

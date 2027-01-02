@@ -13,6 +13,7 @@ import (
 	obsassets "github.com/eshu-hq/eshu-api/internal/query/observability/assets"
 	queryownership "github.com/eshu-hq/eshu-api/internal/query/ownership"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+	"github.com/eshu-hq/eshu-api/internal/query/rulepack"
 	runtimedeclaration "github.com/eshu-hq/eshu-api/internal/query/runtime/declaration"
 	querysecurity "github.com/eshu-hq/eshu-api/internal/query/security"
 	computeposture "github.com/eshu-hq/eshu-api/internal/query/security/compute/posture"
@@ -140,6 +141,7 @@ type APIRouter struct {
 	ComponentExtensions            *ComponentExtensionsHandler
 	ExtractionReadiness            *CollectorExtractionReadinessHandler
 	FactSchemaVersions             *FactSchemaVersionHandler
+	RulePacks                      *rulepack.Handler
 	Playbooks                      *QueryPlaybookHandler
 	InvestigationWorkflows         *InvestigationWorkflowHandler
 	Metrics                        *MetricsHandler
@@ -416,6 +418,9 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 	}
 	if a.FactSchemaVersions != nil {
 		a.FactSchemaVersions.Mount(mux)
+	}
+	if a.RulePacks != nil {
+		a.RulePacks.Mount(mux)
 	}
 
 	// Query playbooks

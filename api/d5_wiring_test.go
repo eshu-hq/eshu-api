@@ -397,6 +397,8 @@ func TestD5Wiring_NoUndocumentedGETs(t *testing.T) {
 		probed[path] = true
 	}
 	probed["/api/v0/admin/scope-retirements/{id}"] = true
+	probed["/api/v0/rule-packs"] = true
+	probed["/api/v0/rule-packs/{name}"] = true
 	for _, keys := range [][]string{
 		codeFlowSpecKeys,
 		codeSearchSpecKeys,

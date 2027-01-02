@@ -55,6 +55,9 @@ const (
 	g2SurfaceInventoryPath                = "/api/v0/surface-inventory"
 	g2VisualizationsDerivePath            = "/api/v0/visualizations/derive"
 	g2RepositoryManifestDependenciesPath  = "/api/v0/repository/manifest-dependencies"
+	rulePacksListPath                     = "/api/v0/rule-packs"
+	rulePacksDetailPath                   = "/api/v0/rule-packs/{name}"
+	rulePacksDiffPath                     = "/api/v0/rule-packs/diff"
 )
 
 // g2Route describes one extraction-readiness, schema, surface-inventory,
@@ -77,6 +80,12 @@ var g2Wave = []g2Route{
 	{Method: "GET", Path: g2RepositoryManifestDependenciesPath, Family: "other", Serve: g2ServeGated, Fragment: "paths/repository/manifest_dependencies.go"},
 }
 
+var rulePacksWave = []g2Route{
+	{Method: "GET", Path: rulePacksListPath, Family: "other", Serve: g2ServeGated, Fragment: "paths/catalog/rule_packs.go"},
+	{Method: "GET", Path: rulePacksDetailPath, Family: "other", Serve: g2ServeGated, Fragment: "paths/catalog/rule_packs.go"},
+	{Method: "POST", Path: rulePacksDiffPath, Family: "other", Serve: g2ServeGated, Fragment: "paths/catalog/rule_packs.go"},
+}
+
 // registerCatalogRoutes mounts the gated catalog, CLI-support, ask,
 // provider-config read, and G2 read routes, each with its trailing-slash twin.
 func (s *Server) registerCatalogRoutes(mux *http.ServeMux) {
@@ -92,6 +101,14 @@ func (s *Server) registerCatalogRoutes(mux *http.ServeMux) {
 	for _, entry := range g2Wave {
 		pattern := entry.Method + " " + entry.Path
 		gated := s.instrumented(viaNative, s.g2ReadGate(http.HandlerFunc(s.g2WaveTerminal(entry))))
+		mux.Handle(pattern, gated)
+		mux.Handle(pattern+"/", gated)
+	}
+	for _, entry := range rulePacksWave {
+		pattern := entry.Method + " " + entry.Path
+		gated := s.instrumented(viaNative, s.g2ReadGate(http.HandlerFunc(s.waveComputeTerminal(
+			entry.Method, entry.Path, s.serveG2Terminated, authorizeG2SharedKey, g2FamilyDenyMessage,
+		))))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}

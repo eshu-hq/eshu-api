@@ -51,12 +51,17 @@ type relationshipVerbTile struct {
 // relationshipEdge is one concrete typed edge with its endpoints, evidence,
 // and the optional source_tool property stamped by the Tier-2 resolver.
 type relationshipEdge struct {
-	SourceID   string `json:"source_id"`
-	SourceName string `json:"source_name"`
-	TargetID   string `json:"target_id"`
-	TargetName string `json:"target_name"`
-	Evidence   string `json:"evidence,omitempty"`
-	SourceTool string `json:"source_tool,omitempty"`
+	SourceID           string              `json:"source_id"`
+	SourceName         string              `json:"source_name"`
+	TargetID           string              `json:"target_id"`
+	TargetName         string              `json:"target_name"`
+	Evidence           string              `json:"evidence,omitempty"`
+	EvidenceSource     string              `json:"evidence_source,omitempty"`
+	TruthLevel         string              `json:"truth_level,omitempty"`
+	RulePack           string              `json:"rule_pack,omitempty"`
+	RulePackVersion    string              `json:"rule_pack_version,omitempty"`
+	RulePackProvenance *RulePackProvenance `json:"rule_pack_provenance,omitempty"`
+	SourceTool         string              `json:"source_tool,omitempty"`
 	// SourceLabel is the source node's first graph label (the multi-anchor
 	// branch label when the node label is unavailable).
 	SourceLabel string `json:"source_label,omitempty"`
@@ -449,35 +454,4 @@ func (h *InfraHandler) relationshipEdges(
 		nextCursor = token
 	}
 	return edges, truncated, nextCursor, nil
-}
-
-// relationshipEdgeFromRow decodes one edge-slice row, including the additive
-// endpoint context. A file path equal to its endpoint name (File nodes) is
-// dropped so the response does not repeat it.
-func relationshipEdgeFromRow(row map[string]any) relationshipEdge {
-	edge := relationshipEdge{
-		SourceID:       StringVal(row, "source_id"),
-		SourceName:     StringVal(row, "source_name"),
-		TargetID:       StringVal(row, "target_id"),
-		TargetName:     StringVal(row, "target_name"),
-		Evidence:       StringVal(row, "evidence"),
-		SourceTool:     StringVal(row, "source_tool"),
-		SourceLabel:    StringVal(row, "source_node_label"),
-		SourceRepoID:   StringVal(row, "source_repo_id"),
-		SourceFilePath: StringVal(row, "source_file_path"),
-		TargetLabel:    StringVal(row, "target_node_label"),
-		TargetRepoID:   StringVal(row, "target_repo_id"),
-		TargetFilePath: StringVal(row, "target_file_path"),
-	}
-	if edge.SourceLabel == "" {
-		edge.SourceLabel = StringVal(row, "source_label")
-	}
-	if edge.SourceFilePath == edge.SourceName {
-		edge.SourceFilePath = ""
-	}
-	if edge.TargetFilePath == edge.TargetName {
-		edge.TargetFilePath = ""
-	}
-	redactRelationshipEdgeTarget(&edge, row)
-	return edge
 }
