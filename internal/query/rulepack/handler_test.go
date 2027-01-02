@@ -109,19 +109,20 @@ retraction:
 `
 
 type stubStore struct {
-	listRows        []rulepack.RegistryRow
-	listTotal       int
-	listErr         error
-	lastFilter      rulepack.ListFilter
-	byName          map[string]rulepack.RegistryRow
-	getErr          error
-	decisionCounts  map[string]int
-	decisionErr     error
-	facts           []evaluator.Fact
-	factsTruncated  bool
-	factsErr        error
-	lastSnapshotReq rulepack.FactSnapshotRequest
-	loadCalls       int
+	listRows           []rulepack.RegistryRow
+	listTotal          int
+	listErr            error
+	lastFilter         rulepack.ListFilter
+	byName             map[string]rulepack.RegistryRow
+	getErr             error
+	decisionCounts     map[string]int
+	decisionErr        error
+	facts              []evaluator.Fact
+	factsTruncated     bool
+	factsErr           error
+	lastSnapshotReq    rulepack.FactSnapshotRequest
+	loadCalls          int
+	lastDecisionAccess querycontract.RepositoryAccessFilter
 }
 
 func (s *stubStore) ListRulePacks(_ context.Context, filter rulepack.ListFilter) ([]rulepack.RegistryRow, int, error) {
@@ -140,7 +141,8 @@ func (s *stubStore) GetRulePack(_ context.Context, name string) (rulepack.Regist
 	return row, ok, nil
 }
 
-func (s *stubStore) DecisionCountsByDomain(_ context.Context, _ string) (map[string]int, error) {
+func (s *stubStore) DecisionCountsByDomain(_ context.Context, _ string, access querycontract.RepositoryAccessFilter) (map[string]int, error) {
+	s.lastDecisionAccess = access
 	if s.decisionErr != nil {
 		return nil, s.decisionErr
 	}
@@ -180,6 +182,7 @@ func sampleRow(name string) rulepack.RegistryRow {
 		WorkerLane:       "cloud_inventory",
 		ProvenancePrefix: "rp_",
 		GrantedOutputs:   []byte(`{"edges":["USES_PROFILE"],"retract_nodes":true}`),
+		PackMetadata:     []byte(`{"description":"Joins EC2 to IAM profile","readiness_phase":"cloud_inventory","inputs":[{"name":"instances","fact_kind":"aws_ec2_instance"}],"rules":[{"name":"extract","kind":"extract_key"},{"name":"admit","kind":"admit"}]}`),
 		Status:           "active",
 		RegisteredAt:     &now,
 		UpdatedAt:        &now,
@@ -315,9 +318,14 @@ func TestHandlerGetRulePackDetail(t *testing.T) {
 	mux := http.NewServeMux()
 	(&rulepack.Handler{Store: st, Logger: slog.New(slog.DiscardHandler)}).Mount(mux)
 
-	t.Run("200 detail with decision counts", func(t *testing.T) {
+	t.Run("200 detail with hydrated pack metadata and scoped decision counts", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/rule-packs/ec2_uses_profile", nil)
+		ctx := queryauth.ContextWithAuthContext(req.Context(), queryauth.AuthContext{
+			Mode:            queryauth.AuthModeScoped,
+			AllowedScopeIDs: []string{"scope-a"},
+		})
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/rule-packs/ec2_uses_profile", nil))
+		mux.ServeHTTP(rec, req.WithContext(ctx))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
 		}
@@ -327,6 +335,41 @@ func TestHandlerGetRulePackDetail(t *testing.T) {
 		}
 		if detail.Name != "ec2_uses_profile" || detail.DecisionCounts["admitted"] != 4 || detail.CreatedAt == nil {
 			t.Fatalf("unexpected detail: %+v", detail)
+		}
+		if detail.Description != "Joins EC2 to IAM profile" || detail.ReadinessPhase != "cloud_inventory" ||
+			detail.RuleCount != 2 || len(detail.Inputs) != 1 || len(detail.Rules) != 2 {
+			t.Fatalf("expected hydrated pack_metadata fields, got %+v", detail)
+		}
+		if !st.lastDecisionAccess.Scoped() || !st.lastDecisionAccess.AllowsDirectScopeID("scope-a") {
+			t.Fatalf("expected scoped access filter forwarded to DecisionCountsByDomain, got %+v", st.lastDecisionAccess)
+		}
+	})
+
+	t.Run("detail caps inputs and rules at DetailMaxListItems", func(t *testing.T) {
+		bigMeta := rulepack.PackMetadata{
+			Description:    "large pack",
+			ReadinessPhase: "cloud_inventory",
+			Inputs:         make([]rulepack.PackInputMetadata, rulepack.DetailMaxListItems+5),
+			Rules:          make([]rulepack.PackRuleMetadata, rulepack.DetailMaxListItems+7),
+		}
+		rawMeta, _ := json.Marshal(bigMeta)
+		bigRow := sampleRow("big_pack")
+		bigRow.PackMetadata = rawMeta
+		m := http.NewServeMux()
+		(&rulepack.Handler{Store: &stubStore{byName: map[string]rulepack.RegistryRow{"big_pack": bigRow}}}).Mount(m)
+		rec := httptest.NewRecorder()
+		m.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/rule-packs/big_pack", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d", rec.Code)
+		}
+		var detail rulepack.RulePackDetailResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if len(detail.Inputs) != rulepack.DetailMaxListItems || len(detail.Rules) != rulepack.DetailMaxListItems || detail.RuleCount != rulepack.DetailMaxListItems+7 {
+			t.Fatalf("expected capped inputs=%d rules=%d total rule_count=%d, got inputs=%d rules=%d rule_count=%d",
+				rulepack.DetailMaxListItems, rulepack.DetailMaxListItems, rulepack.DetailMaxListItems+7,
+				len(detail.Inputs), len(detail.Rules), detail.RuleCount)
 		}
 	})
 
@@ -449,6 +492,26 @@ func TestHandlerDiffRulePack(t *testing.T) {
 			if rec.Code != http.StatusBadRequest {
 				t.Errorf("body %q status = %d, want 400", raw, rec.Code)
 			}
+		}
+	})
+
+	t.Run("logs warn when active registry pack lookup fails during diff", func(t *testing.T) {
+		var logBuf bytes.Buffer
+		logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+		st := &stubStore{
+			getErr: errors.New("registry temporarily unreachable"),
+			facts:  sampleEC2Facts(),
+		}
+		mux := http.NewServeMux()
+		(&rulepack.Handler{Store: st, Logger: logger}).Mount(mux)
+		body, _ := json.Marshal(rulepack.DiffRequest{PackYAML: testEC2PackYAML})
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v0/rule-packs/diff", bytes.NewReader(body)))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(logBuf.String(), "registry temporarily unreachable") {
+			t.Fatalf("expected warn log for GetRulePack error, got %q", logBuf.String())
 		}
 	})
 

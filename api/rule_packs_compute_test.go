@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/query/rulepack"
 )
 
 func TestRulePacksWaveLanesWiringAndFailClosed(t *testing.T) {
@@ -82,15 +84,27 @@ func TestRulePacksWaveLanesWiringAndFailClosed(t *testing.T) {
 				t.Fatalf("unready status = %d, want 503", recUnready.Code)
 			}
 
-			// Wired + ready=true answers 200 on v0, v1, and trailing-slash twin.
+			// Wired + ready=true answers 200 on v0 and v1.
 			tc.withReady(srv, true)
 			h := srv.Handler(DefaultV0Sunset)
-			for _, p := range []string{tc.v0Path, tc.v1Path, tc.v0Path + "/"} {
+			for _, p := range []string{tc.v0Path, tc.v1Path} {
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, waveReq(tc.method, p, tc.body, "Bearer "+skeletonTestKey, ""))
 				if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"path"`) {
 					t.Fatalf("%s %s status=%d body=%q, want 200", tc.method, p, rec.Code, rec.Body.String())
 				}
+			}
+
+			// Production rulepack.Handler mux leaves trailing-slash paths as 404.
+			prodMux := http.NewServeMux()
+			(&rulepack.Handler{}).Mount(prodMux)
+			prodSrv := NewServer(skeletonTestKey)
+			tc.withHandler(prodSrv, prodMux)
+			tc.withReady(prodSrv, true)
+			recTrail := httptest.NewRecorder()
+			prodSrv.Handler(DefaultV0Sunset).ServeHTTP(recTrail, waveReq(tc.method, tc.v0Path+"/", tc.body, "Bearer "+skeletonTestKey, ""))
+			if recTrail.Code != http.StatusNotFound {
+				t.Fatalf("trailing slash %s %s/ status=%d, want 404", tc.method, tc.v0Path, recTrail.Code)
 			}
 		})
 	}

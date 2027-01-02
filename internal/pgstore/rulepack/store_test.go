@@ -26,6 +26,7 @@ func TestStoreListGetAndDecisionCounts(t *testing.T) {
 	}
 
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	packMeta := []byte(`{"description":"EC2 profile join","readiness_phase":"cloud_inventory","inputs":[{"name":"instances","fact_kind":"aws_ec2_instance"}],"rules":[{"name":"match","kind":"match"}]}`)
 	fakeDB := &fake.ExecQueryer{
 		QueryResponses: []fake.Rows{
 			// ListRulePacks count + page (inside read-only snapshot tx)
@@ -33,7 +34,7 @@ func TestStoreListGetAndDecisionCounts(t *testing.T) {
 			{Data: [][]any{{
 				"ec2_uses_profile", "aws_resource_relationship", "embedded", "1.0.0",
 				"sha256:aaa", "reducer/rule-pack/ec2_uses_profile", "cloud_inventory",
-				"rp_", []byte(`{"edges":["USES_PROFILE"]}`), "active",
+				"rp_", []byte(`{"edges":["USES_PROFILE"]}`), packMeta, "active",
 				sql.NullTime{Time: now, Valid: true},
 				sql.NullTime{Time: now, Valid: true},
 				sql.NullTime{},
@@ -42,15 +43,17 @@ func TestStoreListGetAndDecisionCounts(t *testing.T) {
 			{Data: [][]any{{
 				"ec2_uses_profile", "aws_resource_relationship", "embedded", "1.0.0",
 				"sha256:aaa", "reducer/rule-pack/ec2_uses_profile", "cloud_inventory",
-				"rp_", []byte(`{"edges":["USES_PROFILE"]}`), "active",
+				"rp_", []byte(`{"edges":["USES_PROFILE"]}`), packMeta, "active",
 				sql.NullTime{Time: now, Valid: true},
 				sql.NullTime{Time: now, Valid: true},
 				sql.NullTime{},
 			}}},
 			// GetRulePack miss
 			{Data: nil},
-			// DecisionCountsByDomain
+			// DecisionCountsByDomain (all scopes)
 			{Data: [][]any{{"admitted", 7}, {"rejected", 2}}},
+			// DecisionCountsByDomain (scoped)
+			{Data: [][]any{{"admitted", 3}}},
 		},
 	}
 
@@ -60,7 +63,7 @@ func TestStoreListGetAndDecisionCounts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListRulePacks() error = %v", err)
 	}
-	if total != 2 || len(rows) != 1 || rows[0].Name != "ec2_uses_profile" {
+	if total != 2 || len(rows) != 1 || rows[0].Name != "ec2_uses_profile" || len(rows[0].PackMetadata) == 0 {
 		t.Fatalf("ListRulePacks() = (%+v, %d)", rows, total)
 	}
 	if fakeDB.BeginReadOnlyRepeatableReadCalls != 1 || fakeDB.TransactionRollbackCalls != 1 || fakeDB.TransactionCommitCalls != 0 {
@@ -69,7 +72,7 @@ func TestStoreListGetAndDecisionCounts(t *testing.T) {
 	}
 
 	row, found, err := store.GetRulePack(context.Background(), "ec2_uses_profile")
-	if err != nil || !found || row.PackDigest != "sha256:aaa" {
+	if err != nil || !found || row.PackDigest != "sha256:aaa" || len(row.PackMetadata) == 0 {
 		t.Fatalf("GetRulePack(hit) = (%+v, %v, %v)", row, found, err)
 	}
 	_, found, err = store.GetRulePack(context.Background(), "missing")
@@ -77,9 +80,28 @@ func TestStoreListGetAndDecisionCounts(t *testing.T) {
 		t.Fatalf("GetRulePack(miss) = (%v, %v)", found, err)
 	}
 
-	counts, err := store.DecisionCountsByDomain(context.Background(), "aws_resource_relationship")
+	// Empty grant short-circuits without hitting the DB.
+	queriesBeforeEmpty := len(fakeDB.Queries)
+	emptyCounts, err := store.DecisionCountsByDomain(context.Background(), "aws_resource_relationship", querycontract.RepositoryAccessFilter{})
+	if err != nil || len(emptyCounts) != 0 || len(fakeDB.Queries) != queriesBeforeEmpty {
+		t.Fatalf("empty grant DecisionCountsByDomain = (%+v, %v) queries=%d->%d",
+			emptyCounts, err, queriesBeforeEmpty, len(fakeDB.Queries))
+	}
+
+	counts, err := store.DecisionCountsByDomain(context.Background(), "aws_resource_relationship", querycontract.RepositoryAccessFilter{AllScopes: true})
 	if err != nil || counts["admitted"] != 7 || counts["rejected"] != 2 {
-		t.Fatalf("DecisionCountsByDomain() = (%+v, %v)", counts, err)
+		t.Fatalf("DecisionCountsByDomain(all) = (%+v, %v)", counts, err)
+	}
+
+	scopedCounts, err := store.DecisionCountsByDomain(context.Background(), "aws_resource_relationship", querycontract.RepositoryAccessFilter{
+		AllowedScopeIDs: []string{"scope-a"},
+	})
+	if err != nil || scopedCounts["admitted"] != 3 {
+		t.Fatalf("DecisionCountsByDomain(scoped) = (%+v, %v)", scopedCounts, err)
+	}
+	lastQuery := fakeDB.Queries[len(fakeDB.Queries)-1]
+	if !strings.Contains(lastQuery.Query, "scope_id = ANY($2)") {
+		t.Fatalf("scoped decision counts query missing scope filter: %s", lastQuery.Query)
 	}
 	if len(fakeDB.Execs) != 0 {
 		t.Fatalf("expected zero ExecContext writes, got %d", len(fakeDB.Execs))
@@ -120,32 +142,66 @@ func TestStoreLoadInputFactsReadOnlyAndDeltaOverlay(t *testing.T) {
 		}
 	})
 
-	t.Run("overlays base generation rows for delta-active scope", func(t *testing.T) {
-		deltaRepoPayload := []byte(`{"delta_generation":true,"changed_files":["a.tf"],"deleted_files":[]}`)
+	t.Run("overlays base generation rows and drops replaced, deleted, and tombstoned base facts", func(t *testing.T) {
+		deltaRepoPayload := []byte(`{"delta_generation":true,"path":"/repo","delta_relative_paths":["changed.go"],"delta_deleted_relative_paths":["deleted.go"]}`)
 		fakeDB := &fake.ExecQueryer{
 			QueryResponses: []fake.Rows{
+				// activeInputFactsSQL
 				{Data: [][]any{{
-					"f-delta", "aws_ec2_instance", "scope-a", "gen-delta",
-					[]byte(`{"arn":"arn:aws:ec2:us-east-1:1:instance/i-delta","relative_path":"a.tf"}`),
-					now.Add(time.Minute), false, "k-delta",
+					"f-delta-changed", "file", "scope-a", "gen-delta",
+					[]byte(`{"relative_path":"changed.go","revision":"v2"}`),
+					now.Add(time.Minute), false, "k-changed-v2",
 				}}},
+				// deltaActiveScopesSQL
 				{Data: [][]any{{"scope-a", "gen-delta", "sha-base"}}},
+				// deltaBaseGenerationSQL
 				{Data: [][]any{{"scope-a", "gen-base"}}},
-				{Data: [][]any{{
-					"f-base", "aws_ec2_instance", "scope-a", "gen-base",
-					[]byte(`{"arn":"arn:aws:ec2:us-east-1:1:instance/i-base","relative_path":"b.tf"}`),
-					now, false, "k-base",
-				}}},
-				{Data: [][]any{{
-					"f-repo", "repository", "scope-a", "gen-delta",
-					deltaRepoPayload,
-					now.Add(time.Minute), false, "repo-key",
-				}}},
+				// generationFactsSQL (base full generation)
+				{Data: [][]any{
+					{
+						"f-base-keep", "file", "scope-a", "gen-base",
+						[]byte(`{"relative_path":"keep.go","revision":"v1"}`),
+						now, false, "k-keep",
+					},
+					{
+						"f-base-changed", "file", "scope-a", "gen-base",
+						[]byte(`{"relative_path":"changed.go","revision":"v1"}`),
+						now, false, "k-changed-v1",
+					},
+					{
+						"f-base-deleted", "file", "scope-a", "gen-base",
+						[]byte(`{"relative_path":"deleted.go","revision":"v1"}`),
+						now, false, "k-deleted",
+					},
+					{
+						"f-base-tombstoned", "file", "scope-a", "gen-base",
+						[]byte(`{"relative_path":"tomb.go","revision":"v1"}`),
+						now, false, "k-tomb",
+					},
+				}},
+				// deltaScopeMarkerFactsSQL (complete delta markers + tombstones + replacements)
+				{Data: [][]any{
+					{
+						"f-repo", "repository", "scope-a", "gen-delta",
+						deltaRepoPayload,
+						now.Add(time.Minute), false, "repo-key",
+					},
+					{
+						"f-delta-changed", "file", "scope-a", "gen-delta",
+						[]byte(`{"relative_path":"changed.go","revision":"v2"}`),
+						now.Add(time.Minute), false, "k-changed-v2",
+					},
+					{
+						"f-delta-tomb", "file", "scope-a", "gen-delta",
+						[]byte(`{"relative_path":"tomb.go"}`),
+						now.Add(time.Minute), true, "k-tomb",
+					},
+				}},
 			},
 		}
 		store := pgrulepack.NewStore(fakeDB)
 		facts, truncated, err := store.LoadInputFactsReadOnly(context.Background(), queryrulepack.FactSnapshotRequest{
-			FactKinds: []string{"aws_ec2_instance"},
+			FactKinds: []string{"file"},
 			Access:    querycontract.RepositoryAccessFilter{AllScopes: true},
 			MaxFacts:  10,
 		})
@@ -153,10 +209,38 @@ func TestStoreLoadInputFactsReadOnlyAndDeltaOverlay(t *testing.T) {
 			t.Fatalf("LoadInputFactsReadOnly(delta) error = %v", err)
 		}
 		if truncated || len(facts) != 2 {
-			t.Fatalf("expected 2 merged facts (base + delta), got len=%d truncated=%v", len(facts), truncated)
+			t.Fatalf("expected 2 merged facts (base keep + delta changed), got len=%d truncated=%v facts=%+v", len(facts), truncated, facts)
 		}
-		if facts[0].ID != "f-base" || facts[1].ID != "f-delta" {
-			t.Fatalf("unexpected fact order: %+v", facts)
+		if facts[0].ID != "f-base-keep" || facts[1].ID != "f-delta-changed" {
+			t.Fatalf("unexpected overlaid fact IDs: got [%s, %s], want [f-base-keep, f-delta-changed]", facts[0].ID, facts[1].ID)
+		}
+		// Assert SQL guards: activated_at IS NOT NULL and NULLIF(TRIM(...)) on delta base commit.
+		if !strings.Contains(fakeDB.Queries[1].Query, "NULLIF(TRIM(g.delta_union_base_commit_sha)") {
+			t.Fatalf("deltaActiveScopesSQL missing NULLIF(TRIM(...)): %s", fakeDB.Queries[1].Query)
+		}
+		if !strings.Contains(fakeDB.Queries[2].Query, "g.activated_at IS NOT NULL") || strings.Contains(fakeDB.Queries[2].Query, "g.status = 'active'") {
+			t.Fatalf("deltaBaseGenerationSQL must check activated_at IS NOT NULL instead of status='active': %s", fakeDB.Queries[2].Query)
+		}
+	})
+
+	t.Run("malformed fact_records JSON payload fails closed naming fact_id", func(t *testing.T) {
+		fakeDB := &fake.ExecQueryer{
+			QueryResponses: []fake.Rows{
+				{Data: [][]any{{
+					"f-corrupt-42", "aws_ec2_instance", "scope-a", "gen-1",
+					[]byte(`{"arn": invalid-json`),
+					now, false, "k-bad",
+				}}},
+			},
+		}
+		store := pgrulepack.NewStore(fakeDB)
+		_, _, err := store.LoadInputFactsReadOnly(context.Background(), queryrulepack.FactSnapshotRequest{
+			FactKinds: []string{"aws_ec2_instance"},
+			Access:    querycontract.RepositoryAccessFilter{AllScopes: true},
+			MaxFacts:  10,
+		})
+		if err == nil || !strings.Contains(err.Error(), "f-corrupt-42") {
+			t.Fatalf("expected error naming fact_id f-corrupt-42, got %v", err)
 		}
 	})
 

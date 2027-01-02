@@ -141,7 +141,8 @@ func (h *Handler) detail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	counts, err := h.Store.DecisionCountsByDomain(r.Context(), row.Domain)
+	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
+	counts, err := h.Store.DecisionCountsByDomain(r.Context(), row.Domain, access)
 	if err != nil {
 		if h.Logger != nil {
 			h.Logger.WarnContext(r.Context(), "rule-pack decision counts read failed",
@@ -242,6 +243,7 @@ func (h *Handler) writeStoreFailure(w http.ResponseWriter, r *http.Request, err 
 }
 
 func summaryFromRegistryRow(row RegistryRow) RulePackSummary {
+	meta := decodePackMetadata(row.PackMetadata)
 	return RulePackSummary{
 		Name:             row.Name,
 		Domain:           row.Domain,
@@ -253,6 +255,7 @@ func summaryFromRegistryRow(row RegistryRow) RulePackSummary {
 		ProvenancePrefix: row.ProvenancePrefix,
 		GrantedOutputs:   decodeGrantedOutputs(row.GrantedOutputs),
 		Status:           row.Status,
+		Description:      meta.Description,
 		RegisteredAt:     formatNullableTime(row.RegisteredAt),
 		UpdatedAt:        formatNullableTime(row.UpdatedAt),
 		RetiredAt:        formatNullableTime(row.RetiredAt),
@@ -261,7 +264,16 @@ func summaryFromRegistryRow(row RegistryRow) RulePackSummary {
 
 func detailFromRegistryRow(row RegistryRow, decisionCounts map[string]int) RulePackDetailResponse {
 	granted := decodeGrantedOutputs(row.GrantedOutputs)
+	meta := decodePackMetadata(row.PackMetadata)
 	registered := formatNullableTime(row.RegisteredAt)
+	inputs := make([]any, 0, min(len(meta.Inputs), DetailMaxListItems))
+	for i := 0; i < len(meta.Inputs) && i < DetailMaxListItems; i++ {
+		inputs = append(inputs, meta.Inputs[i])
+	}
+	rules := make([]any, 0, min(len(meta.Rules), DetailMaxListItems))
+	for i := 0; i < len(meta.Rules) && i < DetailMaxListItems; i++ {
+		rules = append(rules, meta.Rules[i])
+	}
 	return RulePackDetailResponse{
 		Name:             row.Name,
 		Domain:           row.Domain,
@@ -273,17 +285,32 @@ func detailFromRegistryRow(row RegistryRow, decisionCounts map[string]int) RuleP
 		ProvenancePrefix: row.ProvenancePrefix,
 		GrantedOutputs:   granted,
 		Status:           row.Status,
+		Description:      meta.Description,
 		CreatedAt:        registered,
 		RegisteredAt:     registered,
 		UpdatedAt:        formatNullableTime(row.UpdatedAt),
 		RetiredAt:        formatNullableTime(row.RetiredAt),
-		ReadinessPhase:   "",
-		RuleCount:        0,
+		ReadinessPhase:   meta.ReadinessPhase,
+		RuleCount:        len(meta.Rules),
 		Grants:           granted,
-		Inputs:           []any{},
-		Rules:            []any{},
+		Inputs:           inputs,
+		Rules:            rules,
 		DecisionCounts:   decisionCounts,
 	}
+}
+
+func decodePackMetadata(raw []byte) PackMetadata {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" {
+		return PackMetadata{}
+	}
+	var meta PackMetadata
+	if err := json.Unmarshal([]byte(trimmed), &meta); err != nil {
+		return PackMetadata{}
+	}
+	meta.Description = strings.TrimSpace(meta.Description)
+	meta.ReadinessPhase = strings.TrimSpace(meta.ReadinessPhase)
+	return meta
 }
 
 func decodeGrantedOutputs(raw []byte) any {

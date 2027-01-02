@@ -226,7 +226,7 @@ func scopedHTTPRouteSupportsTenantFilter(r *http.Request) bool {
 	if scopedFactSchemaVersionRoute(r) {
 		return true
 	}
-	if scopedRulePackReadRoute(r) || scopedRulePackDiffRoute(r) {
+	if scopedRulePackListRoute(r) || scopedRulePackDetailRoute(r) || scopedRulePackDiffRoute(r) {
 		return true
 	}
 	if scopedSemanticExtractionStatusRoute(r) {

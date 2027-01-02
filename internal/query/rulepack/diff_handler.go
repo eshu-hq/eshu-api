@@ -6,6 +6,7 @@ package rulepack
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -105,7 +106,14 @@ func (h *Handler) diff(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var activeSummary *RulePackSummary
-	if row, found, regErr := h.Store.GetRulePack(r.Context(), candPack.Metadata.Name); regErr == nil && found {
+	row, found, regErr := h.Store.GetRulePack(r.Context(), candPack.Metadata.Name)
+	if regErr != nil {
+		if h.Logger != nil {
+			h.Logger.WarnContext(r.Context(), "rule-pack diff active registry lookup failed",
+				slog.String("rule_pack", candPack.Metadata.Name),
+				slog.String("error", regErr.Error()))
+		}
+	} else if found {
 		s := summaryFromRegistryRow(row)
 		activeSummary = &s
 	}

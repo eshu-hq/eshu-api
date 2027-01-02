@@ -6,6 +6,7 @@ package rulepack
 import (
 	"context"
 
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-sdk/rulepack/evaluator"
 )
 
@@ -14,6 +15,6 @@ import (
 type Store interface {
 	ListRulePacks(ctx context.Context, filter ListFilter) ([]RegistryRow, int, error)
 	GetRulePack(ctx context.Context, name string) (RegistryRow, bool, error)
-	DecisionCountsByDomain(ctx context.Context, domain string) (map[string]int, error)
+	DecisionCountsByDomain(ctx context.Context, domain string, access querycontract.RepositoryAccessFilter) (map[string]int, error)
 	LoadInputFactsReadOnly(ctx context.Context, req FactSnapshotRequest) ([]evaluator.Fact, bool, error)
 }

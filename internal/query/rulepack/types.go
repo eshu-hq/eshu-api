@@ -78,10 +78,33 @@ type RegistryRow struct {
 	WorkerLane       string
 	ProvenancePrefix string
 	GrantedOutputs   []byte
+	PackMetadata     []byte
 	Status           string
 	RegisteredAt     *time.Time
 	UpdatedAt        *time.Time
 	RetiredAt        *time.Time
+}
+
+// PackInputMetadata describes one declared fact input from pack_metadata.
+type PackInputMetadata struct {
+	Name          string `json:"name"`
+	FactKind      string `json:"fact_kind"`
+	SchemaVersion string `json:"schema_version,omitempty"`
+	Scope         string `json:"scope,omitempty"`
+}
+
+// PackRuleMetadata describes one declared rule step from pack_metadata.
+type PackRuleMetadata struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+}
+
+// PackMetadata is the JSON shape persisted in rule_pack_registry.pack_metadata.
+type PackMetadata struct {
+	Description    string              `json:"description,omitempty"`
+	ReadinessPhase string              `json:"readiness_phase,omitempty"`
+	Inputs         []PackInputMetadata `json:"inputs"`
+	Rules          []PackRuleMetadata  `json:"rules"`
 }
 
 // RulePackSummary is the wire summary emitted per pack in GET /api/v0/rule-packs

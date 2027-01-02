@@ -78,12 +78,13 @@ func scopedComponentExtensionRoute(r *http.Request) bool {
 	return componentID != "" && !strings.Contains(componentID, "/")
 }
 
-func scopedRulePackReadRoute(r *http.Request) bool {
+func scopedRulePackListRoute(r *http.Request) bool {
+	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/rule-packs"
+}
+
+func scopedRulePackDetailRoute(r *http.Request) bool {
 	if r.Method != http.MethodGet {
 		return false
-	}
-	if r.URL.Path == "/api/v0/rule-packs" {
-		return true
 	}
 	const prefix = "/api/v0/rule-packs/"
 	if !strings.HasPrefix(r.URL.Path, prefix) {

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	queryrulepack "github.com/eshu-hq/eshu-api/internal/query/rulepack"
 )
 
@@ -39,7 +40,7 @@ WHERE ($1 = '' OR source = $1)
 
 const listRulePacksPageSQL = `
 SELECT name, domain, source, version, pack_digest, evidence_source,
-       worker_lane, provenance_prefix, granted_outputs, status,
+       worker_lane, provenance_prefix, granted_outputs, pack_metadata, status,
        registered_at, updated_at, retired_at
 FROM rule_pack_registry
 WHERE ($1 = '' OR source = $1)
@@ -51,7 +52,7 @@ LIMIT $4 OFFSET $5
 
 const getRulePackSQL = `
 SELECT name, domain, source, version, pack_digest, evidence_source,
-       worker_lane, provenance_prefix, granted_outputs, status,
+       worker_lane, provenance_prefix, granted_outputs, pack_metadata, status,
        registered_at, updated_at, retired_at
 FROM rule_pack_registry
 WHERE name = $1
@@ -61,6 +62,7 @@ const decisionCountsByDomainSQL = `
 SELECT state, COUNT(*)
 FROM admission_decisions
 WHERE domain = $1
+  AND ($2::text[] IS NULL OR scope_id = ANY($2))
 GROUP BY state
 ORDER BY state ASC
 `
@@ -136,12 +138,25 @@ func (s *Store) GetRulePack(ctx context.Context, name string) (queryrulepack.Reg
 }
 
 // DecisionCountsByDomain aggregates admission_decisions rows by state for one
-// reducer domain.
-func (s *Store) DecisionCountsByDomain(ctx context.Context, domain string) (map[string]int, error) {
-	if s == nil || s.database == nil || strings.TrimSpace(domain) == "" {
+// reducer domain, restricted to the caller's granted scopes when access is
+// scoped. An empty access grant short-circuits with zero database queries.
+func (s *Store) DecisionCountsByDomain(
+	ctx context.Context,
+	domain string,
+	access querycontract.RepositoryAccessFilter,
+) (map[string]int, error) {
+	if s == nil || s.database == nil || strings.TrimSpace(domain) == "" || access.Empty() {
 		return map[string]int{}, nil
 	}
-	rows, err := s.database.QueryContext(ctx, decisionCountsByDomainSQL, domain)
+	allowedScopes, hasScopeRestriction := allowedScopeIDsForAccess(access)
+	if hasScopeRestriction && len(allowedScopes) == 0 {
+		return map[string]int{}, nil
+	}
+	var scopeParam any
+	if hasScopeRestriction {
+		scopeParam = allowedScopes
+	}
+	rows, err := s.database.QueryContext(ctx, decisionCountsByDomainSQL, domain, scopeParam)
 	if err != nil {
 		return nil, fmt.Errorf("decision counts for domain %q: %w", domain, err)
 	}
@@ -180,6 +195,7 @@ func scanRegistryRow(rows db.Rows) (queryrulepack.RegistryRow, error) {
 		&row.WorkerLane,
 		&row.ProvenancePrefix,
 		&row.GrantedOutputs,
+		&row.PackMetadata,
 		&row.Status,
 		&registeredAt,
 		&updatedAt,

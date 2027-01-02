@@ -38,7 +38,7 @@ LIMIT $4
 
 const deltaActiveScopesSQL = `
 SELECT s.scope_id, s.active_generation_id,
-       COALESCE(g.delta_union_base_commit_sha, g.delta_baseline_commit_sha, '')
+       COALESCE(NULLIF(TRIM(g.delta_union_base_commit_sha), ''), NULLIF(TRIM(g.delta_baseline_commit_sha), ''), '')
 FROM ingestion_scopes AS s
 INNER JOIN scope_generations AS g
   ON g.scope_id = s.scope_id
@@ -54,7 +54,7 @@ SELECT g.scope_id, g.generation_id
 FROM scope_generations AS g
 WHERE g.scope_id = $1
   AND g.is_delta = FALSE
-  AND g.status = 'active'
+  AND g.activated_at IS NOT NULL
   AND g.source_commit_sha = $2
 ORDER BY g.observed_at DESC, g.generation_id DESC
 LIMIT 1
@@ -78,7 +78,7 @@ SELECT f.fact_id, f.fact_kind, f.scope_id, f.generation_id, f.payload,
 FROM fact_records AS f
 WHERE f.scope_id = $1
   AND f.generation_id = $2
-  AND (f.fact_kind = 'repository' OR f.is_tombstone = TRUE)
+  AND (f.fact_kind = 'repository' OR f.is_tombstone = TRUE OR f.fact_kind = ANY($3))
 ORDER BY f.observed_at ASC, f.fact_id ASC
 `
 
@@ -196,15 +196,12 @@ func overlayDeltaScopesInSnapshot(
 		if len(baseRows) == 0 {
 			continue
 		}
-		markerRows, err := queryFactEnvelopes(ctx, q, deltaScopeMarkerFactsSQL, d.scopeID, d.deltaGenID)
+		// Read the complete delta-generation marker, tombstone, and matching-kind
+		// replacement set for d.scopeID without the global LIMIT so OverlayDeltaBase
+		// never resurrects a superseded or tombstoned base row when active was truncated.
+		deltaScopeFacts, err := queryFactEnvelopes(ctx, q, deltaScopeMarkerFactsSQL, d.scopeID, d.deltaGenID, factKinds)
 		if err != nil {
 			return nil, fmt.Errorf("read delta markers for %s: %w", d.scopeID, err)
-		}
-		deltaScopeFacts := slices.Clone(markerRows)
-		for _, env := range active {
-			if env.ScopeID == d.scopeID {
-				deltaScopeFacts = append(deltaScopeFacts, env)
-			}
 		}
 		parsed := factmeta.ParseDeltaScope(deltaScopeFacts)
 		if !parsed.IsDelta {
@@ -272,9 +269,10 @@ func queryFactEnvelopes(ctx context.Context, q db.Queryer, query string, args ..
 		}
 		if len(payload) > 0 {
 			var attrs map[string]any
-			if err := json.Unmarshal(payload, &attrs); err == nil {
-				env.Payload = attrs
+			if err := json.Unmarshal(payload, &attrs); err != nil {
+				return nil, fmt.Errorf("decode fact_records payload for fact_id %q: %w", env.FactID, err)
 			}
+			env.Payload = attrs
 		}
 		out = append(out, env)
 	}

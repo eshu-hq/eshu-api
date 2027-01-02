@@ -26,7 +26,7 @@ var readGrantsB = []adminmut.Grant{
 	tableGrant("public", "repository_retirements", privSelect, "phase,readmitted_at,repo_id,requested_at,retired_at,retirement_id,scope_id,state"),
 	tableGrant("public", "repository_selection_observations", privSelect, "classified_at,evaluated_at,last_listed_at,liveness_window_seconds,scope_id,selector_id,state,state_cycle_count,state_since,successor_slug,upstream_classification"),
 	tableGrant("public", "resolved_relationships", privSelect, "confidence,details,evidence_count,generation_id,rationale,relationship_type,resolution_source,resolved_id,source_entity_id,source_repo_id,target_entity_id,target_repo_id"),
-	tableGrant("public", "rule_pack_registry", privSelect, "domain,evidence_source,granted_outputs,name,pack_digest,provenance_prefix,registered_at,retired_at,source,status,updated_at,version,worker_lane"),
+	tableGrant("public", "rule_pack_registry", privSelect, "domain,evidence_source,granted_outputs,name,pack_digest,pack_metadata,provenance_prefix,registered_at,retired_at,source,status,updated_at,version,worker_lane"),
 	tableGrant("public", "runtime_ingester_control", privSelect, "ingester,reindex_request_requested_at"),
 	tableGrant("public", "sbom_components_current", privSelect, "component_id,component_key,component_type,cpe,dependency_scope,document_id,ecosystem,fact_id,licenses,observed_at,package_id,package_name,purl,repository_ids,scope_id,subject_digest,supplier_name,version,workload_ids"),
 	tableGrant("public", "scanner_authority_epochs", privSelect, "active,authority_epoch,authority_key,authority_kind"),
